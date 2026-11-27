@@ -287,13 +287,13 @@ TEST_CASE("search splits letter and digit boundaries in the query") {
           std::vector<std::string>{"openai/gpt-5.6-sol"});
 }
 
-TEST_CASE("search finds a unique model and hides latest rows that duplicate a present target") {
+TEST_CASE("search finds a unique model and hides every latest row with a target") {
     const std::vector<ModelInfo> catalog = test_catalog();
     const std::vector<std::string> argon{"google/gemini-4-argon"};
-    const std::vector<std::string> widget{"~acme/widget-latest"};
     CHECK(ids_of(orcli::search("gemini 4 argon", catalog)) == argon);
     CHECK(ids_of(orcli::search("gemini", catalog)) == argon);
-    CHECK(ids_of(orcli::search("widget", catalog)) == widget);
+    // ~acme/widget-latest points at a model that left the catalog, so no command could use it.
+    CHECK(orcli::search("widget", catalog).empty());
 }
 
 TEST_CASE("search orders results by created, newest first") {
@@ -308,7 +308,6 @@ TEST_CASE("resolve uses a saved alias by normalized or exact name") {
     const Resolution resolution = orcli::resolve("Argon", catalog, aliases);
     REQUIRE(resolution.kind == Resolution::Kind::found);
     CHECK(resolution.model.value().id == "google/gemini-4-argon");
-    CHECK_FALSE(resolution.new_alias.has_value());
 }
 
 TEST_CASE("resolve falls through when an alias names a model that left the catalog") {
@@ -317,14 +316,12 @@ TEST_CASE("resolve falls through when an alias names a model that left the catal
     const Resolution resolution = orcli::resolve("gemini 4 argon", catalog, aliases);
     REQUIRE(resolution.kind == Resolution::Kind::found);
     CHECK(resolution.model.value().id == "google/gemini-4-argon");
-    CHECK(resolution.new_alias == "gemini-4-argon");
 }
 
 TEST_CASE("resolve accepts an exact catalog id") {
     const Resolution resolution = orcli::resolve("openai/gpt-6-sol", test_catalog(), {});
     REQUIRE(resolution.kind == Resolution::Kind::found);
     CHECK(resolution.model.value().id == "openai/gpt-6-sol");
-    CHECK_FALSE(resolution.new_alias.has_value());
 }
 
 TEST_CASE("resolve follows a latest alias to its concrete model") {
@@ -337,11 +334,10 @@ TEST_CASE("resolve follows a latest alias to its concrete model") {
     CHECK_FALSE(missing.model.has_value());
 }
 
-TEST_CASE("resolve saves an alias for a unique search match") {
+TEST_CASE("resolve picks the model of a unique search match") {
     const Resolution resolution = orcli::resolve("Gemini 4 Argon", test_catalog(), {});
     REQUIRE(resolution.kind == Resolution::Kind::found);
     CHECK(resolution.model.value().id == "google/gemini-4-argon");
-    CHECK(resolution.new_alias == "gemini-4-argon");
 }
 
 TEST_CASE("resolve reports ambiguous and unknown names") {

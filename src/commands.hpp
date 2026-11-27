@@ -39,6 +39,27 @@ bool diagnostic(std::format_string<Args...> format, Args&&... args) noexcept {
     }
 }
 
+// Command output on stdout. std::print throws when stdout is a closed pipe, which would turn a
+// finished command into "internal error"; these report the failure instead.
+template <typename... Args> bool out(std::format_string<Args...> format, Args&&... args) noexcept {
+    try {
+        return write_stdout(std::format(format, std::forward<Args>(args)...));
+    } catch (...) {
+        return false;
+    }
+}
+
+template <typename... Args>
+bool out_line(std::format_string<Args...> format, Args&&... args) noexcept {
+    try {
+        std::string line = std::format(format, std::forward<Args>(args)...);
+        line.push_back('\n');
+        return write_stdout(line);
+    } catch (...) {
+        return false;
+    }
+}
+
 // Prints "openrouter-cli: <message>" to stderr and returns the error's exit code.
 int report(const Error& error);
 

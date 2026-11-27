@@ -76,10 +76,16 @@ public:
     CostLog(std::filesystem::path file, std::filesystem::path lock_file);
     [[nodiscard]] Result<void> append(const nlohmann::json& record,
                                       LockDeadline deadline = {}) const;
+    // One attempt at the lock (Exit::refused when another process holds it), for callers that
+    // must not block, such as a libcurl transfer callback.
+    [[nodiscard]] Result<void> try_append(const nlohmann::json& record) const;
     [[nodiscard]] Result<std::string> read_snapshot() const;
     [[nodiscard]] const std::filesystem::path& file() const { return file_; }
 
 private:
+    [[nodiscard]] Result<void> write_record(const nlohmann::json& record, bool wait,
+                                            LockDeadline deadline) const;
+
     std::filesystem::path file_;
     std::filesystem::path lock_file_;
 };

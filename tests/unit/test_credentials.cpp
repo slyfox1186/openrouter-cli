@@ -323,7 +323,48 @@ TEST_CASE("load_key reports a credential file that does not decrypt") {
     REQUIRE_FALSE(loaded.has_value());
     CHECK(loaded.error().code == Exit::config);
     CHECK(loaded.error().message.starts_with("could not decrypt the stored API key"));
-    CHECK(contains(loaded.error().message, "openrouter-cli logout"));
+    CHECK(contains(loaded.error().message, "openrouter-cli status"));
+    CHECK(contains(loaded.error().message, "openrouter-cli login --replace"));
+    // logout deletes both keys, so a possibly temporary failure must never advise it.
+    CHECK_FALSE(contains(loaded.error().message, "logout"));
+}
+
+TEST_CASE("a broken credentials path is an error, not a missing key") {
+    const TempDir temp;
+    REQUIRE(orcli::ensure_private_dir(temp.state()).has_value());
+    REQUIRE(orcli::atomic_write(temp.state() / "credentials", "a file, not a folder").has_value());
+    for (const KeyKind kind : {KeyKind::inference, KeyKind::management}) {
+        const auto stored = orcli::key_stored(temp.state(), kind);
+        REQUIRE_FALSE(stored.has_value());
+        CHECK(stored.error().code == Exit::config);
+        const auto loaded = orcli::load_key(fake_tool(), temp.state(), kind);
+        REQUIRE_FALSE(loaded.has_value());
+        CHECK(loaded.error().code == Exit::config);
+    }
+    const TempDir missing;
+    const auto absent = orcli::key_stored(missing.state(), KeyKind::inference);
+    REQUIRE(absent.has_value());
+    CHECK_FALSE(*absent);
+}
+
+TEST_CASE("remove_keys reports a state folder that is a file") {
+    const TempDir temp;
+    REQUIRE(orcli::atomic_write(temp.state(), "a file, not a folder").has_value());
+    const auto removed = orcli::remove_keys(temp.state(), true);
+    REQUIRE_FALSE(removed.has_value());
+    CHECK(removed.error().code == Exit::config);
+}
+
+TEST_CASE("key text must be printable ASCII without spaces") {
+    CHECK(orcli::valid_key_text("sk-or-v1-abc"));
+    CHECK_FALSE(orcli::valid_key_text(""));
+    CHECK_FALSE(orcli::valid_key_text("sk-or-v1-a b"));
+    CHECK_FALSE(orcli::valid_key_text("sk-or-v1-a\r\nX: y"));
+    CHECK_FALSE(orcli::valid_key_text(std::string_view{"sk-or\0v1", 8}));
+    CHECK_FALSE(orcli::valid_key_text("sk-or-v1-\x7f"));
+    CHECK_FALSE(orcli::valid_key_text("sk-or-v1-\xc3\xa9"));
+    CHECK(orcli::looks_like_openrouter_key("sk-or-v1-abc"));
+    CHECK_FALSE(orcli::looks_like_openrouter_key("pending"));
 }
 
 TEST_CASE("remove_keys removes the requested keys once") {

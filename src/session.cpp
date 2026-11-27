@@ -125,9 +125,8 @@ Result<SessionData> load_session(const fs::path& file) {
     if (!checked) {
         return std::unexpected(checked.error());
     }
-    return read_regular_file(file, max_session_bytes).and_then([&](const std::string& text) {
-        return parse_session(text, file);
-    });
+    return read_private_regular_file(file, max_session_bytes)
+        .and_then([&](const std::string& text) { return parse_session(text, file); });
 }
 
 } // namespace

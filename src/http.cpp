@@ -62,7 +62,7 @@ constexpr long http_server_error_max = 599;
 constexpr int progress_abort = 1;
 constexpr int progress_continue = 0;
 constexpr const char* user_agent =
-    "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0";
+    "Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Gecko/20100101 Firefox/160.0";
 constexpr const char* no_handle_error = "libcurl could not create a transfer handle";
 // An empty value removes the header. Left alone, libcurl adds "Expect: 100-continue" to bodies
 // over 1 MiB and sends the whole POST again when the server answers 417.
@@ -250,15 +250,6 @@ bool retryable_transport_error(CURLcode code) {
 bool retryable_status(long status) {
     return status == http_request_timeout || status == http_too_many_requests ||
            (status >= http_server_error_min && status <= http_server_error_max);
-}
-
-std::string describe_status(long status) {
-    constexpr long unavailable = 503;
-    if (status == http_not_found || status == unavailable) {
-        return std::format("HTTP {}: check the model, provider and privacy routing settings",
-                           status);
-    }
-    return std::format("HTTP {}", status);
 }
 
 struct GetBuffer {
@@ -626,6 +617,9 @@ void install_signal_handlers() {
     ignore_action.sa_handler = SIG_IGN;
     sigemptyset(&ignore_action.sa_mask);
     sigaction(SIGPIPE, &ignore_action, nullptr);
+    // A write past RLIMIT_FSIZE then fails with EFBIG, which the save paths report as exit 9,
+    // instead of killing a call that may already be billed.
+    sigaction(SIGXFSZ, &ignore_action, nullptr);
 
     struct sigaction stop_action{};
     stop_action.sa_handler = on_terminate_signal;
@@ -687,8 +681,7 @@ Result<std::string> Http::get(std::string_view path_and_query, const GetOptions&
     if (response->status >= http_ok_min && response->status <= http_ok_max) {
         return std::move(response->body);
     }
-    return fail(Exit::api,
-                std::format("GET {}: {}", path_and_query, describe_status(response->status)));
+    return fail(Exit::api, std::format("GET {}: HTTP {}", path_and_query, response->status));
 }
 
 Result<HttpResponse> Http::fetch(std::string_view path_and_query, const GetOptions& options) const {
@@ -748,7 +741,12 @@ Result<HttpResponse> Http::fetch(std::string_view path_and_query, const GetOptio
         }
         backoff = std::min(backoff * 2,
                            std::chrono::duration_cast<std::chrono::milliseconds>(max_retry_after));
-        ++retries;
+        // A completed 404 inside the lookup window is bounded by the deadline, so it must not
+        // use up the retries a later 5xx or transport failure needs.
+        if (attempt->code != CURLE_OK || attempt->status != http_not_found ||
+            !lookup.deadline.has_value()) {
+            ++retries;
+        }
     }
 }
 
@@ -812,14 +810,29 @@ StreamResult Http::post_stream(std::string_view path, const std::string& body,
     }
 
     const CURLcode code = curl_easy_perform(raw);
-    curl_easy_getinfo(raw, CURLINFO_RESPONSE_CODE, &result.status);
-    if (result.status < http_ok_min || result.status > http_ok_max) {
+    // A final status line whose header block never finished is still a known rejection.
+    // CURLINFO_RESPONSE_CODE also reports a 1xx interim code, which is not a final response.
+    if (result.status == 0) {
+        long parsed = 0;
+        curl_easy_getinfo(raw, CURLINFO_RESPONSE_CODE, &parsed);
+        result.status = parsed >= http_ok_min ? parsed : 0;
         result.event_stream = false;
     }
     if (code == CURLE_OPERATION_TIMEDOUT && !result.idle_timeout) {
-        result.total_timeout = true;
+        // Before the total limit only the connection phase can time out: curl's connect limit,
+        // or the OS giving up on the socket first.
+        curl_off_t elapsed_us = 0;
+        curl_easy_getinfo(raw, CURLINFO_TOTAL_TIME_T, &elapsed_us);
+        constexpr curl_off_t microseconds_per_second = 1'000'000;
+        if (elapsed_us < static_cast<curl_off_t>(config_.get().total_timeout_seconds) *
+                             microseconds_per_second) {
+            result.transport_error = "could not connect: the connection attempt timed out";
+        } else {
+            result.total_timeout = true;
+        }
     }
-    if (code != CURLE_OK && !result.interrupted && !result.idle_timeout && !result.total_timeout) {
+    if (code != CURLE_OK && !result.interrupted && !result.idle_timeout && !result.total_timeout &&
+        result.transport_error.empty()) {
         result.transport_error =
             state.callback_error.empty() ? curl_easy_strerror(code) : state.callback_error;
     }
@@ -856,7 +869,7 @@ Result<std::string> Http::post_json(std::string_view path, const std::string& bo
         return fail(Exit::api, std::format("POST {}: {}", path, curl_easy_strerror(attempt->code)));
     }
     if (attempt->status < http_ok_min || attempt->status > http_ok_max) {
-        std::string message = std::format("POST {}: {}", path, describe_status(attempt->status));
+        std::string message = std::format("POST {}: HTTP {}", path, attempt->status);
         cleanse(attempt->body);
         return fail(Exit::api, std::move(message));
     }

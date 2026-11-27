@@ -81,16 +81,25 @@ TEST_CASE("percent_encode keeps unreserved characters and encodes every other by
 }
 
 TEST_CASE("login_key_label joins its words with dashes and never holds whitespace") {
-    CHECK(orcli::login_key_label("JSERVERPC") == "openrouter-cli-on-JSERVERPC");
-    CHECK(orcli::login_key_label("this PC") == "openrouter-cli-on-this-PC");
-    CHECK(orcli::login_key_label("a\tb\nc\rd\fe\vf") == "openrouter-cli-on-a-b-c-d-e-f");
-    CHECK(orcli::login_key_label("my_box.lan") == "openrouter-cli-on-my_box.lan");
+    constexpr std::string_view challenge = "abc-_123XYZ";
+    CHECK(orcli::login_key_label("JSERVERPC", challenge) == "openrouter-cli-on-JSERVERPC-abc-_123");
+    CHECK(orcli::login_key_label("this PC", challenge) == "openrouter-cli-on-this-PC-abc-_123");
+    CHECK(orcli::login_key_label("a\tb\nc\rd\fe\vf", challenge) ==
+          "openrouter-cli-on-a-b-c-d-e-f-abc-_123");
+    CHECK(orcli::login_key_label("my_box.lan", challenge) ==
+          "openrouter-cli-on-my_box.lan-abc-_123");
+}
+
+TEST_CASE("each login attempt gets its own key label") {
+    CHECK(orcli::login_key_label("JSERVERPC", "AAAAAAAAtail") !=
+          orcli::login_key_label("JSERVERPC", "BBBBBBBBtail"));
 }
 
 TEST_CASE("authorization_url carries the challenge and label but no callback_url") {
-    const std::string url = orcli::authorization_url("abc-_123", orcli::login_key_label("this PC"));
+    const std::string url =
+        orcli::authorization_url("abc-_123", orcli::login_key_label("this PC", "abc-_123"));
     CHECK(url == "https://openrouter.ai/auth?code_challenge=abc-_123&code_challenge_method=S256"
-                 "&key_label=openrouter-cli-on-this-PC");
+                 "&key_label=openrouter-cli-on-this-PC-abc-_123");
     CHECK(url.find("callback_url") == std::string::npos);
     CHECK(orcli::authorization_url("abc", "a&b c").ends_with("&key_label=a%26b%20c"));
 }
@@ -113,7 +122,8 @@ TEST_CASE("parse_exchange returns the key") {
 TEST_CASE("parse_exchange rejects responses without a usable key and never echoes them") {
     for (const std::string_view text :
          {R"({"user_id": "user_1"})", R"({"key": 5})", R"({"key": ""})", R"({"key": null})",
-          R"({"key": "sk-or-v1-secret")", R"(["sk-or-v1-secret"])", ""}) {
+          R"({"key": "sk-or-v1-secret")", R"(["sk-or-v1-secret"])", "", R"({"key": "pending"})",
+          R"({"key": "sk-or-v1-a b"})", R"({"key": "sk-or-v1-a\r\nX: y"})"}) {
         CAPTURE(text);
         const auto key = orcli::parse_exchange(text);
         REQUIRE_FALSE(key.has_value());

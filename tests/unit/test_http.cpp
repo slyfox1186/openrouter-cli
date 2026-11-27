@@ -436,12 +436,12 @@ TEST_CASE("malformed JSON aborts a stream through its continuation callback") {
     bool failed = false;
     orcli::StreamHandlers handlers;
     handlers.on_body_bytes = [&](std::string_view bytes) {
-        const auto payloads = parser.feed(bytes);
-        if (!payloads) {
+        std::vector<std::string> payloads;
+        if (!parser.feed(bytes, payloads)) {
             failed = true;
             return;
         }
-        for (const auto& payload : *payloads) {
+        for (const auto& payload : payloads) {
             if (!chat.on_data(payload)) {
                 failed = true;
                 return;
@@ -563,12 +563,12 @@ TEST_CASE("both POST forms are never retried and use the exact user agent") {
         const auto result = http.post_json("/keys", "{}", orcli::Auth::none);
         REQUIRE_FALSE(result.has_value());
         CHECK(result.error().message.find("private") == std::string::npos);
-        CHECK(result.error().message.find("routing") != std::string::npos);
+        CHECK(result.error().message == "POST /keys: HTTP 503");
     }
     const auto requests = server.requests();
     REQUIRE(requests.size() == 1);
-    CHECK(requests.front().find("User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:159.0) "
-                                "Gecko/20100101 Firefox/159.0\r\n") != std::string::npos);
+    CHECK(requests.front().find("User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:160.0) "
+                                "Gecko/20100101 Firefox/160.0\r\n") != std::string::npos);
 }
 
 TEST_CASE("GET error bodies are bounded and never copied into diagnostic text") {
@@ -583,8 +583,8 @@ TEST_CASE("GET error bodies are bounded and never copied into diagnostic text") 
     CHECK(result.error().message.find("1048576") != std::string::npos);
     const auto requests = server.requests();
     REQUIRE(requests.size() == 1);
-    CHECK(requests.front().find("User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:159.0) "
-                                "Gecko/20100101 Firefox/159.0\r\n") != std::string::npos);
+    CHECK(requests.front().find("User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:160.0) "
+                                "Gecko/20100101 Firefox/160.0\r\n") != std::string::npos);
 }
 
 TEST_CASE("GET requests on one client share a connection") {

@@ -222,21 +222,14 @@ Result<bool> file_present(const fs::path& file) {
         return fail(Exit::config,
                     std::format("cannot inspect {}: {}", file.string(), error.message()));
     }
-    if (status.type() == fs::file_type::not_found) {
-        return false;
-    }
-    if (error) {
-        return fail(Exit::config,
-                    std::format("cannot inspect {}: {}", file.string(), error.message()));
-    }
-    return true;
+    return status.type() != fs::file_type::not_found;
 }
 
 Result<std::string> read_private_file(const fs::path& file) {
     if (const auto checked = check_private_file(file); !checked) {
         return std::unexpected(checked.error());
     }
-    return read_regular_file(file, std::numeric_limits<std::size_t>::max());
+    return read_private_regular_file(file, std::numeric_limits<std::size_t>::max());
 }
 
 Result<FileLock> FileLock::acquire(const fs::path& lock_file, bool blocking,
@@ -397,7 +390,7 @@ Result<void> append_record(const AppendPaths& paths, std::string_view data, Lock
     if (data.empty() || !data.ends_with('\n')) {
         return fail(Exit::usage, "internal error: an appended record must end with a newline");
     }
-    const auto lock = FileLock::acquire(paths.lock_file, true, deadline);
+    const auto lock = FileLock::acquire(paths.lock_file, paths.wait, deadline);
     if (!lock) {
         return std::unexpected(lock.error());
     }
@@ -437,8 +430,10 @@ Result<void> sync_file(int descriptor, const fs::path& file) {
     });
 }
 
-Result<std::string> read_regular_file(const fs::path& file, std::size_t max_bytes,
-                                      bool absent_empty) {
+namespace {
+
+Result<std::string> read_file(const fs::path& file, std::size_t max_bytes, bool absent_empty,
+                              bool require_private) {
     const int raw = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (raw < 0) {
         if (absent_empty && errno == ENOENT) {
@@ -453,6 +448,11 @@ Result<std::string> read_regular_file(const fs::path& file, std::size_t max_byte
     }
     if (!S_ISREG(info.st_mode)) {
         return fail(Exit::config, std::format("{} is not a regular file", file.string()));
+    }
+    if (require_private) {
+        if (auto checked = check_private(file, info, "chmod 600"); !checked) {
+            return std::unexpected(checked.error());
+        }
     }
     if (info.st_size < 0 || std::cmp_greater(info.st_size, max_bytes)) {
         return fail(Exit::refused,
@@ -484,6 +484,18 @@ Result<std::string> read_regular_file(const fs::path& file, std::size_t max_byte
         }
         text.append(buffer.data(), size);
     }
+}
+
+} // namespace
+
+Result<std::string> read_regular_file(const fs::path& file, std::size_t max_bytes,
+                                      bool absent_empty) {
+    return read_file(file, max_bytes, absent_empty, false);
+}
+
+Result<std::string> read_private_regular_file(const fs::path& file, std::size_t max_bytes,
+                                              bool absent_empty) {
+    return read_file(file, max_bytes, absent_empty, true);
 }
 
 Result<std::string> read_input(std::size_t max_bytes, bool stop_at_newline) {

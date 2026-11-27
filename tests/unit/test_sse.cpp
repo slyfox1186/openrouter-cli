@@ -48,9 +48,19 @@ constexpr std::string_view realistic_stream =
     "data: [DONE]\n\n";
 
 std::vector<std::string> feed_ok(SseParser& parser, std::string_view bytes) {
-    auto result = parser.feed(bytes);
+    std::vector<std::string> events;
+    const auto result = parser.feed(bytes, events);
     REQUIRE(result.has_value());
-    return std::move(*result);
+    return events;
+}
+
+// Feeds bytes expected to fail, returning the events completed before the failure.
+std::vector<std::string> feed_failing(SseParser& parser, std::string_view bytes) {
+    std::vector<std::string> events;
+    const auto result = parser.feed(bytes, events);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().code == Exit::api);
+    return events;
 }
 
 std::vector<std::string> feed_all(SseParser& parser,
@@ -178,16 +188,12 @@ TEST_CASE("an event without its blank line is not dispatched") {
 TEST_CASE("an event larger than the limit fails") {
     SUBCASE("one long line, even before its line break") {
         SseParser parser{small_limit};
-        const auto result = parser.feed("data: 0123456789abcdef");
-        REQUIRE_FALSE(result.has_value());
-        CHECK(result.error().code == Exit::api);
+        CHECK(feed_failing(parser, "data: 0123456789abcdef").empty());
     }
     SUBCASE("data accumulated over several lines") {
         SseParser parser{small_limit};
         CHECK(feed_ok(parser, "data: 0123456\n").empty());
-        const auto result = parser.feed("data: 0123456\n");
-        REQUIRE_FALSE(result.has_value());
-        CHECK(result.error().code == Exit::api);
+        CHECK(feed_failing(parser, "data: 0123456\n").empty());
     }
     SUBCASE("events within the limit pass") {
         SseParser parser{small_limit};
@@ -258,7 +264,7 @@ TEST_CASE("fields of unexpected types are ignored") {
     CHECK_FALSE(outcome.finish_reason.has_value());
     CHECK_FALSE(outcome.usage.prompt_tokens.has_value());
     CHECK_FALSE(outcome.usage.cost.has_value());
-    CHECK(outcome.usage.completion_tokens == -1);
+    CHECK_FALSE(outcome.usage.completion_tokens.has_value());
 }
 
 TEST_CASE("the first generation id is kept") {
@@ -278,7 +284,7 @@ TEST_CASE("error chunk then usage chunk then EOF records both and is not complet
     const StreamOutcome outcome = run_stream(stream, stream.size());
     CHECK(outcome.text == "partial");
     CHECK(outcome.error_code == "502");
-    CHECK(outcome.error_message == "provider reported an error");
+    CHECK(outcome.error_message == "Upstream failed");
     CHECK(outcome.error_type == "provider_error");
     CHECK(outcome.finish_reason == "error");
     CHECK(outcome.usage.prompt_tokens == prompt_tokens);
@@ -295,7 +301,7 @@ TEST_CASE("an error object blocks completion even with a string code and no mess
         "[DONE]",
     });
     CHECK_FALSE(outcome.error_code.has_value());
-    CHECK(outcome.error_message == "provider reported an error");
+    CHECK(outcome.error_message == "OpenRouter reported an error");
     CHECK(outcome.error_type == "provider_error");
     CHECK_FALSE(orcli::stream_complete(outcome));
 }
@@ -349,7 +355,7 @@ TEST_CASE("parse_error_body reads an error body") {
         R"({"error":{"code":429,"message":"Slow down","metadata":{"error_type":"rate_limit_exceeded"}},"openrouter_metadata":{"endpoints":{"available":[{"provider":"Example","selected":true}]}}})",
         outcome));
     CHECK(outcome.error_code == "429");
-    CHECK(outcome.error_message == "provider reported an error");
+    CHECK(outcome.error_message == "Slow down");
     CHECK(outcome.error_type == "provider_error");
     CHECK(outcome.provider == "Example");
     CHECK_FALSE(orcli::stream_complete(outcome));
@@ -432,15 +438,46 @@ TEST_CASE("provider errors stop content but retain trailing accounting") {
     CHECK(outcome.text == "before");
     CHECK(outcome.usage.cost == doctest::Approx(0.01));
     CHECK(outcome.error_type == "provider_error");
-    REQUIRE(outcome.error_message.has_value());
-    CHECK(outcome.error_message->find("private") == std::string::npos);
-    CHECK(outcome.error_message->find("routing") != std::string::npos);
+    CHECK(outcome.error_message == "private prompt");
 }
 
 TEST_CASE("framing rejects control bytes before an event is complete") {
     SseParser parser;
-    const auto result = parser.feed(std::string_view{"data: abc\0def", 13});
-    CHECK_FALSE(result.has_value());
+    CHECK(feed_failing(parser, std::string_view{"data: abc\0def", 13}).empty());
+}
+
+TEST_CASE("events completed before a bad byte in the same slice are still returned") {
+    SseParser parser;
+    const std::string_view wire{"data: one\n\ndata: [DONE]\n\n\0", 26};
+    const std::vector<std::string> expected{"one", "[DONE]"};
+    CHECK(feed_failing(parser, wire) == expected);
+}
+
+TEST_CASE("nothing after [DONE] changes the outcome") {
+    ChatStream chat;
+    apply_ok(chat, R"({"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]})");
+    apply_ok(chat, "[DONE]");
+    CHECK(apply_ok(chat, R"({"choices":[{"delta":{"content":"late"}}]})").empty());
+    apply_ok(chat, R"({"error":{"code":500,"message":"late"}})");
+    CHECK(chat.outcome().text == "done");
+    CHECK_FALSE(chat.outcome().error_message.has_value());
+    CHECK(orcli::stream_complete(chat.outcome()));
+}
+
+TEST_CASE("the first error's code and message survive a later error") {
+    const StreamOutcome outcome = apply_all({
+        R"({"error":{"code":429,"message":"Rate limit exceeded"},"choices":[]})",
+        R"({"error":{"code":503,"message":"No route"},"choices":[]})",
+    });
+    CHECK(outcome.error_code == "429");
+    CHECK(outcome.error_message == "Rate limit exceeded");
+}
+
+TEST_CASE("an error without a message gets a fallback") {
+    StreamOutcome outcome;
+    REQUIRE(orcli::parse_error_body(R"({"error":{"code":502}})", outcome));
+    CHECK(outcome.error_message == "OpenRouter reported an error");
+    CHECK(outcome.error_type == "provider_error");
 }
 
 TEST_CASE("valid JSON that is not an object is not a chat event") {

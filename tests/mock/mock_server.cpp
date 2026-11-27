@@ -198,6 +198,7 @@ std::vector<std::string> events_for(Scenario scenario) {
     switch (scenario) {
     case Scenario::success:
     case Scenario::drip:
+    case Scenario::hold_after_done:
         return owned({processing, hello_chunk, world_chunk, stop_chunk, usage_chunk, done_event});
     case Scenario::provider_first:
         return owned({processing, routed_chunk, hello_chunk, world_chunk, stop_chunk, usage_chunk,
@@ -611,7 +612,8 @@ bool MockServer::stream(Scenario scenario, std::chrono::milliseconds hold,
     if (!send_all(sink, events_for(scenario))) {
         return false;
     }
-    if (scenario == Scenario::slow && !wait_while_connected(hold, sink)) {
+    if ((scenario == Scenario::slow || scenario == Scenario::hold_after_done) &&
+        !wait_while_connected(hold, sink)) {
         return false;
     }
     sink.done();

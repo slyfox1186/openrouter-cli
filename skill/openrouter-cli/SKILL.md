@@ -1,6 +1,6 @@
 ---
 name: openrouter-cli
-description: "Use when seeking another LLM's advice on project decisions, asking an outside model to compare approaches or review a plan, design, diff or code, naming an OpenRouter model or provider (for example Gemini, DeepSeek, Kimi, Grok or Qwen), saying to call or ask the NAME LLMs, models or group (\"call the coding LLMs\"), using openrouter-cli for a question or follow-up, or checking OpenRouter prices, spend, credits or account status."
+description: "Use when seeking another LLM's advice on project decisions, asking an outside model to compare approaches or review a plan, design, diff or code, naming an OpenRouter model or provider (for example Gemini, DeepSeek, Grok or Qwen; never Kimi, which runs only through `kimi-cli`), saying to call or ask the NAME LLMs, models or group (\"call the coding LLMs\"), using openrouter-cli for a question or follow-up, or checking OpenRouter prices, spend, credits or account status."
 ---
 
 # openrouter-cli
@@ -49,10 +49,12 @@ Never run `login`, `logout` or `auth set`, and never read, print, pipe or ask fo
 key. Keys are the user's to manage. If a command exits `7` with a key or setting
 problem, run `openrouter-cli status` and tell the user what it says. When it shows no stored key,
 or a rejected key on a second `status` run as well (OpenRouter can reject a good key once), ask
-them to run `openrouter-cli login` (or `login --replace`) in their own terminal. When the message names a corrupt `models.json`, `providers.json` or `groups.json`
-instead, report the file and entry it names and ask the user how to fix it; never delete or edit
-it yourself. While `providers.json` is corrupt, a question that passes `:TAG`, `-p` or
-`--any-provider` still works.
+them to replace that key in their own terminal: `openrouter-cli login` (or `login --replace`)
+for the API key, `openrouter-cli auth set --management --replace` for the Management key. When
+the message names a corrupt `models.json`, `providers.json` or `groups.json` instead, report the
+file and entry it names and ask the user how to fix it; never delete or edit it yourself. While
+`providers.json` is corrupt, a question that passes `:TAG`, `-p` or `--any-provider` still
+works.
 
 ## Choosing the model and provider
 
@@ -61,7 +63,9 @@ it yourself. While `providers.json` is corrupt, a question that passes `:TAG`, `
 - `-m` accepts a saved alias, an exact id (`google/gemini-4-argon`), a `~author/family-latest`
   id, or plain words (`-m "gemini 4 argon"`). Exact IDs take precedence over aliases; a plain
   name that matches exactly one model is used without saving an alias.
-- Examples include `deepseek/deepseek-v4.1-flash-1017` and `moonshotai/kimi-k3.1-pro`. Use
+- **Never call Kimi here.** Kimi runs only through Jeff's `kimi-cli` (his hard rule,
+  2026-11-14), so no `moonshotai/kimi-*` model is ever sent from this tool.
+- Examples include `deepseek/deepseek-v4.1-flash-1017`. Use
   `find` and `show` to check current availability and prices for these or any other model;
   endpoint availability and the privacy/provider filters still apply.
 - `openrouter-cli save ALIAS MODEL_ID` saves an alias by hand. A model keeps one alias: saving
@@ -95,13 +99,13 @@ it yourself. While `providers.json` is corrupt, a question that passes `:TAG`, `
 ## Sending a question
 
 Options come first and the query comes last. After the billing checks, choose the command that
-fits the task; these are independent examples, not a requirement to call both models:
+fits the task; the two examples below show a plain question and a review:
 
 ```bash
 openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 -f plan.md \
   "Compare the approaches in this plan against its goals and constraints. Recommend one and explain the tradeoffs."
 
-openrouter-cli -m moonshotai/kimi-k3.1-pro --role review -f src/http.cpp -f src/http.hpp \
+openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.cpp -f src/http.hpp \
   "Goal: retry free GET requests safely. Constraints: ... Review the retry logic."
 ```
 
@@ -187,8 +191,11 @@ reviewers group"):
    unknown costs with `spend --resolve`.
 
 Follow-up rounds: `--session NAME` with `-g` keeps one history per member. The next round repeats
-`-g NAME --session NAME` and drops `--role` and `-s`. Once a group conversation has started,
-every member it asks must already have history; after members change, use a new session name.
+`-g NAME --session NAME` and drops `--role` and `-s`. A group conversation belongs to the group
+that started it: another group cannot use that session name, a first round refuses a name whose
+member sessions already exist, and a later round may ask only members from the first round,
+each of which must have history (asking a subset works). After members change, use a new
+session name.
 
 ## Long calls
 
@@ -215,7 +222,7 @@ the `openrouter-cli:` lines.
 | `0` | Success | Judge the answer (below) and report the cost line. |
 | `1` | Internal error | Report the message to the user. |
 | `2` | Usage error | Fix the command; `openrouter-cli --help`. |
-| `3` | Refused before sending: input too large, session busy, cost log not writable | Nothing was sent or billed. Shrink the input, wait until the other call on that session ends, or report the cost log problem. |
+| `3` | Refused before sending: input too large, session busy, cost log not writable | For a single question, nothing was sent or billed (a group returns one member's code, and other members may have run). Shrink the input, wait until the other call on that session ends, or report the cost log problem. |
 | `4` | Unknown or ambiguous model, an unknown group or member, or `unpin` found no saved provider | Choose from the printed candidates or ask the user. `list` and `group list` show what is saved. |
 | `5` | API or network failure, rejected key, or no endpoint matching the model, providers and privacy | Report the message. For no endpoint, check tags with `show`, including a saved provider; the user can clear it with `unpin` or skip it with `--any-provider`. A retry is another billed call; repeat the Billing checks first. |
 | `6` | Incomplete answer (output limit reached, stream ended early, content filter) | The partial answer is in the answer file and the session is unchanged. For an output limit the message gives the reasoning and answer token counts when usage allows, and says whether a higher `--max-output-tokens` can help. A retry is another billed call; repeat the Billing checks with the new output budget before retrying as advised. |

@@ -84,14 +84,14 @@ set(OPENSSL_USE_STATIC_LIBS FALSE)
 find_package(OpenSSL 3...<5 REQUIRED COMPONENTS SSL Crypto)
 foreach(_library IN ITEMS OPENSSL_SSL_LIBRARY OPENSSL_CRYPTO_LIBRARY)
     if(NOT "${${_library}}" MATCHES "\\.so(\\.[0-9]+)*$")
-        message(FATAL_ERROR "Shared system OpenSSL is required, but ${_library} resolved to '${${_library}}' in '${CMAKE_BINARY_DIR}'. For an existing build directory, rerun the same scripts/build.sh command with --fresh added. If that does not help, install the shared OpenSSL 3 or 4 development libraries and check the OpenSSL search paths.")
+        message(FATAL_ERROR "Shared system OpenSSL is required, but ${_library} resolved to '${${_library}}' in '${CMAKE_BINARY_DIR}'. For an existing build directory, rerun the same build.sh command with --fresh added. If that does not help, install the shared OpenSSL 3 or 4 development libraries and check the OpenSSL search paths.")
     endif()
 endforeach()
 find_package(Threads REQUIRED)
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/openssl-libraries.txt"
     CONTENT "$<TARGET_FILE:OpenSSL::SSL>\n$<TARGET_FILE:OpenSSL::Crypto>\n")
 
-set(ORCLI_DOWNLOAD_USER_AGENT "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0")
+set(ORCLI_DOWNLOAD_USER_AGENT "Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Gecko/20100101 Firefox/160.0")
 set(CMAKE_TLS_VERIFY TRUE)
 
 # HTTP_HEADER is a list. Keep the reference literal until the generated download script
@@ -175,7 +175,7 @@ FetchContent_MakeAvailable(curl)
 set(BUILD_TESTING ${_orcli_build_testing})
 
 # Every target created from here on is first-party; the dependencies above already exist, so
-# they never get it. OpenSSF: blanket -Werror belongs in development builds (scripts/build.sh
+# they never get it. OpenSSF: blanket -Werror belongs in development builds (build.sh
 # --check turns it on), not in builds from source, where a newer compiler's new warning would
 # stop the build.
 set(CMAKE_COMPILE_WARNING_AS_ERROR ${ORCLI_WERROR})

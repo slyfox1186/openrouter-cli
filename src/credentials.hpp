@@ -41,6 +41,16 @@ private:
 // Overwrites the bytes of a std::string that held key material, then empties it.
 void cleanse(std::string& text);
 
+// A key goes into an Authorization header, so it must be printable ASCII with no spaces: a CR,
+// LF or NUL would split or cut the header.
+[[nodiscard]] bool valid_key_text(std::string_view text);
+
+// OpenRouter keys start with sk-or-; anything else is not a key OpenRouter issued.
+[[nodiscard]] bool looks_like_openrouter_key(std::string_view text);
+
+// The command that replaces a stored key of this kind without touching the other one.
+[[nodiscard]] std::string_view replace_command(KeyKind kind);
+
 inline constexpr std::chrono::seconds default_creds_timeout{30};
 
 // The program used for encryption: systemd-creds, or a fake in test builds.

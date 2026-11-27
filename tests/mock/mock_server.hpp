@@ -37,6 +37,7 @@ enum class Scenario {
     gated,           // "Hello", keepalives until release_gate(), then as success
     large,           // large_answer_bytes of "x" in many chunks, then stop, usage, [DONE]
     provider_first,  // as success, with the provider named before any answer text
+    hold_after_done, // as success, then the connection stays open for the hold time
 };
 
 inline constexpr std::size_t large_answer_bytes = 16384;

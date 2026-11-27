@@ -90,7 +90,9 @@ struct Pipe {
 inline Result<Pipe> make_pipe(std::string_view purpose) {
     std::array<int, 2> ends{};
     if (::pipe2(ends.data(), O_CLOEXEC) != 0) {
-        return sys_fail(std::format("create a pipe for {}", purpose));
+        // Saved first: building the message allocates, which may change errno.
+        const int error_number = errno;
+        return sys_fail_code(std::format("create a pipe for {}", purpose), error_number);
     }
     return Pipe{.read_end = Descriptor(ends.at(0)), .write_end = Descriptor(ends.at(1))};
 }

@@ -73,7 +73,7 @@ Copy and paste these three lines into a terminal:
 ```bash
 git clone https://github.com/slyfox1186/openrouter-cli.git
 cd openrouter-cli
-scripts/build.sh
+./build.sh
 ```
 
 The build script does all of this for you:
@@ -261,7 +261,7 @@ A `:TAG` or `-p` on one question replaces the saved provider for that question o
 **Ask a group of models at once.** Save a group once, with the models separated by commas, then ask every member with `-g`:
 
 ```bash
-openrouter-cli group add coding "google/gemini-4-carbon,moonshotai/kimi-k3.1-pro"
+openrouter-cli group add coding "google/gemini-4-carbon,deepseek/deepseek-v4.1-flash-1017"
 openrouter-cli -g coding --role review -f plan.md "Review this plan."
 ```
 
@@ -269,14 +269,14 @@ Every member is asked at the same time, and **each one is a separate paid questi
 
 ```bash
 openrouter-cli group list                              # every group and its members
-openrouter-cli group add coding "deepseek/deepseek-v4.1-flash-1017"   # add a member
-openrouter-cli group remove coding "moonshotai/kimi-k3.1-pro"         # remove a member
+openrouter-cli group add coding "qwen/qwen3-coder-next"              # add a member
+openrouter-cli group remove coding "google/gemini-4-carbon"           # remove a member
 openrouter-cli group remove coding                     # remove the whole group
 ```
 
 A group has at most 8 members and asks each model once. Quote the list when it contains spaces. `group remove` matches members exactly as `group list` prints them.
 
-With `--session NAME`, each member keeps its own conversation. For the next round, repeat `-g` and `--session` and leave out `--role` and `-s`, just like a one-model session. Once a group conversation has started, every member it asks must already have history in it; after adding a member, start a new session name.
+With `--session NAME`, each member keeps its own conversation. For the next round, repeat `-g` and `--session` and leave out `--role` and `-s`, just like a one-model session. A group conversation belongs to the group that started it, so another group cannot reuse its session name. Later rounds may ask only members from the first round, each of which must already have history (asking some of them works). After adding a member, start a new session name.
 
 If some members fail, the others' answers are still shown. **Never run the whole group again just because one member failed**: ask only that member again with `-m`, after checking `openrouter-cli spend`.
 
@@ -343,14 +343,14 @@ Create the key on OpenRouter's [Management keys](https://openrouter.ai/settings/
 
 **Your history stays on your computer** as plain text files. Key encryption does not cover your saved questions and answers.
 
-**It never prints your key** or the text of your requests, and it hides raw error messages from providers. Model names and other details it shows have hidden terminal control codes made harmless; the answer itself is shown unchanged.
+**It never prints your stored key** or the text of your requests on its own. Error messages from OpenRouter are shown as OpenRouter sent them, shortened if very long and with terminal control codes made harmless, so they can repeat text you sent, including a key you pasted into a question. Model names and other details it shows also have hidden terminal control codes made harmless; the answer itself is shown unchanged.
 
 ## Using it with Claude Code or Codex
 
 The project includes an optional *skill* that teaches AI coding assistants how to use the program. To install it, build with:
 
 ```bash
-scripts/build.sh --with-skills
+./build.sh --with-skills
 ```
 
 This links the skill into `~/.agents/skills/openrouter-cli` and `~/.claude/skills/openrouter-cli`. You can then say something like *"ask Gemini to review this plan"* to your assistant.
@@ -370,7 +370,7 @@ When a command fails, it prints a short message and ends with an *exit code*. Yo
 | **0** | It worked. | Nothing. |
 | **1** | Something unexpected went wrong inside the program. | Read the message. Report it if it repeats. |
 | **2** | The command was typed wrong. | Check `openrouter-cli --help`. Remember: options first, question last. |
-| **3** | Stopped before sending. The input was too big, the session was busy, or the cost log could not be written. ![Nothing was sent or charged](https://img.shields.io/badge/Nothing%20was%20sent%20or%20charged-1a7f37?style=flat-square) | Send less, or wait for the other question in that session to finish. |
+| **3** | Stopped before sending. The input was too big, the session was busy, or the cost log could not be written. For a single question: ![Nothing was sent or charged](https://img.shields.io/badge/Nothing%20was%20sent%20or%20charged-1a7f37?style=flat-square) | Send less, or wait for the other question in that session to finish. |
 | **4** | The model name was not found or matched more than one model, the group or member was not found, or `unpin` found no saved provider. | Pick one of the printed choices, or use the exact ID. `list` and `group list` show what is saved. |
 | **5** | OpenRouter or the network had a problem, the key was rejected, or no provider matched your model, provider and privacy choices. | Read the message. For "no provider", check the tags with `show`; a saved provider is cleared with `unpin` or skipped with `--any-provider`. Trying again is another paid question. |
 | **6** | The answer was cut short, for example because it ran out of room. | Any partial answer is kept in the answer file named in the message, unless the message says saving failed. When it ran out of room, the message says how much went to thinking and to the answer when OpenRouter reports those counts, and whether a higher `--max-output-tokens` can help or only a lower `-e` or less input. Trying again is another paid question. |
@@ -388,7 +388,7 @@ After any failed paid question, look at the saved answer and at `openrouter-cli 
 
 ```bash
 git pull
-scripts/build.sh
+./build.sh
 ```
 
 The new version replaces the old one in a single step.
@@ -396,7 +396,7 @@ The new version replaces the old one in a single step.
 **To uninstall**, run this from the cloned folder:
 
 ```bash
-scripts/build.sh --uninstall
+./build.sh --uninstall
 ```
 
 If you installed with `--bin-dir`, pass the same `--bin-dir` again. Uninstalling removes the program and the skill links. It leaves your keys, settings, history and cost log where they are.
@@ -425,7 +425,7 @@ Everything below is optional detail. Click a heading to open it.
 | `group add NAME MODELS` | Create a group or add members. MODELS is one argument with commas, such as `"A/B,C/D:TAG"`. |
 | `group remove NAME [MODELS]` | Remove the listed members, or the whole group when none are given. |
 | `group list` | Every group and its members. |
-| `spend [--since PERIOD] [--resolve]` | Totals from the cost log. PERIOD is `today`, `7d`, `30d` or `all`. |
+| `spend [--since PERIOD] [--resolve]` | Totals from the cost log. PERIOD is `today`, `7d`, `30d` or `all`. With `--resolve`, only calls in that period are looked up. |
 | `login [--replace]` | Sign in with your browser and store a new key. |
 | `logout [--management]` | Delete stored keys from this computer. `--management` deletes only the Management key. |
 | `auth set [--management] [--replace]` | Store an existing key, typed at a hidden prompt or piped in. |
@@ -598,7 +598,7 @@ At run time, the commands that use a key also need `systemd-creds` on your `PATH
 
 Development used Clang 23.1.5 with GCC 15's libstdc++ and OpenSSL 3.5 on Ubuntu Linux and systemd 259. It also builds and passes its tests with Clang 23.1.4, GCC 16's libstdc++ and OpenSSL 4.1 on Arch Linux. These are known working versions, not minimum requirements.
 
-**For contributors.** `scripts/build.sh --check --no-install` runs every check without installing.
+**For contributors.** `./build.sh --check --no-install` runs every check without installing.
 
 </details>
 

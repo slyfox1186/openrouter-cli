@@ -15,7 +15,6 @@
 #include <expected>
 #include <format>
 #include <optional>
-#include <print>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,7 +29,6 @@ namespace {
 
 constexpr long http_unauthorized = 401;
 constexpr std::size_t max_key_input_bytes = 4096;
-constexpr std::string_view key_prefix = "sk-or-";
 constexpr std::string_view blank_chars = " \t\r\n";
 constexpr std::string_view revoke_hint =
     "the key stays valid at OpenRouter until you revoke it at https://openrouter.ai/settings/keys";
@@ -181,19 +179,20 @@ Result<void> read_bounded(std::string& text, ReadUntil until) {
     return {};
 }
 
+// Echo goes off before the prompt appears, so a key pasted the moment the prompt shows is
+// never echoed.
 Result<void> read_hidden_line(KeyKind kind, std::string& text) {
+    const HiddenTerminal hidden(STDIN_FILENO);
+    if (!hidden.active()) {
+        return fail(Exit::config, "cannot turn off terminal echo; pipe the key on standard input "
+                                  "instead");
+    }
     if (!write_stderr(
             std::format("Paste the OpenRouter {} (input is hidden): ", kind_label(kind)))) {
         return fail(Exit::config, "cannot write the key prompt");
     }
-    const HiddenTerminal hidden(STDIN_FILENO);
-    if (!hidden.active()) {
-        std::print(stderr, "\n");
-        return fail(Exit::config, "cannot turn off terminal echo; pipe the key on standard input "
-                                  "instead");
-    }
     const auto read = read_bounded(text, ReadUntil::newline);
-    std::print(stderr, "\n");
+    write_stderr("\n");
     if (!read) {
         return std::unexpected(read.error());
     }
@@ -213,9 +212,13 @@ Result<SecretString> read_key(KeyKind kind) {
         cleanse(text);
         return fail(Exit::usage, "no key was given");
     }
-    if (!text.starts_with(key_prefix)) {
+    if (!looks_like_openrouter_key(text)) {
         cleanse(text);
         return fail(Exit::usage, "an OpenRouter key starts with sk-or-");
+    }
+    if (!valid_key_text(text)) {
+        cleanse(text);
+        return fail(Exit::usage, "the key contains spaces or control characters");
     }
     // read_bounded reserved a heap buffer, so the move hands that buffer to SecretString and
     // leaves no second copy behind.
@@ -272,28 +275,37 @@ void print_minted_key_hint(std::string_view label, bool certainly_created) {
                certainly_created ? "created" : "may have created", label);
 }
 
+// Checks that run before any input is read, so nobody pastes a key or signs in only to be told
+// it cannot be stored. store_key repeats the stored-key check under its lock.
+Result<CredsTool> precheck_store(const Config& config, KeyKind kind, bool replace) {
+    auto tool = find_creds_tool();
+    if (!tool) {
+        return std::unexpected(tool.error());
+    }
+    const auto already = key_stored(config.state_dir, kind);
+    if (!already) {
+        return std::unexpected(already.error());
+    }
+    if (*already && !replace) {
+        return fail(Exit::refused,
+                    std::format("{} is already stored; pass --replace",
+                                kind == KeyKind::management ? "a Management key" : "an API key"));
+    }
+    return tool;
+}
+
 } // namespace
 
 int cmd_login(const Config& config, bool replace) {
-    const auto tool = find_creds_tool();
+    const auto tool = precheck_store(config, KeyKind::inference, replace);
     if (!tool) {
         return report(tool.error());
-    }
-    const auto already = key_stored(config.state_dir, KeyKind::inference);
-    if (!already) {
-        return report(already.error());
-    }
-    if (*already && !replace) {
-        return report(Error{
-            .code = Exit::refused,
-            .message = "an API key is already stored; pass --replace",
-        });
     }
     const auto pkce = new_pkce();
     if (!pkce) {
         return report(pkce.error());
     }
-    const std::string label = login_key_label(host_name());
+    const std::string label = login_key_label(host_name(), pkce->challenge);
     const bool color = stream_color(STDERR_FILENO);
     write_stderr(login_heading(color));
     // The link is the only thing on stdout, so a script can capture it.
@@ -351,13 +363,13 @@ int cmd_login(const Config& config, bool replace) {
 
 int cmd_auth_set(const Config& config, bool management, bool replace) {
     const KeyKind kind = management ? KeyKind::management : KeyKind::inference;
+    const auto tool = precheck_store(config, kind, replace);
+    if (!tool) {
+        return report(tool.error());
+    }
     const auto key = read_key(kind);
     if (!key) {
         return report(key.error());
-    }
-    const auto tool = find_creds_tool();
-    if (!tool) {
-        return report(tool.error());
     }
     const auto stored =
         store_key(*tool, config.state_dir, kind, *key, replace, verifier_for(config, kind));

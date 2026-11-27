@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -116,9 +117,11 @@ Result<Pkce> new_pkce() {
     return pkce;
 }
 
-std::string login_key_label(std::string_view host) {
+std::string login_key_label(std::string_view host, std::string_view challenge) {
     constexpr std::string_view whitespace = " \t\n\r\f\v";
-    std::string label = std::format("openrouter-cli-on-{}", host);
+    constexpr std::size_t suffix_length = 8;
+    std::string label =
+        std::format("openrouter-cli-on-{}-{}", host, challenge.substr(0, suffix_length));
     std::ranges::replace_if(
         label, [&](char character) { return whitespace.contains(character); }, '-');
     return label;
@@ -152,7 +155,8 @@ Result<SecretString> parse_exchange(std::string_view json_text) {
         return fail(Exit::api, std::string{exchange_error});
     }
     auto* const text = found->get_ptr<std::string*>();
-    if (text->empty()) {
+    if (!looks_like_openrouter_key(*text) || !valid_key_text(*text)) {
+        cleanse(*text);
         return fail(Exit::api, std::string{exchange_error});
     }
     // Moving the string hands its buffer to the SecretString, so the parsed document keeps no

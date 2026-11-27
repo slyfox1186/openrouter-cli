@@ -75,13 +75,15 @@ struct Running {
     std::string pending_line;
 };
 
-void set_nonblocking(const posix::Descriptor& descriptor) {
+// drain reads until EAGAIN, so a parent end left blocking would stall the whole supervisor.
+Result<void> set_nonblocking(const posix::Descriptor& descriptor) {
     const int flags = ::fcntl(descriptor.get(), F_GETFL);
-    if (flags >= 0) {
-        ::fcntl(descriptor.get(), F_SETFL,
-                static_cast<int>(static_cast<unsigned int>(flags) |
-                                 static_cast<unsigned int>(O_NONBLOCK)));
+    if (flags < 0 || ::fcntl(descriptor.get(), F_SETFL,
+                             static_cast<int>(static_cast<unsigned int>(flags) |
+                                              static_cast<unsigned int>(O_NONBLOCK))) != 0) {
+        return posix::sys_fail("set up a group member's pipe");
     }
+    return {};
 }
 
 struct MemberPipes {
@@ -103,6 +105,13 @@ Result<MemberPipes> member_pipes() {
     if (!errors) {
         return std::unexpected(errors.error());
     }
+    // The parent's ends are set before the child exists, so a failure here never leaves a
+    // started member outside supervision.
+    for (const posix::Descriptor* end : {&input->write_end, &output->read_end, &errors->read_end}) {
+        if (auto ready = set_nonblocking(*end); !ready) {
+            return std::unexpected(ready.error());
+        }
+    }
     return MemberPipes{
         .input = std::move(*input),
         .output = std::move(*output),
@@ -121,38 +130,49 @@ Result<pid_t> spawn_child(const ChildSpec& spec, Running& child) {
     if (!pipes) {
         return std::unexpected(pipes.error());
     }
-    posix_spawn_file_actions_t actions{};
-    if (::posix_spawn_file_actions_init(&actions) != 0) {
-        return posix::sys_fail("prepare a group member");
-    }
-    posix_spawnattr_t attributes{};
-    if (::posix_spawnattr_init(&attributes) != 0) {
-        ::posix_spawn_file_actions_destroy(&actions);
-        return posix::sys_fail("prepare a group member");
-    }
-    const auto blocked = posix::stop_signals();
-    const bool configured =
-        ::posix_spawn_file_actions_adddup2(&actions, pipes->input.read_end.get(), STDIN_FILENO) ==
-            0 &&
-        ::posix_spawn_file_actions_adddup2(&actions, pipes->output.write_end.get(),
-                                           STDOUT_FILENO) == 0 &&
-        ::posix_spawn_file_actions_adddup2(&actions, pipes->errors.write_end.get(),
-                                           STDERR_FILENO) == 0 &&
-        ::posix_spawnattr_setsigmask(&attributes, &blocked) == 0 &&
-        ::posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK) == 0;
-
+    // Built before the spawn objects exist, so an allocation failure cannot leak them.
     std::vector<std::string> arguments = spec.argv;
+    if (arguments.empty()) {
+        return posix::sys_fail_code(std::format("start {}", program_of(spec)), EINVAL);
+    }
     std::vector<char*> argv;
     argv.reserve(arguments.size() + 1);
     for (std::string& argument : arguments) {
         argv.push_back(argument.data());
     }
     argv.push_back(nullptr);
+
+    // posix_spawn_* return their error number instead of setting errno.
+    posix_spawn_file_actions_t actions{};
+    if (const int failed = ::posix_spawn_file_actions_init(&actions); failed != 0) {
+        return posix::sys_fail_code("prepare a group member", failed);
+    }
+    posix_spawnattr_t attributes{};
+    if (const int failed = ::posix_spawnattr_init(&attributes); failed != 0) {
+        ::posix_spawn_file_actions_destroy(&actions);
+        return posix::sys_fail_code("prepare a group member", failed);
+    }
+    const auto blocked = posix::stop_signals();
+    int spawned =
+        ::posix_spawn_file_actions_adddup2(&actions, pipes->input.read_end.get(), STDIN_FILENO);
+    if (spawned == 0) {
+        spawned = ::posix_spawn_file_actions_adddup2(&actions, pipes->output.write_end.get(),
+                                                     STDOUT_FILENO);
+    }
+    if (spawned == 0) {
+        spawned = ::posix_spawn_file_actions_adddup2(&actions, pipes->errors.write_end.get(),
+                                                     STDERR_FILENO);
+    }
+    if (spawned == 0) {
+        spawned = ::posix_spawnattr_setsigmask(&attributes, &blocked);
+    }
+    if (spawned == 0) {
+        spawned = ::posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK);
+    }
     pid_t pid = -1;
-    const int spawned =
-        configured && !arguments.empty()
-            ? ::posix_spawn(&pid, argv.front(), &actions, &attributes, argv.data(), environ)
-            : EINVAL;
+    if (spawned == 0) {
+        spawned = ::posix_spawn(&pid, argv.front(), &actions, &attributes, argv.data(), environ);
+    }
     ::posix_spawn_file_actions_destroy(&actions);
     ::posix_spawnattr_destroy(&attributes);
     if (spawned != 0) {
@@ -161,9 +181,6 @@ Result<pid_t> spawn_child(const ChildSpec& spec, Running& child) {
     child.input = std::move(pipes->input.write_end);
     child.output = std::move(pipes->output.read_end);
     child.errors = std::move(pipes->errors.read_end);
-    for (const posix::Descriptor* end : {&child.input, &child.output, &child.errors}) {
-        set_nonblocking(*end);
-    }
     return pid;
 }
 
@@ -233,7 +250,14 @@ public:
           results_(specs_.size()), running_(specs_.size()) {}
 
     std::vector<ChildResult> run(bool& cancelled) {
-        start_all();
+        try {
+            start_all();
+            // Before the first report, so an interrupt during startup both stops the members
+            // already running and marks the group cancelled even when none started.
+            check_stop();
+        } catch (const std::exception&) {
+            stop_all(true);
+        }
         for (;;) {
             try {
                 reap();
@@ -253,6 +277,9 @@ public:
 private:
     void start_all() {
         for (std::size_t index = 0; index < specs_.size(); ++index) {
+            if (interrupt_requested()) {
+                return;
+            }
             auto pid = spawn_child(specs_.at(index), running_.at(index));
             if (!pid) {
                 // Later members are not started; earlier ones may already be billed, so they
@@ -323,8 +350,10 @@ private:
                 all_reported = false;
                 continue;
             }
-            deliver_lines(index, child, events_, true);
+            // Marked first, so a callback that throws is never delivered again for this child
+            // and the loop can still finish.
             child.reported = true;
+            deliver_lines(index, child, events_, true);
             if (events_.finished) {
                 events_.finished(index, results_.at(index));
             }

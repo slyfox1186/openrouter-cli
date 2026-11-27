@@ -55,7 +55,11 @@ Result<FileSnapshot> read_snapshot(const std::filesystem::path& path, std::size_
     if (error) {
         return fail(Exit::usage, std::format("cannot read {}: {}", shown, error.message()));
     }
-    if (!fs::is_regular_file(resolved, error)) {
+    const bool regular = fs::is_regular_file(resolved, error);
+    if (error) {
+        return fail(Exit::usage, std::format("cannot read {}: {}", shown, error.message()));
+    }
+    if (!regular) {
         return fail(Exit::refused, std::format("{} is not a regular file", shown));
     }
     const auto size = fs::file_size(resolved, error);
@@ -68,7 +72,13 @@ Result<FileSnapshot> read_snapshot(const std::filesystem::path& path, std::size_
     }
     auto content = read_regular_file(resolved, max_bytes);
     if (!content.has_value()) {
-        return fail(content.error().code, std::format("{} {}", shown, content.error().message));
+        // The reader's message already names the file; an unreadable attachment is a usage
+        // problem, while an interrupt or the size limit keep their own codes.
+        const Exit code =
+            content.error().code == Exit::interrupted || content.error().code == Exit::refused
+                ? content.error().code
+                : Exit::usage;
+        return fail(code, content.error().message);
     }
     if (std::string_view(*content).substr(0, kBinaryProbeBytes).contains('\0')) {
         return fail(Exit::refused, std::format("{} looks binary (NUL byte in its first {} bytes)",

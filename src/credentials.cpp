@@ -371,7 +371,7 @@ Result<SecretString> run_tool(const CredsTool& tool, std::string_view action,
 }
 
 Result<std::string> read_ciphertext(const fs::path& file) {
-    return read_regular_file(file, max_output_bytes);
+    return read_private_regular_file(file, max_output_bytes);
 }
 
 } // namespace
@@ -409,6 +409,24 @@ void cleanse(std::string& text) {
     text.resize(text.capacity());
     OPENSSL_cleanse(text.data(), text.size());
     text.clear();
+}
+
+bool valid_key_text(std::string_view text) {
+    constexpr unsigned char first_visible = 0x21;
+    constexpr unsigned char last_visible = 0x7E;
+    return !text.empty() && std::ranges::all_of(text, [](char raw) {
+        const auto byte = static_cast<unsigned char>(raw);
+        return byte >= first_visible && byte <= last_visible;
+    });
+}
+
+bool looks_like_openrouter_key(std::string_view text) {
+    return text.starts_with("sk-or-");
+}
+
+std::string_view replace_command(KeyKind kind) {
+    return kind == KeyKind::management ? "openrouter-cli auth set --management --replace"
+                                       : "openrouter-cli login --replace";
 }
 
 Result<CredsTool> find_creds_tool() {
@@ -464,13 +482,13 @@ Result<bool> key_stored(const fs::path& state_dir, KeyKind kind) {
     const fs::path file = credential_file(state_dir, kind);
     std::error_code error;
     const fs::file_status status = fs::symlink_status(file, error);
-    // Checked before the error code, which also reports the ENOENT behind not_found.
-    if (status.type() == fs::file_type::not_found) {
-        return false;
-    }
-    if (error) {
+    // libstdc++ reports not_found for ENOTDIR too, so only a true ENOENT means "no key".
+    if (error && error != std::errc::no_such_file_or_directory) {
         return fail(Exit::config,
                     std::format("cannot inspect {}: {}", file.string(), error.message()));
+    }
+    if (status.type() == fs::file_type::not_found) {
+        return false;
     }
     if (status.type() != fs::file_type::regular) {
         return fail(Exit::config, std::format("{} is not a regular file", file.string()));
@@ -498,10 +516,19 @@ Result<SecretString> load_key(const CredsTool& tool, const fs::path& state_dir, 
     }
     auto key = decrypt_key(tool, kind, *ciphertext);
     if (!key && key.error().code != Exit::interrupted) {
+        // The failure can be temporary (a timeout, a busy user manager), so the advice retries
+        // first and never suggests logout, which would delete the other key too.
         return fail(Exit::config,
-                    std::format("could not decrypt the stored {} ({}): {}; run `openrouter-cli "
-                                "logout` and log in again",
-                                key_noun(kind), file.string(), key.error().message));
+                    std::format("could not decrypt the stored {} ({}): {}; run the free "
+                                "`openrouter-cli status` again, and if it fails the same way, "
+                                "replace this key with `{}`",
+                                key_noun(kind), file.string(), key.error().message,
+                                replace_command(kind)));
+    }
+    if (key && !valid_key_text(key->view())) {
+        return fail(Exit::config,
+                    std::format("the stored {} ({}) is malformed; replace it with `{}`",
+                                key_noun(kind), file.string(), replace_command(kind)));
     }
     return key;
 }
@@ -553,12 +580,12 @@ Result<std::vector<KeyKind>> remove_keys(const fs::path& state_dir, bool include
     const fs::path credentials_dir = state_dir / credentials_dir_name;
     std::error_code error;
     const fs::file_status status = fs::symlink_status(credentials_dir, error);
-    if (status.type() == fs::file_type::not_found) {
-        return std::vector<KeyKind>{};
-    }
-    if (error) {
+    if (error && error != std::errc::no_such_file_or_directory) {
         return fail(Exit::config, std::format("cannot inspect {}: {}", credentials_dir.string(),
                                               error.message()));
+    }
+    if (status.type() == fs::file_type::not_found) {
+        return std::vector<KeyKind>{};
     }
     if (status.type() != fs::file_type::directory) {
         return fail(Exit::config, std::format("{} is not a directory", credentials_dir.string()));

@@ -43,10 +43,10 @@ usage() {
         placeholder=$'\e[36m'
         reset=$'\e[0m'
     fi
-    printf '%s\n' "${title}scripts/build.sh${reset}"
+    printf '%s\n' "${title}build.sh${reset}"
     printf '%s\n\n' "Builds, tests and installs openrouter-cli with the newest Clang on PATH."
     printf '%s\n' "${header}USAGE${reset}"
-    printf '  %s %s\n\n' "${literal}scripts/build.sh${reset}" "${placeholder}[OPTIONS]${reset}"
+    printf '  %s %s\n\n' "${literal}./build.sh${reset}" "${placeholder}[OPTIONS]${reset}"
     printf '%s\n' "With no options it builds release, runs offline tests and checks linkage," \
         "then installs the binary. --check adds sanitizer and static checks."
     printf '\n%s\n' "${header}OPTIONS${reset}"
@@ -566,7 +566,7 @@ complete_run() {
 
 main() {
     set -Euo pipefail
-    ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || return 1
+    ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
     HELP_COLUMN=22
     parse_options "$@" || return $?
     if [[ "$HELP" == 1 ]]; then usage; return; fi

@@ -78,6 +78,8 @@ Result<int> create_exclusive(const std::filesystem::path& file);
 struct AppendPaths {
     std::filesystem::path file;
     std::filesystem::path lock_file;
+    // false makes one attempt at the lock; a busy lock is then Exit::refused.
+    bool wait = true;
 };
 
 // Appends data (which must end in '\n') under lock_file. If the file does not end with a
@@ -89,6 +91,11 @@ Result<void> append_record(const AppendPaths& paths, std::string_view data,
 // Reads only regular files, with the bound enforced while reading.
 Result<std::string> read_regular_file(const std::filesystem::path& file, std::size_t max_bytes,
                                       bool absent_empty = false);
+
+// read_regular_file that also checks ownership and mode on the descriptor it reads, so a file
+// swapped after a path check cannot be read in its place.
+Result<std::string> read_private_regular_file(const std::filesystem::path& file,
+                                              std::size_t max_bytes, bool absent_empty = false);
 
 // Does not change stdin flags; errors cleanse any accumulated input.
 Result<std::string> read_input(std::size_t max_bytes, bool stop_at_newline);

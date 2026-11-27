@@ -292,7 +292,7 @@ struct Launch {
     bool merged_output = false; // stderr shares stdout's open file, as `2>&1` does
     bool creds_tool = true;     // false: no test credential tool and nothing on PATH
     std::optional<fs::path> home{};
-    std::optional<rlim_t> file_size_limit{}; // RLIMIT_FSIZE, with SIGXFSZ ignored
+    std::optional<rlim_t> file_size_limit{}; // RLIMIT_FSIZE, with SIGXFSZ at its default
     std::vector<std::string> extra_env{};    // NAME=value entries added to the environment
 };
 
@@ -334,11 +334,9 @@ struct ChildSetup {
     sigemptyset(&default_action.sa_mask);
     ::sigaction(SIGPIPE, &default_action, nullptr);
     if (setup.limit_file_size) {
-        // Ignored, so a write past the limit fails with EFBIG instead of killing the CLI.
-        struct sigaction ignore_action{};
-        ignore_action.sa_handler = SIG_IGN;
-        sigemptyset(&ignore_action.sa_mask);
-        ::sigaction(SIGXFSZ, &ignore_action, nullptr);
+        // Left at its default: the CLI must ignore SIGXFSZ itself, so a write past the limit
+        // fails with EFBIG instead of killing it.
+        ::sigaction(SIGXFSZ, &default_action, nullptr);
         const struct rlimit limit{.rlim_cur = setup.file_size_limit,
                                   .rlim_max = setup.file_size_limit};
         if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) {
@@ -729,7 +727,7 @@ TEST_CASE("an OpenRouter no-endpoints error exits 5 with a hint to inspect the m
 
     CHECK(result.code == exit_api);
     CHECK(result.err.contains("HTTP 404"));
-    CHECK_FALSE(result.err.contains("No endpoints found"));
+    CHECK(result.err.contains("No endpoints found matching your data policy"));
     CHECK(result.err.contains("`openrouter-cli show MODEL`"));
     CHECK(server.post_count() == 1);
 }
@@ -820,7 +818,7 @@ TEST_CASE("a generation record that never appears leaves the cost unknown") {
     CHECK(server.post_count() == 1);
 }
 
-TEST_CASE("an HTTP error status is reported by type without echoing secrets") {
+TEST_CASE("an HTTP error status shows OpenRouter's message but never the stored key") {
     MockServer server;
     server.set_scenario(Scenario::http_error);
     Sandbox sandbox(server.port());
@@ -832,7 +830,9 @@ TEST_CASE("an HTTP error status is reported by type without echoing secrets") {
     CHECK(result.err.contains("402"));
     CHECK(result.err.contains("provider_error"));
     CHECK_FALSE(result.err.contains("response stream started"));
-    CHECK_FALSE(result.err.contains(mock::fake_api_key()));
+    // OpenRouter's message is shown as sent, including text it quotes; the stored key is not.
+    CHECK(result.err.contains("Insufficient credits for"));
+    CHECK_FALSE(result.err.contains(inference_key()));
     CHECK_FALSE(result.err.contains("[redacted]"));
     CHECK(result.out.empty());
     CHECK(server.post_count() == 1);
@@ -1950,6 +1950,24 @@ TEST_CASE("login exchanges the pasted code without an Authorization header") {
     CHECK(server.last_authorization() == bearer(mock::login_key()));
 }
 
+// Each login names its key with a per-attempt suffix, so runs are compared after checking that
+// the label on the Name row is the one this run sent in its authorization URL.
+std::string with_label_token(const RunResult& login) {
+    constexpr std::string_view label_field = "key_label=";
+    const std::string plain_out = strip_escapes(login.out);
+    const auto start = plain_out.find(label_field);
+    REQUIRE(start != std::string::npos);
+    const auto value_start = start + label_field.size();
+    const auto value_end = plain_out.find_first_of("&\n", value_start);
+    const std::string label = plain_out.substr(value_start, value_end - value_start);
+    REQUIRE(label.starts_with("openrouter-cli-on-"));
+    std::string err = login.err;
+    const auto row = err.find(label);
+    REQUIRE(row != std::string::npos);
+    err.replace(row, label.size(), "LABEL");
+    return err;
+}
+
 TEST_CASE("login colors its text only when asked and never changes the wording") {
     MockServer server;
     Sandbox sandbox(server.port());
@@ -1965,7 +1983,7 @@ TEST_CASE("login colors its text only when asked and never changes the wording")
     CHECK(forced.err.contains("\x1b[1mPaste the code here, then press Enter:\x1b[0m "));
     CHECK(forced.err.contains("\x1b[1;32mSigned in to OpenRouter.\x1b[0m"));
     CHECK(forced.out.starts_with("\x1b[1;36mhttps://openrouter.ai/auth?"));
-    CHECK(strip_escapes(forced.err) == plain.err);
+    CHECK(strip_escapes(with_label_token(forced)) == with_label_token(plain));
 
     const RunResult refused =
         sandbox.run_with(Launch{.args = {"login", "--replace"},
@@ -1973,7 +1991,7 @@ TEST_CASE("login colors its text only when asked and never changes the wording")
                                 .extra_env = {"NO_COLOR=1", "CLICOLOR_FORCE=1"}});
     REQUIRE(refused.code == exit_ok);
     CHECK(refused.all().find('\x1b') == std::string::npos);
-    CHECK(refused.err == plain.err);
+    CHECK(with_label_token(refused) == with_label_token(plain));
 }
 
 TEST_CASE("login shows its prompt before the user supplies a code") {
@@ -3149,7 +3167,7 @@ TEST_CASE("-g asks every member at once, each with its own model and provider") 
     CHECK(asked.err.contains("[Beta 2] openrouter-cli: cost "));
     CHECK(asked.err.contains("[test/alpha-1:mockcloud] openrouter-cli: asking test/alpha-1"));
     CHECK(asked.err.contains("group coding: Beta 2 (test/beta-2): complete\n"));
-    CHECK(asked.err.contains("group coding: test/alpha-1:mockcloud: complete\n"));
+    CHECK(asked.err.contains("group coding: test/alpha-1:mockcloud (test/alpha-1): complete\n"));
     CHECK(asked.err.ends_with("group coding: 2 complete, 0 incomplete, 0 failed\n"));
     CHECK(sandbox.records_of("pending").size() == 2U);
     CHECK(sandbox.answer_files().size() == 2U);
@@ -3269,9 +3287,115 @@ TEST_CASE("a group conversation keeps one history per member and refuses new mem
     REQUIRE(sandbox.run({"group", "add", "pair", "test/beta-3"}).code == exit_ok);
     const RunResult added = sandbox.run({"-g", "pair", "--session", "plan", "round three"});
     CHECK(added.code == exit_usage);
-    CHECK(added.err.contains("member test/beta-3 has no history in session plan"));
+    CHECK(added.err.contains("member test/beta-3 was not in this conversation's first round"));
 
     // An ordinary session named like the marker is unaffected by it.
     CHECK(sandbox.run({"--session", "plan.group", "-m", std::string(alpha), "q"}).code == exit_ok);
     CHECK(server.post_count() == 5);
+}
+
+TEST_CASE("help, version and usage errors exit normally when stdout is closed") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    for (const std::vector<std::string>& args :
+         {std::vector<std::string>{"--help"}, std::vector<std::string>{"--version"}}) {
+        Launch launch{.args = args};
+        launch.closed_stdout = true;
+        CHECK(sandbox.run_with(launch).code == exit_ok);
+    }
+    Launch usage{.args = {"--no-such-option"}};
+    usage.closed_stdout = true;
+    CHECK(sandbox.run_with(usage).code == exit_usage);
+}
+
+TEST_CASE("an explicitly empty member list never removes the whole group") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    REQUIRE(sandbox.run({"group", "add", "coding", "test/alpha-1,test/beta-2"}).code == exit_ok);
+    const std::string before = read_text(sandbox.state_dir() / "groups.json");
+    for (const std::string list : {"", "  ", ","}) {
+        CAPTURE(list);
+        CHECK(sandbox.run({"group", "remove", "coding", list}).code == exit_usage);
+        CHECK(read_text(sandbox.state_dir() / "groups.json") == before);
+    }
+}
+
+TEST_CASE("an empty --session or -g value is refused before anything is sent") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    CHECK(sandbox.run({"--session", "", "-m", std::string(alpha), "q"}).code == exit_usage);
+    CHECK(sandbox.run({"-g", "", "-m", std::string(alpha), "q"}).code == exit_usage);
+    CHECK(server.post_count() == 0);
+}
+
+TEST_CASE("a malformed -p tag is refused before anything is sent") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    const RunResult result = sandbox.run({"-m", std::string(alpha), "-p", "a b", "q"});
+    CHECK(result.code == exit_usage);
+    CHECK(result.err.contains("is not a provider tag"));
+    CHECK(server.post_count() == 0);
+}
+
+TEST_CASE("a non-JSON rejection is judged by its HTTP status") {
+    MockServer server;
+    server.set_route("/chat/completions", [](const RecordedRequest&) {
+        return Reply{.status = 503, .body = "<html>Service Unavailable</html>"};
+    });
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    const RunResult result = sandbox.run(ask("question"));
+    CHECK(result.code == exit_api);
+    CHECK(result.err.contains("HTTP 503"));
+    CHECK(result.err.contains("`openrouter-cli show MODEL`"));
+    CHECK(server.post_count() == 1);
+}
+
+TEST_CASE("a finished answer ends the transfer even when the server keeps it open") {
+    MockServer server;
+    server.set_scenario(Scenario::hold_after_done);
+    server.set_hold(idle_hold);
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    const auto started = Clock::now();
+    const RunResult result =
+        sandbox.run({"-m", std::string(alpha), "--session", "held", "question"});
+    const auto elapsed = Clock::now() - started;
+    INFO(result.err);
+    CHECK(result.code == exit_ok);
+    CHECK(elapsed < std::chrono::seconds{idle_timeout_seconds});
+    CHECK(sandbox.only_answer() == "Hello world");
+    CHECK(result_outcome(sandbox) == "complete");
+    CHECK(server.post_count() == 1);
+}
+
+TEST_CASE("a session name started by one group cannot be used by another") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    REQUIRE(sandbox.run({"group", "add", "first", "test/alpha-1"}).code == exit_ok);
+    REQUIRE(sandbox.run({"group", "add", "second", "test/alpha-1"}).code == exit_ok);
+    REQUIRE(sandbox.run({"-g", "first", "--session", "shared", "q1"}).code == exit_ok);
+    const int posts = server.post_count();
+    const RunResult other = sandbox.run({"-g", "second", "--session", "shared", "q2"});
+    CHECK(other.code == exit_usage);
+    CHECK(other.err.contains("session shared belongs to group first"));
+    CHECK(server.post_count() == posts);
+    CHECK(sandbox.run({"-g", "first", "--session", "shared", "q3"}).code == exit_ok);
+}
+
+TEST_CASE("a failed cost lookup says why and points at spend --resolve") {
+    MockServer server;
+    server.set_scenario(Scenario::success_no_cost);
+    server.set_route("/generation", [](const RecordedRequest&) {
+        return Reply{.status = 400, .body = R"({"error":{"code":400,"message":"Bad id"}})"};
+    });
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    const RunResult result = sandbox.run(ask("question"));
+    CHECK(result.code == exit_ok);
+    CHECK(result.err.contains("cost lookup failed: HTTP 400: Bad id"));
+    CHECK(result.err.contains("`openrouter-cli spend --resolve`"));
 }

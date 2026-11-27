@@ -4,7 +4,7 @@ if(ORCLI_HEADER_PROBE)
     # Stop at the real generated download call; no network or fake archive is needed.
     function(file)
         if(ARGV0 STREQUAL "DOWNLOAD")
-            set(expected "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0")
+            set(expected "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Gecko/20100101 Firefox/160.0")
             set(header_count 0)
             math(EXPR last "${ARGC} - 1")
             foreach(index RANGE 0 ${last})

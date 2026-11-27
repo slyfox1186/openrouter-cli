@@ -8,7 +8,7 @@ if [[ "${1:-}" != --isolated ]]; then
     exit "$?"
 fi
 SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 1
-source "$SOURCE_ROOT/scripts/build.sh"
+source "$SOURCE_ROOT/build.sh"
 SCRATCH="$2"
 ROOT="$SCRATCH/project"
 mkdir -p "$ROOT/skill/openrouter-cli" "$HOME" || exit 1
@@ -81,7 +81,7 @@ check 'check builds treat warnings as errors' has_arg -DORCLI_WERROR=ON
 check 'check builds pass one warning setting' reject has_arg -DORCLI_WERROR=OFF
 CHECK=0
 unset -f find_tool has_arg
-source "$SOURCE_ROOT/scripts/build.sh"
+source "$SOURCE_ROOT/build.sh"
 
 # CET property check against stubbed readelf output.
 readelf_output="" readelf_status=0

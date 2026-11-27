@@ -3,11 +3,13 @@
 #include "common.hpp"
 #include "costlog.hpp"
 #include "fsutil.hpp"
+#include "models.hpp"
 #include "session.hpp"
 
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <algorithm>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -83,8 +85,7 @@ Error corrupt_providers(const fs::path& file, std::string_view model_id) {
         model_id.empty() ? std::string() : std::format(" (model {})", model_id);
     return Error{
         .code = Exit::config,
-        .message = std::format("saved provider file {} is corrupt{}; fix or remove that entry, "
-                               "or pass --any-provider for this question",
+        .message = std::format("saved provider file {} is corrupt{}; fix or remove that entry",
                                file.string(), which),
     };
 }
@@ -103,7 +104,11 @@ Result<std::map<std::string, SavedProvider>> decode_providers(std::string_view t
         }
         auto tags = string_list(entry.at("tags"));
         auto saved = saved_time(entry);
-        if (!tags.has_value() || !saved.has_value()) {
+        // A saved tag must pass the same check as one given to pin or -p.
+        const bool tags_valid = tags.has_value() && std::ranges::all_of(*tags, [](const auto& tag) {
+                                    return check_provider_tag(tag).has_value();
+                                });
+        if (!tags_valid || !saved.has_value()) {
             return std::unexpected(corrupt_providers(file, model_id));
         }
         providers.emplace(model_id,
@@ -254,12 +259,33 @@ Result<Groups> update_groups(const fs::path& state_dir,
     return std::move(*groups);
 }
 
-Result<bool> group_session_started(const fs::path& state_dir, std::string_view name) {
+Result<std::optional<GroupMarker>> read_group_marker(const fs::path& state_dir,
+                                                     std::string_view name) {
     if (!valid_session_name(name)) {
         return fail(Exit::usage, "invalid session name; use 1 to 64 letters, digits, '.', '_' or "
                                  "'-'");
     }
-    return file_present(state_dir / group_sessions_dir_name / (std::string(name) + ".json"));
+    const fs::path file = state_dir / group_sessions_dir_name / (std::string(name) + ".json");
+    const auto text = read_registry(file);
+    if (!text) {
+        return std::unexpected(text.error());
+    }
+    if (!text->has_value()) {
+        return std::optional<GroupMarker>{};
+    }
+    const json document = json::parse(**text, nullptr, false);
+    const auto group = document.is_object() ? document.find("group") : document.end();
+    auto models = document.is_object() && document.contains("models")
+                      ? string_list(document.at("models"))
+                      : std::nullopt;
+    if (!document.is_object() || group == document.end() || !group->is_string() ||
+        group->get_ref<const std::string&>().empty() || !models.has_value()) {
+        return fail(Exit::config,
+                    std::format("group session marker {} is corrupt; start a new session name",
+                                file.string()));
+    }
+    return std::optional<GroupMarker>{
+        GroupMarker{.group = group->get<std::string>(), .models = std::move(*models)}};
 }
 
 Result<void> mark_group_session(const fs::path& state_dir, std::string_view name,

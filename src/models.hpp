@@ -57,9 +57,8 @@ struct AliasEntry {
 struct Resolution {
     enum class Kind : std::uint8_t { found, ambiguous, none };
     Kind kind = Kind::none;
-    std::optional<ModelInfo> model;       // concrete model (a "~...-latest" alias is followed)
-    std::vector<ModelInfo> candidates;    // for ambiguous
-    std::optional<std::string> new_alias; // set when a plain-name match should be saved
+    std::optional<ModelInfo> model;    // concrete model (a "~...-latest" alias is followed)
+    std::vector<ModelInfo> candidates; // for ambiguous
 };
 
 // One provider endpoint of a model, from GET /api/v1/models/{id}/endpoints.

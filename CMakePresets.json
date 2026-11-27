@@ -17,7 +17,7 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug with ASan and UBSan, tests on (compiler chosen by scripts/build.sh)",
+      "displayName": "Debug with ASan and UBSan, tests on (compiler chosen by build.sh)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -29,7 +29,7 @@
     },
     {
       "name": "release",
-      "displayName": "Optimized binary that gets installed (compiler chosen by scripts/build.sh)",
+      "displayName": "Optimized binary that gets installed (compiler chosen by build.sh)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",

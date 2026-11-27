@@ -369,13 +369,21 @@ CostLog::CostLog(fs::path file, fs::path lock_file)
     : file_(std::move(file)), lock_file_(std::move(lock_file)) {}
 
 Result<void> CostLog::append(const json& record, LockDeadline deadline) const {
+    return write_record(record, true, deadline);
+}
+
+Result<void> CostLog::try_append(const json& record) const {
+    return write_record(record, false, {});
+}
+
+Result<void> CostLog::write_record(const json& record, bool wait, LockDeadline deadline) const {
     const auto made = ensure_private_dir(file_.parent_path());
     if (!made) {
         return std::unexpected(made.error());
     }
     // Paths and model names may hold invalid UTF-8; replacing bad bytes keeps dump from throwing.
     return append_record(
-        {.file = file_, .lock_file = lock_file_},
+        {.file = file_, .lock_file = lock_file_, .wait = wait},
         record.dump(compact_dump, ' ', false, json::error_handler_t::replace) + "\n", deadline);
 }
 
@@ -397,7 +405,7 @@ Result<std::string> CostLog::read_snapshot() const {
     if (!checked) {
         return std::unexpected(checked.error());
     }
-    return read_regular_file(file_, std::numeric_limits<std::size_t>::max(), true);
+    return read_private_regular_file(file_, std::numeric_limits<std::size_t>::max(), true);
 }
 
 SpendReport fold_log(const SpendQuery& query) {

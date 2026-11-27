@@ -66,7 +66,8 @@ std::optional<long long> count_member(const json& object, std::string_view key) 
         return static_cast<long long>(count);
     }
     if (value.is_number_integer()) {
-        return value.get<long long>();
+        const auto count = value.get<long long>();
+        return count >= 0 ? std::optional{count} : std::nullopt;
     }
     return std::nullopt;
 }
@@ -80,7 +81,7 @@ std::optional<double> number_member(const json& object, std::string_view key) {
     return std::isfinite(number) && number >= 0 ? std::optional{number} : std::nullopt;
 }
 
-// Only numeric codes are safe to repeat; string codes may contain echoed private input.
+// Chat Completions error codes are HTTP status numbers.
 std::optional<std::string> code_member(const json& object, std::string_view key) {
     const json& value = member(object, key);
     if (value.is_number_integer()) {
@@ -112,13 +113,18 @@ void record_provider(const json& body, StreamOutcome& outcome) {
     }
 }
 
+// The first error is the cause; a later error object or error finish must not replace its code
+// or message. error_type stays a local classification because it is persisted in the cost log.
 void record_error(const json& error, StreamOutcome& outcome) {
-    outcome.error_code = code_member(error, "code");
+    if (!outcome.error_code.has_value()) {
+        outcome.error_code = code_member(error, "code");
+    }
     outcome.error_type = "provider_error";
-    outcome.error_message = "provider reported an error";
-    if (outcome.error_code == "404" || outcome.error_code == "503") {
-        outcome.error_message =
-            "no available route; check the model, provider and privacy routing settings";
+    if (!outcome.error_message.has_value()) {
+        auto message = string_member(error, "message");
+        outcome.error_message = message.has_value() && !message->empty()
+                                    ? std::move(*message)
+                                    : std::string("OpenRouter reported an error");
     }
 }
 
@@ -166,7 +172,7 @@ std::string record_choice(const json& chunk, StreamOutcome& outcome) {
     record_string(outcome.native_finish_reason, choice, "native_finish_reason");
     if (outcome.finish_reason == "error" && !outcome.error_type.has_value()) {
         outcome.error_type = "provider_error";
-        outcome.error_message = "provider reported an error";
+        outcome.error_message = "the provider stopped the answer with an error";
     }
     std::optional<std::string> content = string_member(member(choice, "delta"), "content");
     if (!content.has_value() || outcome.error_type.has_value()) {
@@ -180,11 +186,7 @@ std::string record_choice(const json& chunk, StreamOutcome& outcome) {
 
 SseParser::SseParser(std::size_t max_event_bytes) : max_event_bytes_(max_event_bytes) {}
 
-Result<std::vector<std::string>> SseParser::feed(std::string_view bytes) {
-    if (bytes.contains('\0')) {
-        return fail(Exit::api, "invalid control byte in server-sent event");
-    }
-    std::vector<std::string> events;
+Result<void> SseParser::feed(std::string_view bytes, std::vector<std::string>& events) {
     while (!bytes.empty()) {
         // A CR ending the previous piece and an LF starting this one form one CRLF line break.
         if (std::exchange(pending_cr_, false) && bytes.front() == '\n') {
@@ -192,7 +194,12 @@ Result<std::vector<std::string>> SseParser::feed(std::string_view bytes) {
             continue;
         }
         const std::size_t end = bytes.find_first_of(line_breaks);
-        line_.append(bytes.substr(0, end));
+        const std::string_view piece = bytes.substr(0, end);
+        // Checked per line, so events completed before a bad byte are still returned.
+        if (piece.contains('\0')) {
+            return fail(Exit::api, "invalid control byte in server-sent event");
+        }
+        line_.append(piece);
         if (line_.size() + data_.size() > max_event_bytes_) {
             return fail(Exit::api, "server-sent event exceeds the size limit");
         }
@@ -215,7 +222,7 @@ Result<std::vector<std::string>> SseParser::feed(std::string_view bytes) {
         }
         line_.clear();
     }
-    return events;
+    return {};
 }
 
 bool stream_complete(const StreamOutcome& outcome) {
@@ -225,6 +232,10 @@ bool stream_complete(const StreamOutcome& outcome) {
 }
 
 Result<std::string> ChatStream::on_data(std::string_view payload) {
+    // [DONE] ends the answer; nothing after it may add text, usage or an error.
+    if (outcome_.done) {
+        return std::string{};
+    }
     if (payload == done_marker) {
         outcome_.done = true;
         return std::string{};

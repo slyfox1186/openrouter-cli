@@ -33,9 +33,12 @@ struct Pkce {
 // Fresh pair for each login attempt; fails closed (Exit::config) when RAND_bytes or EVP fail.
 Result<Pkce> new_pkce();
 
-// "openrouter-cli-on-HOST": the name OpenRouter gives the key this login creates. Whitespace in
-// the host name becomes a dash, so the label is one word wherever OpenRouter lists it.
-std::string login_key_label(std::string_view host);
+// "openrouter-cli-on-HOST-XXXXXXXX": the name OpenRouter gives the key this login creates. The
+// suffix is the start of this attempt's PKCE challenge, so a hint to revoke a key that a failed
+// login may have created can only ever match that attempt's key, never an older working one.
+// Whitespace in the host name becomes a dash, so the label is one word wherever OpenRouter
+// lists it.
+std::string login_key_label(std::string_view host, std::string_view challenge);
 
 // https://openrouter.ai/auth?code_challenge=C&code_challenge_method=S256&key_label=L with every
 // query value percent-encoded and no callback_url, so the page shows the code to paste.

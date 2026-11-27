@@ -1,3 +1,4 @@
+#include "account.hpp"
 #include "auth.hpp"
 #include "commands.hpp"
 #include "common.hpp"
@@ -33,9 +34,9 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
-#include <print>
 #include <span>
 #include <string>
 #include <string_view>
@@ -133,18 +134,14 @@ int cmd_models_find(const Config& config, const Http& http, const std::string& n
         return report(
             Error{.code = Exit::model, .message = std::format("no model matches \"{}\"", name)});
     }
-    std::print("{}", format_candidates(matches));
+    out("{}", format_candidates(matches));
     return code_of(Exit::ok);
 }
 
 // Resolves a name for display or saving; ambiguity and misses are reported with candidates.
-Result<ModelInfo> resolve_or_report(const Config& config, const Catalog& catalog,
-                                    const std::string& name) {
-    auto aliases = load_aliases(config.state_dir);
-    if (!aliases) {
-        return std::unexpected(aliases.error());
-    }
-    auto resolution = resolve(name, catalog.models, *aliases);
+Result<ModelInfo> resolve_or_report(const std::map<std::string, AliasEntry>& aliases,
+                                    const Catalog& catalog, const std::string& name) {
+    auto resolution = resolve(name, catalog.models, aliases);
     if (resolution.kind == Resolution::Kind::ambiguous) {
         write_stderr(format_candidates(resolution.candidates));
         return fail(Exit::model, std::format("\"{}\" matches {} models; pass one exact id from "
@@ -157,6 +154,15 @@ Result<ModelInfo> resolve_or_report(const Config& config, const Catalog& catalog
                                              name));
     }
     return std::move(*resolution.model);
+}
+
+Result<ModelInfo> resolve_or_report(const Config& config, const Catalog& catalog,
+                                    const std::string& name) {
+    const auto aliases = load_aliases(config.state_dir);
+    if (!aliases) {
+        return std::unexpected(aliases.error());
+    }
+    return resolve_or_report(*aliases, catalog, name);
 }
 
 Result<std::vector<Endpoint>> endpoints_for(const Http& http, const std::string& model_id) {
@@ -182,14 +188,14 @@ int cmd_models_show(const Config& config, const Http& http, const std::string& n
         return report(saved.error());
     }
     const auto pinned = saved->find(model->id);
-    std::print("{}", format_model(*model, catalog->fetched_at, config.max_output_tokens,
-                                  pinned == saved->end() ? std::vector<std::string>{}
-                                                         : pinned->second.tags));
+    out("{}",
+        format_model(*model, catalog->fetched_at, config.max_output_tokens,
+                     pinned == saved->end() ? std::vector<std::string>{} : pinned->second.tags));
     const auto endpoints = endpoints_for(http, model->id);
     if (!endpoints) {
         return report(endpoints.error());
     }
-    std::print("\n{}", format_endpoints(*endpoints));
+    out("\n{}", format_endpoints(*endpoints));
     return code_of(Exit::ok);
 }
 
@@ -203,9 +209,12 @@ int cmd_models_save(const Config& config, const Http& http, const AliasTarget& t
     if (!catalog) {
         return report(catalog.error());
     }
-    const bool known = std::ranges::any_of(
-        catalog->models, [&target](const ModelInfo& model) { return model.id == target.model_id; });
-    if (!known) {
+    const auto entry = std::ranges::find(catalog->models, target.model_id, &ModelInfo::id);
+    // A ~...-latest id whose target left the catalog is listed but cannot answer a question.
+    const bool usable =
+        entry != catalog->models.end() &&
+        resolve(target.model_id, catalog->models, {}).kind == Resolution::Kind::found;
+    if (!usable) {
         return report(Error{
             .code = Exit::model,
             .message = std::format("\"{}\" is not a model id in the catalog; "
@@ -369,24 +378,31 @@ Result<std::string> read_cost_log(const Config& config) {
     return CostLog(config.cost_log, config.cost_log.parent_path() / "costs.lock").read_snapshot();
 }
 
-int cmd_spend(const Config& config, const std::string& since) {
-    std::string since_iso;
+// The ISO cutoff for --since, or empty for all.
+std::string since_cutoff(const std::string& since) {
     if (since == "today") {
-        since_iso = utc_now_iso().substr(0, std::string_view("YYYY-MM-DD").size());
-    } else if (since == "7d") {
-        since_iso = iso_days_ago(week_days);
-    } else if (since == "30d") {
-        since_iso = iso_days_ago(month_days);
+        return utc_now_iso().substr(0, std::string_view("YYYY-MM-DD").size());
     }
+    if (since == "7d") {
+        return iso_days_ago(week_days);
+    }
+    if (since == "30d") {
+        return iso_days_ago(month_days);
+    }
+    return {};
+}
+
+int cmd_spend(const Config& config, const std::string& since) {
+    const std::string since_iso = since_cutoff(since);
     const auto contents = read_cost_log(config);
     if (!contents) {
         return report(contents.error());
     }
     if (contents->empty()) {
-        std::println("no calls logged yet ({})", config.cost_log.string());
+        out_line("no calls logged yet ({})", config.cost_log.string());
         return code_of(Exit::ok);
     }
-    std::print("{}", format_spend(fold_log({.contents = *contents, .since_iso = since_iso})));
+    out("{}", format_spend(fold_log({.contents = *contents, .since_iso = since_iso})));
     return code_of(Exit::ok);
 }
 
@@ -440,10 +456,14 @@ Result<LookupOutcome> resolve_one(const Http& http, const CostLog& cost_log,
         return LookupOutcome::unknown;
     }
     if (auto logged = cost_log.append(resolved_record(call.call_id, *stats)); !logged) {
+        // An interrupt while waiting for the log lock is a Ctrl-C, not a failed save.
+        if (logged.error().code == Exit::interrupted) {
+            return std::unexpected(logged.error());
+        }
         return fail(Exit::persist, "cost log write failed: " + logged.error().message);
     }
-    write_stdout(std::format("{}  {}  ${:g}\n", display_metadata(call.call_id),
-                             display_metadata(call.model), *stats->total_cost));
+    out_line("{}  {}  {}", display_metadata(call.call_id), display_metadata(call.model),
+             format_usd(*stats->total_cost));
     return LookupOutcome::resolved;
 }
 
@@ -451,19 +471,19 @@ Result<LookupOutcome> resolve_one(const Http& http, const CostLog& cost_log,
 // known. No cap: the lookups are free, and a fixed batch could starve older calls behind ids
 // that never resolve. Each found charge is appended at once, so Ctrl-C loses nothing, and its
 // line is written without throwing, so a closed stdout cannot stop the remaining lookups.
-int cmd_spend_resolve(const Config& config) {
+int cmd_spend_resolve(const Config& config, const std::string& since) {
     const auto contents = read_cost_log(config);
     if (!contents) {
         return report(contents.error());
     }
-    const auto folded = fold_log({.contents = *contents, .since_iso = ""});
+    const auto folded = fold_log({.contents = *contents, .since_iso = since_cutoff(since)});
     if (!folded.corrupt_lines.empty()) {
         diagnostic("openrouter-cli: ignored {} corrupt cost-log records",
                    folded.corrupt_lines.size());
     }
     const auto candidates = resolve_candidates(folded);
     if (candidates.empty()) {
-        std::println("no unresolved calls with a generation id");
+        out_line("no unresolved calls with a generation id");
         return code_of(Exit::ok);
     }
     auto key = load_stored_key(config, KeyKind::inference);
@@ -521,17 +541,26 @@ struct Choice {
     std::optional<std::string> tag;
 };
 
-Result<Choice> resolve_choice(const Config& config, const Catalog& catalog,
-                              const std::string& value) {
+Result<Choice> resolve_choice(const std::map<std::string, AliasEntry>& aliases,
+                              const Catalog& catalog, const std::string& value) {
     auto split = split_model_choice(value, catalog.models);
     if (!split) {
         return std::unexpected(split.error());
     }
-    auto model = resolve_or_report(config, catalog, split->model);
+    auto model = resolve_or_report(aliases, catalog, split->model);
     if (!model) {
         return std::unexpected(model.error());
     }
     return Choice{.model = std::move(*model), .tag = std::move(split->provider)};
+}
+
+Result<Choice> resolve_choice(const Config& config, const Catalog& catalog,
+                              const std::string& value) {
+    const auto aliases = load_aliases(config.state_dir);
+    if (!aliases) {
+        return std::unexpected(aliases.error());
+    }
+    return resolve_choice(*aliases, catalog, value);
 }
 
 Result<std::string> system_text(const AskArgs& args, const Config& config) {
@@ -704,6 +733,11 @@ Result<void> choose_providers(Prepared& prepared, const AskArgs& args, const Con
         return {};
     }
     if (!args.providers.empty()) {
+        for (const std::string& tag : args.providers) {
+            if (auto checked = check_provider_tag(tag); !checked) {
+                return std::unexpected(checked.error());
+            }
+        }
         prepared.providers = args.providers;
         prepared.provider_source = "from -p";
         return {};
@@ -793,16 +827,6 @@ Result<Prepared> prepare(const AskArgs& args, const Config& config, const Http& 
     }
     std::ranges::move(history, std::back_inserter(input.messages));
     input.messages.push_back(prepared.user_turn);
-
-    std::size_t total = 0;
-    for (const auto& message : input.messages) {
-        total = orcli::saturating_add(total, message.content.size());
-    }
-    if (total > config.max_input_bytes) {
-        return fail(Exit::refused, std::format("the request text is {} bytes, over the {} byte "
-                                               "limit (OPENROUTER_CLI_MAX_INPUT_BYTES)",
-                                               total, config.max_input_bytes));
-    }
 
     input.effort = args.effort.empty() ? config.default_effort : args.effort;
     input.max_output_tokens =
@@ -913,8 +937,16 @@ struct StreamRun {
 };
 
 // A timeout or interrupt may leave a generation running; only ended streams can be priced.
+// True when the answer stream finished, so a missing cost is worth looking up. A rejection body
+// never qualifies: its generation id stays logged for `spend --resolve`.
 bool stream_ended(const StreamRun& run) {
-    return !run.transfer.interrupted && !run.transfer.idle_timeout && !run.transfer.total_timeout &&
+    if (run.transfer.interrupted) {
+        return false;
+    }
+    if (run.outcome.done) {
+        return true;
+    }
+    return run.transfer.event_stream && !run.transfer.idle_timeout && !run.transfer.total_timeout &&
            run.transfer.transport_error.empty() && !run.parse_error.has_value();
 }
 
@@ -997,29 +1029,24 @@ StreamRun run_stream(const Http& http, const Prepared& prepared, AnswerSink& sin
         }
         generation_logged = true;
         run.generation_id = generation_id;
-        if (auto logged = cost_log.append(
-                generation_record({.call_id = call_id, .generation_id = generation_id}));
-            logged) {
-            run.generation_saved = true;
-        } else {
-            status.separate();
-            diagnostic("openrouter-cli: cost log write failed: {}", logged.error().message);
-        }
+        // One attempt only: waiting for the lock here would stall the transfer callback, and
+        // record_outcome retries the write and reports it if that fails too.
+        run.generation_saved =
+            cost_log
+                .try_append(generation_record({.call_id = call_id, .generation_id = generation_id}))
+                .has_value();
     };
 
     StreamHandlers handlers;
     handlers.on_generation_id = log_generation;
     handlers.on_body_bytes = [&](std::string_view bytes) {
         status.announce(progress.on_bytes(bytes.size(), Clock::now()));
-        if (run.parse_error.has_value()) {
+        if (run.parse_error.has_value() || chat.outcome().done) {
             return;
         }
-        auto payloads = parser.feed(bytes);
-        if (!payloads) {
-            run.parse_error = payloads.error();
-            return;
-        }
-        for (const auto& payload : *payloads) {
+        std::vector<std::string> payloads;
+        const auto framed = parser.feed(bytes, payloads);
+        for (const auto& payload : payloads) {
             auto text = chat.on_data(payload);
             if (!text) {
                 run.parse_error = text.error();
@@ -1031,9 +1058,15 @@ StreamRun run_stream(const Http& http, const Prepared& prepared, AnswerSink& sin
                 log_generation(*chat.outcome().generation_id);
             }
         }
+        // A framing error after [DONE] belongs to bytes past the end of the answer.
+        if (!framed && !chat.outcome().done) {
+            run.parse_error = framed.error();
+        }
     };
 
-    handlers.should_continue = [&] { return !run.parse_error.has_value(); };
+    // Ending the transfer at [DONE] keeps a server that holds the connection open from making
+    // a finished answer wait for the idle timeout.
+    handlers.should_continue = [&] { return !run.parse_error.has_value() && !chat.outcome().done; };
     handlers.on_progress = [&] { status.announce(progress.on_tick(Clock::now())); };
 
     // Replacement keeps a file with invalid UTF-8 from aborting the call; dump() throws otherwise.
@@ -1075,7 +1108,72 @@ std::string incomplete_reason(const StreamOutcome& outcome, long long max_tokens
     return "the provider stopped the answer with an unsupported finish reason";
 }
 
+// The response arrived as an event stream (2xx), as opposed to a rejection body.
+bool streamed(const StreamRun& run) {
+    return run.transfer.event_stream && http_success(run.transfer.status);
+}
+
+// OpenRouter's own error, with the advice that fits it. A rejection before the stream is judged
+// by its HTTP status; an error inside a 2xx stream by the error code it carries.
+std::string api_error_text(const StreamRun& run) {
+    const auto& outcome = run.outcome;
+    const bool in_stream = streamed(run);
+    std::string text = "OpenRouter error (";
+    std::string separator;
+    if (!in_stream) {
+        text += std::format("HTTP {}", run.transfer.status);
+        separator = ", ";
+    }
+    if (outcome.error_code.has_value()) {
+        text += separator + "code " + *outcome.error_code;
+        separator = ", ";
+    }
+    if (outcome.error_type.has_value()) {
+        text += separator + *outcome.error_type;
+        separator = ", ";
+    }
+    if (separator.empty()) {
+        text += "no details";
+    }
+    text += ')';
+    if (outcome.error_message.has_value()) {
+        text += ": " +
+                sanitize_for_display(display_metadata(*outcome.error_message), max_display_chars);
+    }
+    const std::string route_code =
+        in_stream ? outcome.error_code.value_or("") : std::to_string(run.transfer.status);
+    if (!in_stream && run.transfer.status == http_unauthorized) {
+        // A retry here is another billed question, so the free status check confirms first.
+        text += "; the stored API key was rejected. If the free `openrouter-cli status` also "
+                "says key rejected, run `openrouter-cli login --replace`";
+    } else if (route_code == std::to_string(http_not_found) ||
+               route_code == std::to_string(http_unavailable)) {
+        text += "; check the provider tags with `openrouter-cli show MODEL` (a saved one is "
+                "cleared with `unpin MODEL` or skipped with --any-provider), and under "
+                "--privacy zdr try --privacy no-training";
+    }
+    return text;
+}
+
+// Why the transfer itself stopped, or empty when it ended normally.
+std::string transfer_failure(const StreamRun& run) {
+    if (run.transfer.idle_timeout) {
+        return "no data sent or received within the idle timeout "
+               "(OPENROUTER_CLI_IDLE_TIMEOUT_SECONDS)";
+    }
+    if (run.transfer.total_timeout) {
+        return "the call exceeded OPENROUTER_CLI_TOTAL_TIMEOUT_SECONDS";
+    }
+    if (!run.transfer.transport_error.empty()) {
+        return "network error: " + run.transfer.transport_error;
+    }
+    return {};
+}
+
+// Order matters: a finished answer outranks whatever happened to the connection after [DONE],
+// and OpenRouter's own reason outranks a disconnect that followed it.
 Verdict judge(const StreamRun& run, long long max_tokens, std::optional<long long> model_limit) {
+    const auto& outcome = run.outcome;
     if (run.transfer.interrupted) {
         return {
             .outcome = "interrupted",
@@ -1083,56 +1181,36 @@ Verdict judge(const StreamRun& run, long long max_tokens, std::optional<long lon
             .message = "interrupted; the partial answer was kept",
         };
     }
+    if (streamed(run) && outcome.done) {
+        if (stream_complete(outcome)) {
+            return {.outcome = "complete", .exit = Exit::ok, .message = ""};
+        }
+        if (outcome.error_message.has_value()) {
+            return {.outcome = "error", .exit = Exit::api, .message = api_error_text(run)};
+        }
+        return {
+            .outcome = "incomplete",
+            .exit = Exit::incomplete,
+            .message = incomplete_reason(outcome, max_tokens, model_limit),
+        };
+    }
+    if (outcome.error_message.has_value()) {
+        return {.outcome = "error", .exit = Exit::api, .message = api_error_text(run)};
+    }
+    const std::string failure = transfer_failure(run);
+    // The final status arrived, so the rejection is known even when its body never did.
+    if (!streamed(run) && run.transfer.status != 0) {
+        std::string text = api_error_text(run);
+        if (!failure.empty()) {
+            text += "; the response body did not arrive: " + failure;
+        }
+        return {.outcome = "error", .exit = Exit::api, .message = text};
+    }
     if (run.parse_error.has_value()) {
         return {.outcome = "error", .exit = Exit::api, .message = run.parse_error->message};
     }
-    if (run.transfer.idle_timeout) {
-        return {
-            .outcome = "error",
-            .exit = Exit::api,
-            .message = "no data sent or received within the idle timeout "
-                       "(OPENROUTER_CLI_IDLE_TIMEOUT_SECONDS)",
-        };
-    }
-    if (run.transfer.total_timeout) {
-        return {
-            .outcome = "error",
-            .exit = Exit::api,
-            .message = "the call exceeded OPENROUTER_CLI_TOTAL_TIMEOUT_SECONDS",
-        };
-    }
-    if (!run.transfer.transport_error.empty()) {
-        return {
-            .outcome = "error",
-            .exit = Exit::api,
-            .message = "network error: " + run.transfer.transport_error,
-        };
-    }
-    const auto& outcome = run.outcome;
-    if (outcome.error_code.has_value() || outcome.error_type.has_value() ||
-        outcome.error_message.has_value() || !run.transfer.event_stream) {
-        std::string text = std::format("OpenRouter error (HTTP {}", run.transfer.status);
-        if (outcome.error_code.has_value()) {
-            text += ", code " + *outcome.error_code;
-        }
-        if (outcome.error_type.has_value()) {
-            text += ", " + *outcome.error_type;
-        }
-        text += ')';
-        if (outcome.error_message.has_value()) {
-            text += ": " + sanitize_for_display(*outcome.error_message, max_display_chars);
-        }
-        if (run.transfer.status == http_unauthorized) {
-            // A retry here is another billed question, so the free status check confirms first.
-            text += "; the stored API key was rejected. If the free `openrouter-cli status` also "
-                    "says key rejected, run `openrouter-cli login --replace`";
-        } else if (run.transfer.status == http_not_found ||
-                   run.transfer.status == http_unavailable) {
-            text += "; check the provider tags with `openrouter-cli show MODEL` (a saved one is "
-                    "cleared with `unpin MODEL` or skipped with --any-provider), and under "
-                    "--privacy zdr try --privacy no-training";
-        }
-        return {.outcome = "error", .exit = Exit::api, .message = text};
+    if (!failure.empty()) {
+        return {.outcome = "error", .exit = Exit::api, .message = failure};
     }
     if (!stream_complete(outcome)) {
         return {
@@ -1144,24 +1222,43 @@ Verdict judge(const StreamRun& run, long long max_tokens, std::optional<long lon
     return {.outcome = "complete", .exit = Exit::ok, .message = ""};
 }
 
-// Looks up the charge of a generation whose stream ended without one. Returns the stats, or
-// nullopt when OpenRouter has none yet; Exit::interrupted when Ctrl-C stopped the wait.
-Result<std::optional<GenerationStats>> look_up_cost(const Http& http,
-                                                    const std::string& generation_id) {
-    const auto body =
-        http.get("/generation?id=" + percent_encode(generation_id),
-                 GetOptions{.auth = Auth::inference, .retry_404_for = generation_lookup_window});
-    if (!body) {
-        if (body.error().code == Exit::interrupted) {
-            return std::unexpected(body.error());
+// The charge of a generation whose stream ended without one: the stats, or no stats with an
+// empty reason (OpenRouter has no cost yet) or with the reason the lookup failed.
+struct CostLookup {
+    std::optional<GenerationStats> stats;
+    std::string failure;
+};
+
+// Exit::interrupted when Ctrl-C stopped the wait; every other failure is a CostLookup reason.
+Result<CostLookup> look_up_cost(const Http& http, const std::string& generation_id) {
+    const auto response =
+        http.fetch("/generation?id=" + percent_encode(generation_id),
+                   GetOptions{.auth = Auth::inference, .retry_404_for = generation_lookup_window});
+    if (!response) {
+        if (response.error().code == Exit::interrupted) {
+            return std::unexpected(response.error());
         }
-        return std::optional<GenerationStats>();
+        return CostLookup{.stats = std::nullopt, .failure = response.error().message};
     }
-    auto stats = parse_generation(*body);
+    if (response->status == http_not_found) {
+        return CostLookup{};
+    }
+    if (!http_success(response->status)) {
+        const std::optional<std::string> reason = provider_reason(response->body);
+        return CostLookup{
+            .stats = std::nullopt,
+            .failure = std::format("HTTP {}{}", response->status,
+                                   reason.has_value() ? ": " + *reason : ""),
+        };
+    }
+    auto stats = parse_generation(response->body);
     if (!stats) {
-        return std::optional<GenerationStats>();
+        return CostLookup{.stats = std::nullopt, .failure = stats.error().message};
     }
-    return std::optional<GenerationStats>(std::move(*stats));
+    if (!stats->total_cost.has_value()) {
+        return CostLookup{};
+    }
+    return CostLookup{.stats = std::move(*stats), .failure = {}};
 }
 
 // Creates answers/<call_id>.md exclusively; the path is never reused or overwritten.
@@ -1238,27 +1335,40 @@ Aftermath record_outcome(const Http& http, const CostLog& cost_log, const std::s
     };
     // A first append that failed mid-stream is retried here; without the id `spend --resolve`
     // could never recover this call's charge.
+    bool id_saved = run.generation_saved;
     if (run.generation_id.has_value() && !run.generation_saved) {
-        note_unsaved(
-            after,
-            append(generation_record({.call_id = call_id, .generation_id = *run.generation_id})),
-            "the generation id");
+        const auto saved =
+            append(generation_record({.call_id = call_id, .generation_id = *run.generation_id}));
+        note_unsaved(after, saved, "the generation id");
+        id_saved = saved.has_value();
     }
     note_unsaved(after, append(result_record(after.shown)), "the cost record");
     if (after.shown.usage.cost.has_value() || !run.generation_id.has_value() ||
         !stream_ended(run)) {
         return after;
     }
-    const auto stats = look_up_cost(http, *run.generation_id);
-    if (!stats) {
+    const auto lookup = look_up_cost(http, *run.generation_id);
+    if (!lookup) {
         after.lookup_interrupted = true;
         return after;
     }
-    if (stats->has_value() && (*stats)->total_cost.has_value()) {
-        note_unsaved(after, append(resolved_record(call_id, **stats)), "the looked-up cost");
-        after.shown.usage.cost = (*stats)->total_cost;
+    if (lookup->stats.has_value()) {
+        note_unsaved(after, append(resolved_record(call_id, *lookup->stats)), "the looked-up cost");
+        after.shown.usage.cost = lookup->stats->total_cost;
         if (!after.shown.provider.has_value()) {
-            after.shown.provider = (*stats)->provider;
+            after.shown.provider = lookup->stats->provider;
+        }
+        return after;
+    }
+    // The hint helps only when the id is on disk for `spend --resolve` to find.
+    if (id_saved) {
+        if (lookup->failure.empty()) {
+            diagnostic("openrouter-cli: cost not known yet; run `openrouter-cli spend --resolve` "
+                       "later");
+        } else {
+            diagnostic("openrouter-cli: cost lookup failed: {}; run `openrouter-cli spend "
+                       "--resolve` later",
+                       lookup->failure);
         }
     }
     return after;
@@ -1333,11 +1443,13 @@ int cmd_ask(const AskArgs& args, const Config& config, const Http& http) {
         if (logged.error().code == Exit::interrupted) {
             return report(logged.error());
         }
+        // A close or directory sync can fail after the line reached the file.
         return report(Error{
             .code = Exit::refused,
-            .message = "nothing was sent because the cost log could not be "
-                       "written: " +
-                       logged.error().message,
+            .message = std::format("nothing was sent because the cost log could not be written: "
+                                   "{}; if `openrouter-cli spend` lists {} as unresolved, it was "
+                                   "never sent",
+                                   logged.error().message, call_id),
         });
     }
     StatusLines status(same_destination(STDOUT_FILENO, STDERR_FILENO), stream_color(STDERR_FILENO));
@@ -1391,7 +1503,7 @@ Error no_group(std::string_view name) {
 // The concrete ids of the members that still resolve; a retired member has none, so it can
 // neither duplicate another nor block an edit that removes it.
 std::vector<std::pair<std::string, std::string>>
-resolvable_ids(const Config& config, const Catalog& catalog,
+resolvable_ids(const std::map<std::string, AliasEntry>& aliases, const Catalog& catalog,
                const std::vector<std::string>& members) {
     std::vector<std::pair<std::string, std::string>> ids;
     for (const std::string& member : members) {
@@ -1399,11 +1511,7 @@ resolvable_ids(const Config& config, const Catalog& catalog,
         if (!split) {
             continue;
         }
-        auto aliases = load_aliases(config.state_dir);
-        if (!aliases) {
-            continue;
-        }
-        const Resolution resolution = resolve(split->model, catalog.models, *aliases);
+        const Resolution resolution = resolve(split->model, catalog.models, aliases);
         if (resolution.kind == Resolution::Kind::found && resolution.model.has_value()) {
             ids.emplace_back(member, resolution.model->id);
         }
@@ -1435,6 +1543,8 @@ std::string member_list_text(const Group& group) {
 struct GroupEdit {
     std::string name;
     std::string list;
+    // An explicitly given list that is empty must not read as "remove the whole group".
+    bool list_given = false;
 };
 
 // group add NAME "MODEL[,MODEL...]": creates the group or appends; every new member must
@@ -1455,8 +1565,13 @@ int cmd_group_add(const Config& config, const Http& http, const GroupEdit& edit)
     if (!catalog) {
         return report(catalog.error());
     }
+    // One snapshot, so the new members and the duplicate check see the same aliases.
+    const auto aliases = load_aliases(config.state_dir);
+    if (!aliases) {
+        return report(aliases.error());
+    }
     for (const std::string& member : *members) {
-        if (auto choice = resolve_choice(config, *catalog, member); !choice) {
+        if (auto choice = resolve_choice(*aliases, *catalog, member); !choice) {
             return report(choice.error());
         }
     }
@@ -1474,7 +1589,8 @@ int cmd_group_add(const Config& config, const Http& http, const GroupEdit& edit)
                                                  "would have {}",
                                                  max_group_members, name, group.members.size()));
         }
-        if (auto unique = refuse_duplicate_models(resolvable_ids(config, *catalog, group.members));
+        if (auto unique =
+                refuse_duplicate_models(resolvable_ids(*aliases, *catalog, group.members));
             !unique) {
             return unique;
         }
@@ -1493,7 +1609,7 @@ int cmd_group_add(const Config& config, const Http& http, const GroupEdit& edit)
 int cmd_group_remove(const Config& config, const GroupEdit& edit) {
     const std::string name = group_name_of(edit.name);
     std::vector<std::string> members;
-    if (!edit.list.empty()) {
+    if (edit.list_given) {
         auto parsed = parse_model_list(edit.list);
         if (!parsed) {
             return report(parsed.error());
@@ -1604,29 +1720,38 @@ std::vector<std::string> child_argv(const AskArgs& args, const GroupMember& memb
     return argv;
 }
 
-// The group conversation's rules: once its marker exists, every member asked must already
-// have history, so no member is ever asked a follow-up without the first round's
-// instructions.
+// The group conversation's rules. A first round (no marker) needs every member's session to be
+// unused, so no member adopts an unrelated history or system text. A later round needs the same
+// group, only models from the first round, and history for each member asked.
 Result<void> check_group_session(const Config& config, const AskArgs& args,
-                                 const std::vector<GroupMember>& members, bool& started) {
-    auto marked = group_session_started(config.state_dir, args.session);
-    if (!marked) {
-        return std::unexpected(marked.error());
-    }
-    started = *marked;
-    if (!started) {
-        return {};
-    }
+                                 const std::vector<GroupMember>& members, std::string_view group,
+                                 const std::optional<GroupMarker>& marker) {
     for (const GroupMember& member : members) {
+        if (marker.has_value() && !std::ranges::contains(marker->models, member.model_id)) {
+            return fail(Exit::usage, std::format("member {} was not in this conversation's first "
+                                                 "round; use a new session name",
+                                                 display_metadata(member.typed)));
+        }
+        // Opened and closed here: the child takes the session lock itself.
         auto session = Session::open(config.state_dir, member.session);
         if (!session) {
             return std::unexpected(session.error());
         }
-        if (!session->exists() || session->data().history.empty()) {
+        if (!marker.has_value() && session->exists()) {
+            return fail(Exit::usage, std::format("session {} for member {} already exists; use a "
+                                                 "new session name",
+                                                 member.session, display_metadata(member.typed)));
+        }
+        if (marker.has_value() && (!session->exists() || session->data().history.empty())) {
             return fail(Exit::usage, std::format("member {} has no history in session {}; start "
                                                  "a new session name, or remove the member",
                                                  display_metadata(member.typed), args.session));
         }
+    }
+    if (marker.has_value() && marker->group != group) {
+        return fail(Exit::usage,
+                    std::format("session {} belongs to group {}; use a new session name",
+                                args.session, display_metadata(marker->group)));
     }
     return {};
 }
@@ -1711,7 +1836,7 @@ Result<std::vector<GroupMember>> group_members(const Config& config, const Http&
     return members;
 }
 
-std::string outcome_text(const MemberOutcome& outcome, const ChildResult& result) {
+std::string outcome_text(const MemberOutcome& outcome, const ChildResult& result, bool cancelled) {
     switch (outcome.state) {
     case MemberState::complete:
         return "complete";
@@ -1723,6 +1848,9 @@ std::string outcome_text(const MemberOutcome& outcome, const ChildResult& result
         return result.term_signal != 0 ? std::format("crashed (signal {})", result.term_signal)
                                        : std::format("crashed (exit {})", result.exit_code);
     case MemberState::never_started:
+        if (cancelled && result.spawn_error.message.empty()) {
+            return "not started (interrupted)";
+        }
         return std::format("never started ({})", result.spawn_error.message.empty()
                                                      ? "an earlier member could not be started"
                                                      : result.spawn_error.message);
@@ -1754,36 +1882,38 @@ Result<void> dry_run_members(const AskArgs& args, const Config& config, const Ht
     return {};
 }
 
-// Holds the group conversation's lock and applies its rules. The marker is written before the
-// first member is asked, so a round that fails part-way still makes the next one insist on
-// history for every member.
-Result<std::optional<FileLock>> open_group_session(const Config& config, const AskArgs& args,
-                                                   const std::vector<GroupMember>& members) {
+// Holds the group conversation's lock and applies its rules. The marker is read once here and
+// written before the first member is asked, so a round that fails part-way still makes the next
+// one insist on history for every member.
+struct GroupConversation {
+    std::optional<FileLock> lock;
+    std::optional<GroupMarker> marker;
+};
+
+Result<GroupConversation> open_group_session(const Config& config, const AskArgs& args,
+                                             const std::vector<GroupMember>& members,
+                                             std::string_view group) {
     if (args.session.empty()) {
-        return std::optional<FileLock>{};
+        return GroupConversation{};
     }
     auto lock = lock_state_file(config.state_dir, "group-session-" + args.session + ".lock", false);
     if (!lock) {
         return std::unexpected(lock.error());
     }
-    bool started = false;
-    if (auto checked = check_group_session(config, args, members, started); !checked) {
+    auto marker = read_group_marker(config.state_dir, args.session);
+    if (!marker) {
+        return std::unexpected(marker.error());
+    }
+    if (auto checked = check_group_session(config, args, members, group, *marker); !checked) {
         return std::unexpected(checked.error());
     }
-    return std::optional<FileLock>{std::move(*lock)};
+    return GroupConversation{.lock = std::move(*lock), .marker = std::move(*marker)};
 }
 
 Result<void> mark_new_group_session(const Config& config, const AskArgs& args,
-                                    const std::vector<GroupMember>& members,
-                                    std::string_view group) {
-    if (args.session.empty()) {
-        return {};
-    }
-    auto started = group_session_started(config.state_dir, args.session);
-    if (!started) {
-        return std::unexpected(started.error());
-    }
-    if (*started) {
+                                    const std::vector<GroupMember>& members, std::string_view group,
+                                    const GroupConversation& conversation) {
+    if (args.session.empty() || conversation.marker.has_value()) {
         return {};
     }
     std::vector<std::string> ids;
@@ -1829,17 +1959,30 @@ int summarize_group(std::string_view name, const std::vector<GroupMember>& membe
     std::vector<MemberOutcome> outcomes;
     std::size_t complete = 0;
     std::size_t incomplete = 0;
+    std::size_t not_started = 0;
     for (std::size_t index = 0; index < results.size(); ++index) {
         const MemberOutcome outcome = outcome_of(results.at(index));
         complete += outcome.state == MemberState::complete ? 1 : 0;
         incomplete += outcome.state == MemberState::incomplete ? 1 : 0;
+        // A member an interrupt kept from starting did not fail; it was never asked.
+        not_started += cancelled && outcome.state == MemberState::never_started &&
+                               results.at(index).spawn_error.message.empty()
+                           ? 1
+                           : 0;
         diagnostic("openrouter-cli: group {}: {}: {}", name,
-                   member_label(members.at(index).typed, member_selector(members.at(index))),
-                   outcome_text(outcome, results.at(index)));
+                   member_label(members.at(index).typed, members.at(index).model_id),
+                   outcome_text(outcome, results.at(index), cancelled));
         outcomes.push_back(outcome);
     }
-    diagnostic("openrouter-cli: group {}: {} complete, {} incomplete, {} failed", name, complete,
-               incomplete, results.size() - complete - incomplete);
+    const std::size_t failed = results.size() - complete - incomplete - not_started;
+    if (not_started > 0) {
+        diagnostic("openrouter-cli: group {}: {} complete, {} incomplete, {} failed, {} not "
+                   "started",
+                   name, complete, incomplete, failed, not_started);
+    } else {
+        diagnostic("openrouter-cli: group {}: {} complete, {} incomplete, {} failed", name,
+                   complete, incomplete, failed);
+    }
     return group_exit_code(outcomes, cancelled);
 }
 
@@ -1871,14 +2014,19 @@ int cmd_group_ask(const AskArgs& args, const Config& config, const Http& http) {
     if (!members) {
         return report(members.error());
     }
-    const auto conversation_lock = open_group_session(config, args, *members);
-    if (!conversation_lock) {
-        return report(conversation_lock.error());
+    const auto conversation = open_group_session(config, args, *members, name);
+    if (!conversation) {
+        return report(conversation.error());
     }
     if (auto checked = dry_run_members(args, config, http, *members, *query); !checked) {
         return report(checked.error());
     }
-    if (auto marked = mark_new_group_session(config, args, *members, name); !marked) {
+    // Nothing has been sent yet, so an interrupt here can still stop the whole group cleanly.
+    if (interrupt_requested()) {
+        return report(Error{.code = Exit::interrupted, .message = "interrupted; nothing was sent"});
+    }
+    if (auto marked = mark_new_group_session(config, args, *members, name, *conversation);
+        !marked) {
         return report(marked.error());
     }
 
@@ -2139,7 +2287,7 @@ std::optional<int> dispatch_account(const Cli& cli, const Config& config) {
         return cmd_account_activity(config, cli.activity_days);
     }
     if (cli.spend->parsed()) {
-        return cli.resolve ? cmd_spend_resolve(config) : cmd_spend(config, cli.since);
+        return cli.resolve ? cmd_spend_resolve(config, cli.since) : cmd_spend(config, cli.since);
     }
     return std::nullopt;
 }
@@ -2175,8 +2323,11 @@ std::optional<int> dispatch_models(const Cli& cli, const Config& config) {
                              GroupEdit{.name = cli.group_add_name, .list = cli.group_add_list});
     }
     if (cli.group_remove->parsed()) {
-        return cmd_group_remove(
-            config, GroupEdit{.name = cli.group_remove_name, .list = cli.group_remove_list});
+        return cmd_group_remove(config, GroupEdit{
+                                            .name = cli.group_remove_name,
+                                            .list = cli.group_remove_list,
+                                            .list_given = cli.group_remove->count("models") > 0,
+                                        });
     }
     if (cli.group_list->parsed()) {
         return cmd_group_list(config);
@@ -2242,6 +2393,13 @@ std::optional<Error> check_grammar(const CLI::App& app, const AskArgs& ask) {
     }
     if (!subcommand_used && ask.query.empty()) {
         return Error{.code = Exit::usage, .message = "missing query; see --help"};
+    }
+    // An empty value would silently mean "no session" or "no group", which is not what was asked.
+    for (const auto& [option, value] :
+         {std::pair{"--session", &ask.session}, std::pair{"--group", &ask.group}}) {
+        if (app.count(option) > 0 && value->empty()) {
+            return Error{.code = Exit::usage, .message = std::format("{} needs a name", option)};
+        }
     }
     return std::nullopt;
 }
@@ -2328,6 +2486,9 @@ HelpContent root_help() {
 }
 
 int run(std::span<char* const> argv) {
+    // Before parsing, so help, version and usage errors written to a closed pipe end with an
+    // exit code instead of SIGPIPE.
+    install_signal_handlers();
     CLI::App app{"Ask any OpenRouter model a question, or have it review a plan or code.",
                  "openrouter-cli"};
     // Subcommands copy the formatter, the help flag and the option defaults when they are
@@ -2366,7 +2527,6 @@ int run(std::span<char* const> argv) {
                        "refusing to handle keys",
         });
     }
-    install_signal_handlers();
     const CurlGlobal curl;
     if (!curl.ok()) {
         return report(Error{.code = Exit::api, .message = "libcurl failed to initialize"});

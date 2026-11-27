@@ -6,6 +6,8 @@
 *.key
 *.p12
 *.pfx
+# Encrypted key files as openrouter-cli stores them; they open only on the PC that wrote them.
+*.cred
 
 # Runtime state written by the CLI: call ledger, sessions, saved answers, model
 # catalog cache and the alias registry. Holds private prompt history.
@@ -52,6 +54,19 @@ vgcore.*
 # Tool caches and logs.
 /.cache/
 *.log
+__pycache__/
+*.pyc
+/.ruff_cache/
+
+# Leftovers from patches, merges and editors' backups.
+*.orig
+*.rej
+*.bak
+*.tmp
+
+# Local working notes and per-user tool settings; this repository holds the project only.
+/JEFF_START_HERE.md
+/.claude/
 
 # Editors and OS files.
 /.vscode/
@@ -59,3 +74,4 @@ vgcore.*
 *.swp
 *~
 .DS_Store
+Thumbs.db

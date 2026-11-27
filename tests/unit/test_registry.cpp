@@ -95,7 +95,9 @@ TEST_CASE("a malformed saved-provider file is a configuration error naming the e
           R"({"providers": {"a/b": {"tags": [], "saved": "t"}}})",
           R"({"providers": {"a/b": {"tags": [""], "saved": "t"}}})",
           R"({"providers": {"a/b": {"tags": [1], "saved": "t"}}})",
-          R"({"providers": {"a/b": {"tags": ["x"]}}})", R"({"providers": {"a/b": "x"}})"}) {
+          R"({"providers": {"a/b": {"tags": ["x"]}}})", R"({"providers": {"a/b": "x"}})",
+          R"({"providers": {"a/b": {"tags": ["a b"], "saved": "t"}}})",
+          R"({"providers": {"a/b": {"tags": ["x:y"], "saved": "t"}}})"}) {
         CAPTURE(text);
         const TempDir dir;
         const fs::path file = dir.state() / "providers.json";
@@ -104,7 +106,8 @@ TEST_CASE("a malformed saved-provider file is a configuration error naming the e
         REQUIRE_FALSE(loaded.has_value());
         CHECK(loaded.error().code == Exit::config);
         CHECK(loaded.error().message.contains(file.string()));
-        CHECK(loaded.error().message.contains("--any-provider"));
+        // The file is shared by list, show, pin and questions; only a question takes the option.
+        CHECK_FALSE(loaded.error().message.contains("--any-provider"));
         const auto saved = orcli::save_provider(dir.state(), "c/d", {"x"});
         REQUIRE_FALSE(saved.has_value());
         CHECK(read_all(file) == text);
@@ -152,12 +155,32 @@ TEST_CASE("a malformed group file is a configuration error") {
     }
 }
 
-TEST_CASE("a group-session marker lives apart from the session files") {
+TEST_CASE("a group-session marker lives apart from the session files and names its owner") {
     const TempDir dir;
-    CHECK_FALSE(orcli::group_session_started(dir.state(), "review").value());
+    CHECK_FALSE(orcli::read_group_marker(dir.state(), "review").value().has_value());
     REQUIRE(orcli::mark_group_session(dir.state(), "review", {"a/b", "c/d"}, "coding").has_value());
-    CHECK(orcli::group_session_started(dir.state(), "review").value());
+    const auto marker = orcli::read_group_marker(dir.state(), "review");
+    REQUIRE(marker.has_value());
+    REQUIRE(marker->has_value());
+    CHECK((*marker)->group == "coding");
+    CHECK((*marker)->models == std::vector<std::string>{"a/b", "c/d"});
     CHECK(fs::exists(dir.state() / "group-sessions" / "review.json"));
     CHECK_FALSE(fs::exists(dir.state() / "sessions" / "review.group.json"));
-    CHECK(orcli::group_session_started(dir.state(), "a/b").error().code == Exit::usage);
+    CHECK(orcli::read_group_marker(dir.state(), "a/b").error().code == Exit::usage);
+}
+
+TEST_CASE("a malformed group-session marker is a configuration error") {
+    const TempDir dir;
+    const fs::path markers = dir.state() / "group-sessions";
+    REQUIRE(orcli::ensure_private_dir(dir.state()).has_value());
+    REQUIRE(orcli::ensure_private_dir(markers).has_value());
+    for (const std::string_view body :
+         {"not json", R"({"models":["a/b"]})", R"({"group":"coding"})",
+          R"({"group":"","models":["a/b"]})", R"({"group":"coding","models":[]})"}) {
+        CAPTURE(body);
+        REQUIRE(orcli::atomic_write(markers / "review.json", body).has_value());
+        const auto marker = orcli::read_group_marker(dir.state(), "review");
+        REQUIRE_FALSE(marker.has_value());
+        CHECK(marker.error().code == Exit::config);
+    }
 }

@@ -14,7 +14,6 @@
 #include <expected>
 #include <format>
 #include <optional>
-#include <print>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -119,32 +118,38 @@ std::string usd_or(const std::optional<double>& amount, std::string_view fallbac
 }
 
 void print_key_lines(const KeyStatus& status) {
-    std::println("logged in: yes");
-    std::println("key creator: {}", text_or(status.creator_user_id, not_available));
+    out_line("logged in: yes");
+    out_line("key creator: {}", text_or(status.creator_user_id, not_available));
     if (status.organization_id.has_value()) {
-        std::println("owner: organization {}", display_metadata(*status.organization_id));
+        out_line("owner: organization {}", display_metadata(*status.organization_id));
     } else {
-        std::println("owner: individual account");
+        out_line("owner: individual account");
     }
-    std::println("workspace: {}", text_or(status.workspace_id, not_available));
-    std::println("key label: {}", display_metadata(status.label));
-    std::println("key expires: {}", text_or(status.expires_at, "never"));
-    std::println("free tier: {}", status.is_free_tier ? "yes" : "no");
-    std::println("usage today: {}", usd_or(status.usage_daily, not_available));
-    std::println("usage this week: {}", usd_or(status.usage_weekly, not_available));
-    std::println("usage this month: {}", usd_or(status.usage_monthly, not_available));
-    std::println("usage total: {}", usd_or(status.usage, not_available));
+    out_line("workspace: {}", text_or(status.workspace_id, not_available));
+    out_line("key label: {}", display_metadata(status.label));
+    out_line("key expires: {}", text_or(status.expires_at, "never"));
+    out_line("free tier: {}", status.is_free_tier ? "yes" : "no");
+    out_line("usage today: {}", usd_or(status.usage_daily, not_available));
+    out_line("usage this week: {}", usd_or(status.usage_weekly, not_available));
+    out_line("usage this month: {}", usd_or(status.usage_monthly, not_available));
+    out_line("usage total: {}", usd_or(status.usage, not_available));
     // No limit means nothing remains to count down, so all three lines say "none".
     const bool limited = status.limit.has_value();
-    std::println("limit: {}", usd_or(status.limit, "none"));
-    std::println("limit remaining: {}",
-                 limited ? usd_or(status.limit_remaining, not_available) : std::string("none"));
-    std::println("limit reset: {}", text_or(status.limit_reset, "none"));
+    out_line("limit: {}", usd_or(status.limit, "none"));
+    out_line("limit remaining: {}",
+             limited ? usd_or(status.limit_remaining, not_available) : std::string("none"));
+    out_line("limit reset: {}", text_or(status.limit_reset, "none"));
 }
 
 // An interrupted request ends `status` at once: no further lines, exit 8.
 bool interrupted(const Error& error) {
     return error.code == Exit::interrupted;
+}
+
+// "HTTP 403" plus OpenRouter's own reason when the body carries one.
+std::string status_reason(const HttpResponse& response) {
+    const std::optional<std::string> reason = provider_reason(response.body);
+    return std::format("HTTP {}{}", response.status, reason.has_value() ? ": " + *reason : "");
 }
 
 struct LoginOutcome {
@@ -161,7 +166,7 @@ LoginOutcome show_login(const Config& config) {
         return outcome;
     }
     if (!*present) {
-        std::println("logged in: no (run `openrouter-cli login`)");
+        out_line("logged in: no (run `openrouter-cli login`)");
         return outcome;
     }
     auto key = load_stored_key(config, KeyKind::inference);
@@ -173,24 +178,24 @@ LoginOutcome show_login(const Config& config) {
     const auto response = http.fetch("/key", with_auth(Auth::inference));
     if (!response) {
         if (!interrupted(response.error())) {
-            std::println("logged in: unknown (lookup failed: {})", response.error().message);
+            out_line("logged in: unknown (lookup failed: {})", response.error().message);
         }
         outcome.code = exit_code(response.error().code);
         return outcome;
     }
     if (response->status == http_unauthorized) {
-        std::println("logged in: key rejected; {} {}", retry_then, login_replace_hint);
+        out_line("logged in: key rejected; {} {}", retry_then, login_replace_hint);
         outcome.code = exit_code(Exit::api);
         return outcome;
     }
     if (!http_success(response->status)) {
-        std::println("logged in: unknown (lookup failed: HTTP {})", response->status);
+        out_line("logged in: unknown (lookup failed: {})", status_reason(*response));
         outcome.code = exit_code(Exit::api);
         return outcome;
     }
     auto status = parse_key_status(response->body);
     if (!status) {
-        std::println("logged in: unknown (lookup failed: {})", status.error().message);
+        out_line("logged in: unknown (lookup failed: {})", status.error().message);
         outcome.code = exit_code(Exit::api);
         return outcome;
     }
@@ -210,21 +215,9 @@ std::string full_name(const MemberEntry& member) {
 }
 
 void print_member(const MemberEntry& member) {
-    std::println("email: {}{}", display_metadata(member.email), seen_by_organization);
-    std::println("name: {}{}", display_metadata(full_name(member)), seen_by_organization);
-    std::println("role: {}{}", display_metadata(member.role), seen_by_organization);
-}
-
-// Nullopt for any other non-2xx status or a body that does not parse.
-std::optional<Credits> credits_from(const HttpResponse& response) {
-    if (!http_success(response.status)) {
-        return std::nullopt;
-    }
-    const auto parsed = parse_credits(response.body);
-    if (!parsed) {
-        return std::nullopt;
-    }
-    return *parsed;
+    out_line("email: {}{}", display_metadata(member.email), seen_by_organization);
+    out_line("name: {}{}", display_metadata(full_name(member)), seen_by_organization);
+    out_line("role: {}{}", display_metadata(member.role), seen_by_organization);
 }
 
 // The page's members, or why the search cannot continue (another non-2xx status or a body that
@@ -240,12 +233,12 @@ Result<std::vector<MemberEntry>> members_from(const HttpResponse& response) {
 }
 
 int print_management_rejected() {
-    std::println("management key: stored but rejected; {} {}", retry_then, management_replace_hint);
+    out_line("management key: stored but rejected; {} {}", retry_then, management_replace_hint);
     return exit_code(Exit::api);
 }
 
 int print_email_lookup_failed(std::string_view reason) {
-    std::println("email: lookup failed ({})", reason);
+    out_line("email: lookup failed ({})", reason);
     return exit_code(Exit::api);
 }
 
@@ -269,7 +262,7 @@ int show_creator(const Http& http, const std::string& creator_id) {
             return print_management_rejected();
         }
         if (response->status == http_forbidden || response->status == http_not_found) {
-            std::println("email: not available");
+            out_line("email: not available");
             return exit_code(Exit::ok);
         }
         const auto members = members_from(*response);
@@ -277,7 +270,7 @@ int show_creator(const Http& http, const std::string& creator_id) {
             return print_email_lookup_failed(members.error().message);
         }
         if (members->empty()) {
-            std::println("email: not available");
+            out_line("email: not available");
             return exit_code(Exit::ok);
         }
         const auto match = std::ranges::find(*members, creator_id, &MemberEntry::id);
@@ -297,8 +290,8 @@ int show_management(const Config& config, const std::optional<KeyStatus>& login)
         return report(present.error());
     }
     if (!*present) {
-        std::println("management key: not stored (add one with openrouter-cli auth set "
-                     "--management to see credits, email and name)");
+        out_line("management key: not stored (add one with openrouter-cli auth set "
+                 "--management to see credits, email and name)");
         return exit_code(Exit::ok);
     }
     auto key = load_stored_key(config, KeyKind::management);
@@ -309,26 +302,31 @@ int show_management(const Config& config, const std::optional<KeyStatus>& login)
     const auto response = http.fetch("/credits", with_auth(Auth::management));
     if (!response) {
         if (!interrupted(response.error())) {
-            std::println("management key: stored (credits lookup failed)");
+            out_line("management key: stored (credits lookup failed: {})",
+                     response.error().message);
         }
         return exit_code(response.error().code);
     }
     if (response->status == http_unauthorized) {
         return print_management_rejected();
     }
-    const std::optional<Credits> credits = credits_from(*response);
-    if (!credits.has_value()) {
-        std::println("management key: stored (credits lookup failed)");
+    if (!http_success(response->status)) {
+        out_line("management key: stored (credits lookup failed: {})", status_reason(*response));
         return exit_code(Exit::api);
     }
-    std::println("management key: stored");
-    std::println("credits remaining (Management key's account): {}",
-                 format_usd(credits->total_credits - credits->total_usage));
+    const auto credits = parse_credits(response->body);
+    if (!credits) {
+        out_line("management key: stored (credits lookup failed: {})", credits.error().message);
+        return exit_code(Exit::api);
+    }
+    out_line("management key: stored");
+    out_line("credits remaining (Management key's account): {}",
+             format_usd(remaining_credit(*credits)));
     if (!login.has_value()) {
         return exit_code(Exit::ok);
     }
     if (!login->creator_user_id.has_value()) {
-        std::println("email: not available (the key has no creator id)");
+        out_line("email: not available (the key has no creator id)");
         return exit_code(Exit::ok);
     }
     return show_creator(http, *login->creator_user_id);
@@ -337,7 +335,7 @@ int show_management(const Config& config, const std::optional<KeyStatus>& login)
 } // namespace
 
 int cmd_status(const Config& config) {
-    std::println("credentials: systemd-creds --user on {}", host_name());
+    out_line("credentials: systemd-creds --user on {}", host_name());
     const LoginOutcome login = show_login(config);
     if (login.code == exit_code(Exit::interrupted) || interrupt_requested()) {
         return exit_code(Exit::interrupted);
@@ -357,7 +355,7 @@ int cmd_account_balance(const Config& config) {
     if (!status) {
         return report(status.error());
     }
-    std::print("{}", format_key_status(*status));
+    out("{}", format_key_status(*status));
     return exit_code(Exit::ok);
 }
 
@@ -371,7 +369,7 @@ int cmd_account_keys(const Config& config) {
     if (!keys) {
         return report(keys.error());
     }
-    std::print("{}", format_keys(*keys));
+    out("{}", format_keys(*keys));
     return exit_code(Exit::ok);
 }
 
@@ -385,7 +383,7 @@ int cmd_account_credits(const Config& config) {
     if (!credits) {
         return report(credits.error());
     }
-    std::print("{}", format_credits(*credits));
+    out("{}", format_credits(*credits));
     return exit_code(Exit::ok);
 }
 
@@ -400,7 +398,7 @@ int cmd_account_activity(const Config& config, int days) {
         return report(rows.error());
     }
     const std::string today = utc_now_iso().substr(0, date_length);
-    std::print("{}", format_activity(*rows, days, today));
+    out("{}", format_activity(*rows, days, today));
     return exit_code(Exit::ok);
 }
 

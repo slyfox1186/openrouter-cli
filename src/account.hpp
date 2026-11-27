@@ -79,6 +79,8 @@ struct Credits {
     double total_usage = 0;
 };
 Result<Credits> parse_credits(std::string_view json_text);
+// Credits bought minus used, with floating-point cancellation noise near zero removed.
+[[nodiscard]] double remaining_credit(const Credits& credits);
 std::string format_credits(const Credits& credits); // purchased, used, remaining
 
 // GET /activity (management key): rows per UTC date, model and endpoint for the last 30

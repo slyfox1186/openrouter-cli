@@ -10,10 +10,12 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -133,6 +135,10 @@ public:
             return std::nullopt;
         }
         if (value->is_number_integer()) {
+            if (value->get<long long>() < 0) {
+                note(std::format("field {} is negative", key));
+                return std::nullopt;
+            }
             return value->get<long long>();
         }
         wrong_type(key, *value, "a whole number");
@@ -608,11 +614,22 @@ Result<Credits> parse_credits(std::string_view json_text) {
     return credits;
 }
 
+double remaining_credit(const Credits& credits) {
+    const double difference = credits.total_credits - credits.total_usage;
+    // Subtraction of near-equal doubles leaves noise of a few ulps (10 - 10.000000000000002),
+    // which would print as -$1.77636e-15; real balances are far larger than that tolerance.
+    constexpr double ulps = 8;
+    const double tolerance =
+        ulps * std::numeric_limits<double>::epsilon() *
+        std::max(std::abs(credits.total_credits), std::abs(credits.total_usage));
+    return std::abs(difference) <= tolerance ? 0.0 : difference;
+}
+
 std::string format_credits(const Credits& credits) {
     const std::vector<Field> fields{
         {.label = "Purchased", .value = format_usd(credits.total_credits)},
         {.label = "Used", .value = format_usd(credits.total_usage)},
-        {.label = "Remaining", .value = format_usd(credits.total_credits - credits.total_usage)},
+        {.label = "Remaining", .value = format_usd(remaining_credit(credits))},
     };
     return render_fields(fields);
 }

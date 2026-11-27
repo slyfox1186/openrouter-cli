@@ -15,13 +15,15 @@ inline constexpr std::size_t default_max_event_bytes = std::size_t{16} << 20U;
 
 // Server-sent events decoder. Accepts bytes split anywhere (inside UTF-8 sequences, line
 // endings or field names), LF or CRLF line endings, multi-line `data` fields and `:` comment
-// lines. Returns the joined `data` payload of every event completed by this call.
+// lines.
 class SseParser {
 public:
     explicit SseParser(std::size_t max_event_bytes = default_max_event_bytes);
 
-    // Exit::api when one event grows past max_event_bytes.
-    Result<std::vector<std::string>> feed(std::string_view bytes);
+    // Appends the joined `data` payload of every event this call completes. Exit::api when one
+    // event grows past max_event_bytes or a line holds a NUL; events completed earlier in the
+    // same call are still appended.
+    Result<void> feed(std::string_view bytes, std::vector<std::string>& events);
 
 private:
     std::size_t max_event_bytes_;
@@ -40,7 +42,8 @@ struct StreamOutcome {
     std::optional<std::string> provider;
     std::optional<std::string> error_code;
     std::optional<std::string> error_type;
-    std::optional<std::string> error_message; // local guidance; never provider prose
+    std::optional<std::string>
+        error_message; // OpenRouter's message, or a fallback when it had none
     Usage usage;
     bool done = false;
 };

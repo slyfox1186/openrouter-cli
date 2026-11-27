@@ -133,7 +133,7 @@ void apply_reasoning(const json& reasoning, ModelInfo& model) {
 
 std::optional<ModelInfo> parse_model(const json& entry) {
     auto model_id = string_member(entry, "id");
-    if (!model_id.has_value()) {
+    if (!model_id.has_value() || model_id->empty()) {
         return std::nullopt;
     }
     ModelInfo model;
@@ -173,6 +173,10 @@ Result<std::vector<ModelInfo>> parse_catalog_document(const json& document) {
         if (model.has_value() && !model->id.ends_with(batch_suffix)) {
             models.push_back(std::move(*model));
         }
+    }
+    // An empty list would replace a good cache and make every model lookup fail.
+    if (models.empty()) {
+        return fail(Exit::api, "the model catalog has no usable models");
     }
     return models;
 }
@@ -290,10 +294,10 @@ const ModelInfo* find_by_id(const std::vector<ModelInfo>& catalog, std::string_v
     return found == catalog.end() ? nullptr : &*found;
 }
 
-// A "~...-latest" row whose target is in the catalog would only duplicate that target.
-bool shadowed_latest(const ModelInfo& model, const std::vector<ModelInfo>& catalog) {
-    return model.id.starts_with(latest_prefix) && model.alias_target.has_value() &&
-           find_by_id(catalog, *model.alias_target) != nullptr;
+// A "~...-latest" row either duplicates its target or, when the target left the catalog,
+// names a model no command can resolve; search lists neither.
+bool hidden_latest(const ModelInfo& model) {
+    return model.id.starts_with(latest_prefix) && model.alias_target.has_value();
 }
 
 Resolution concrete_resolution(const ModelInfo& model, const std::vector<ModelInfo>& catalog) {
@@ -549,7 +553,8 @@ std::optional<std::chrono::sys_seconds> parse_utc(std::string_view text) {
     std::istringstream input{std::string(text)};
     std::chrono::sys_seconds when{};
     input >> std::chrono::parse("%FT%TZ", when);
-    if (input.fail()) {
+    // A valid prefix followed by more text is not a timestamp this tool wrote.
+    if (input.fail() || input.peek() != std::istringstream::traits_type::eof()) {
         return std::nullopt;
     }
     return when;
@@ -581,7 +586,8 @@ std::optional<CachedCatalog> decode_catalog_cache(std::string_view text) {
     };
 }
 
-// An unreadable or corrupt cache is not an error: the catalog is fetched again.
+// A missing or undecodable cache is fetched again; a cache that cannot be read (permissions,
+// privacy, I/O) is reported, because refetching would hide the problem.
 Result<std::optional<CachedCatalog>> read_catalog_cache(const std::filesystem::path& file) {
     const auto present = file_present(file);
     if (!present) {
@@ -597,9 +603,11 @@ Result<std::optional<CachedCatalog>> read_catalog_cache(const std::filesystem::p
     return decode_catalog_cache(*text);
 }
 
+// Compared in seconds: in the clock's nanoseconds a large TTL or a distant timestamp overflows.
 bool is_fresh(std::chrono::sys_seconds fetched, std::chrono::hours ttl) {
-    const auto age = std::chrono::system_clock::now() - fetched;
-    return age >= std::chrono::system_clock::duration::zero() && age < ttl;
+    const auto age =
+        std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) - fetched;
+    return age >= std::chrono::seconds::zero() && age < ttl;
 }
 
 Result<Catalog> stale_or(const std::optional<CachedCatalog>& cached, const Error& error) {
@@ -762,7 +770,7 @@ std::vector<ModelInfo> search(std::string_view query, const std::vector<ModelInf
         return {};
     }
     auto results = catalog | std::views::filter([&](const ModelInfo& model) {
-                       return !shadowed_latest(model, catalog) && matches_all(wanted, model);
+                       return !hidden_latest(model) && matches_all(wanted, model);
                    }) |
                    std::ranges::to<std::vector>();
     std::ranges::stable_sort(results, std::ranges::greater{}, &ModelInfo::created);
@@ -788,11 +796,7 @@ Resolution resolve(std::string_view name, const std::vector<ModelInfo>& catalog,
     }
     std::vector<ModelInfo> matches = search(name, catalog);
     if (matches.size() == 1) {
-        Resolution resolution = concrete_resolution(matches.front(), catalog);
-        if (resolution.kind == Resolution::Kind::found) {
-            resolution.new_alias = alias;
-        }
-        return resolution;
+        return concrete_resolution(matches.front(), catalog);
     }
     Resolution resolution;
     if (matches.size() > 1) {

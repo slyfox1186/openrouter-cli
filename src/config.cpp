@@ -335,7 +335,7 @@ Result<std::string> read_settings_file(const std::filesystem::path& path) {
                                 "with mode 600",
                                 shown));
     }
-    return read_regular_file(path, std::numeric_limits<std::size_t>::max());
+    return read_private_regular_file(path, std::numeric_limits<std::size_t>::max());
 }
 
 } // namespace
