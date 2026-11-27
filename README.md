@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.2](https://img.shields.io/badge/version-0.1.2-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.3](https://img.shields.io/badge/version-0.1.3-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -15,6 +15,7 @@
 [First question](#ask-your-first-question) ·
 [Costs](#what-costs-money) ·
 [Privacy](#privacy-and-safety) ·
+[AI assistants](#using-it-with-claude-code-or-codex) ·
 [Problems](#when-something-goes-wrong) ·
 [Reference](#reference)
 
@@ -90,7 +91,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.2`.
+You should see `openrouter-cli 0.1.3`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -348,17 +349,55 @@ Create the key on OpenRouter's [Management keys](https://openrouter.ai/settings/
 
 ## Using it with Claude Code or Codex
 
-The project includes an optional *skill* that teaches AI coding assistants how to use the program. To install it, build with:
+Two folders in this repository are for people who work with AI coding assistants. You do not need either one to use `openrouter-cli` yourself, and neither is installed unless you ask for it.
+
+| Folder | What it is | Works with |
+| --- | --- | --- |
+| `skill/openrouter-cli/` | A *skill*: one file, `SKILL.md`, of instructions your assistant reads on its own when you ask it to consult another model. It teaches the assistant the commands, has it check prices before a paid question, and tells it how to judge the answer. | Claude Code and Codex |
+| `commands/` | `LLM_PLAN_SIGNOFF.md`, a Claude Code *slash command*. When you type `/LLM_PLAN_SIGNOFF`, Claude writes a plan and has three outside models (Codex, Kimi, and DeepSeek through `openrouter-cli`) review it until all three approve, and only then changes your files. | Claude Code only |
+
+### Install the skill
+
+Run this from the cloned folder:
 
 ```bash
 ./build.sh --with-skills
 ```
 
-This links the skill into `~/.agents/skills/openrouter-cli` and `~/.claude/skills/openrouter-cli`. You can then say something like *"ask Gemini to review this plan"* to your assistant.
+It builds and installs the program as usual, then creates two links:
+
+- `~/.agents/skills/openrouter-cli` points to the `skill/openrouter-cli` folder in your clone. Codex looks for skills here.
+- `~/.claude/skills/openrouter-cli` points to the link above. Claude Code looks for skills here.
+
+Because they are links and not copies, `git pull` updates the skill as well. *Keep the cloned folder where it is*, because the links point into it. The script never replaces a real file or folder that already has one of those names; it stops and tells you instead.
+
+To try it, start a new Claude Code or Codex session and say something like *"ask Gemini to review this plan"*. The assistant should look up the model and show you its prices before it asks anything. In Claude Code you can also load the skill yourself by typing `/openrouter-cli`.
 
 The skill tells the assistant to show you the model and its prices and to wait for your approval before a paid question, unless you have given it standing permission, for example in your `CLAUDE.md` or `AGENTS.md`. Any spending limits and funds checks you require still apply. It also tells the assistant never to touch your keys.
 
-*Keep the cloned folder where it is*, because the skill links point into it.
+### Install the Claude Code command
+
+The build script does not install this one. Run these two lines from the cloned folder:
+
+```bash
+mkdir -p ~/.claude/commands
+ln -s "$PWD/commands/LLM_PLAN_SIGNOFF.md" ~/.claude/commands/LLM_PLAN_SIGNOFF.md
+```
+
+If `ln` says *File exists*, you already have a command with that name. Look at it and move it somewhere else first, then run the `ln` line again. Like the skill, the command is a link into your clone, so `git pull` keeps it current.
+
+Start a new Claude Code session and type `/LLM_PLAN_SIGNOFF`, optionally followed by what to work on, for example `/LLM_PLAN_SIGNOFF fix the timeout in src/sse.cpp`. Claude never starts it by itself.
+
+Before you use it:
+
+- It needs `codex`, `kimi-cli` and `openrouter-cli` on your `PATH`, each already signed in.
+- Each review round makes three paid calls, one per reviewer, and rounds continue until all three approve the same plan.
+- It asks you before switching any reviewer to a different model, and it never commits or pushes without your approval.
+- It keeps its plans and review answers in `/tmp/PLAN_REVIEW/`.
+
+### Remove them
+
+`./build.sh --uninstall` removes the skill links together with the program; add `--no-skill` to keep the links. To remove the command, run `rm ~/.claude/commands/LLM_PLAN_SIGNOFF.md`. That deletes only the link, not the file in your clone.
 
 ## When something goes wrong
 
@@ -480,7 +519,7 @@ A session remembers its first model and instructions, and only complete answers 
 | `--check` | Run the self-tests and also formatting checks, debug tests with memory and undefined-behavior sanitizers, `clang-tidy` and `cppcheck`. Needs those tools installed; versioned Clang tools (such as `clang-tidy-23`) are preferred. |
 | `--portable` | Build code that runs on any x86-64 processor. Without it, the program is tuned to the processor of the computer that builds it and may not start on an older one. |
 | `--no-install` | Build (and test, with `--test` or `--check`) without installing. |
-| `--with-skills` | Also link the optional assistant skill. |
+| `--with-skills` | Also link the skill for Claude Code and Codex ([details](#install-the-skill)). |
 | `--bin-dir DIR` | Install the program into DIR instead of `~/.local/bin`. |
 | `--force` | Replace or remove a file the script cannot confirm it installed. Look at the file first. |
 | `--fresh` | Throw away earlier build settings. Needed once when upgrading from an older build that used static OpenSSL, in a `--check` run as well, because only `--check` sets up the debug build. |
