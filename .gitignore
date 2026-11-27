@@ -63,6 +63,8 @@ vgcore.*
 
 # Local working notes and per-user tool settings; this repository holds the project only.
 /JEFF_START_HERE.md
+/CLAUDE.md
+/AGENTS.md
 /.claude/
 
 # Editors and OS files.
