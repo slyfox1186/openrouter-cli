@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.0)
-project(openrouter_cli VERSION 0.1.0 LANGUAGES C CXX)
+project(openrouter_cli VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -254,6 +254,7 @@ target_link_libraries(orcli_help PUBLIC CLI11::CLI11 orcli_flags)
 add_executable(openrouter-cli src/main.cpp)
 target_link_libraries(openrouter-cli PRIVATE orcli_core orcli_help CLI11::CLI11 orcli_flags)
 target_link_options(openrouter-cli PRIVATE -static-libstdc++ -static-libgcc)
+target_compile_definitions(openrouter-cli PRIVATE ORCLI_VERSION="${PROJECT_VERSION}")
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     include(CheckIPOSupported)

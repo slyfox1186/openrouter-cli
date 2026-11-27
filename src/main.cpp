@@ -54,7 +54,7 @@ namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
-constexpr std::string_view version_text = "openrouter-cli 0.1.0";
+constexpr std::string_view version_text = "openrouter-cli " ORCLI_VERSION;
 constexpr std::chrono::seconds generation_lookup_window{30};
 constexpr std::size_t max_display_chars = 400;
 constexpr int internal_error_exit = 1;
