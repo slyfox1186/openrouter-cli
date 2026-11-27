@@ -27,16 +27,15 @@ StreamProgress started(bool reasoning_excluded) {
 
 } // namespace
 
-TEST_CASE("the first stream bytes are reported once, with the reasoning note when it applies") {
+TEST_CASE("the heartbeat before any answer text names hidden reasoning only when it applies") {
     StreamProgress reasoning = started(true);
-    CHECK(reasoning.on_bytes(0, at(milliseconds{100})) == std::nullopt);
-    CHECK(reasoning.on_bytes(keepalive_bytes, at(milliseconds{800})) ==
-          "response stream started after 0.8s; reasoning text is excluded, so the answer can "
-          "take a while");
-    CHECK(reasoning.on_bytes(keepalive_bytes, at(milliseconds{900})) == std::nullopt);
+    reasoning.on_bytes(keepalive_bytes);
+    CHECK(reasoning.on_tick(at(seconds{10})) ==
+          "10s, no answer text yet (reasoning is not shown), 26 bytes received");
 
     StreamProgress plain = started(false);
-    CHECK(plain.on_bytes(keepalive_bytes, at(seconds{12})) == "response stream started after 12s");
+    plain.on_bytes(keepalive_bytes);
+    CHECK(plain.on_tick(at(seconds{10})) == "10s, no answer text yet, 26 bytes received");
 }
 
 TEST_CASE("the provider is reported once and only before answer text") {
@@ -78,10 +77,10 @@ TEST_CASE("heartbeats come every 10 seconds for a minute and every 30 after") {
 
 TEST_CASE("a heartbeat says how far the call has got") {
     StreamProgress progress = started(true);
-    CHECK(progress.on_bytes(keepalive_bytes, at(seconds{1})).has_value());
-    CHECK(progress.on_bytes(keepalive_bytes, at(seconds{5})) == std::nullopt);
+    progress.on_bytes(keepalive_bytes);
+    progress.on_bytes(keepalive_bytes);
     CHECK(progress.on_tick(at(seconds{10})) ==
-          "10s, no answer text yet, 52 bytes of keep-alive and metadata received");
+          "10s, no answer text yet (reasoning is not shown), 52 bytes received");
 
     // Text that keeps arriving is its own progress, so the heartbeat stays out of the answer.
     CHECK(progress.on_answer_text(at(seconds{15})).has_value());

@@ -210,8 +210,8 @@ stop. Silence on stdout does not mean the call is stuck. The `asking` line shows
   up to 2 hours when a timeout is passed. Wait for the completion notice instead of polling.
 - Codex: run it as a long-running command and keep polling until it exits.
 
-stdout is the answer only. The answer is also saved to the file named at the end of the `cost`
-line, so read that file if stdout was lost. When stdout and stderr are captured together (a
+stdout is the answer only. The answer is also saved to the file named on the `answer file:`
+line just above the `cost` line, so read that file if stdout was lost. When stdout and stderr are captured together (a
 terminal, or `2>&1`), stderr adds a blank line above and below the answer to set it apart from
 the `openrouter-cli:` lines.
 

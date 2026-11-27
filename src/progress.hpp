@@ -9,11 +9,12 @@
 
 namespace orcli {
 
-// What a streamed call can truthfully report while the caller waits. Each method takes the
-// event's time and returns the line to print, without the program prefix, or nothing. Time is
-// passed in so the schedule can be tested without waiting. The methods are called from
-// transfer callbacks, where a thrown exception would abort the call or switch progress off, so
-// none of them throws: a line that cannot be formatted is dropped.
+// What a streamed call can truthfully report while the caller waits. The reporting methods take
+// the event's time and return the line to print, without the program prefix, or nothing; time
+// is passed in so the schedule can be tested without waiting. on_bytes only counts bytes for
+// the heartbeat. The methods are called from transfer callbacks, where a thrown exception would
+// abort the call or switch progress off, so none of them throws: a line that cannot be
+// formatted is dropped.
 class StreamProgress {
 public:
     using Clock = std::chrono::steady_clock;
@@ -25,12 +26,14 @@ public:
     static constexpr std::chrono::seconds late_heartbeat{30};
 
     // reasoning_excluded: the request asked the model to reason and to keep that text out of
-    // the stream, which is the usual cause of a long silent start.
+    // the stream, which is the usual cause of a long silent start, so heartbeats before the
+    // answer say the reasoning is not shown.
     StreamProgress(Clock::time_point started, bool reasoning_excluded) noexcept;
 
-    // Bytes of the event stream, keep-alive comments included. Reports the first arrival.
-    [[nodiscard]] std::optional<std::string> on_bytes(std::size_t count,
-                                                      Clock::time_point now) noexcept;
+    // Bytes of the event stream, keep-alive comments included, counted for the heartbeat. The
+    // first arrival is not announced: a fast answer follows it at once, and the heartbeat
+    // reports a slow one.
+    void on_bytes(std::size_t count) noexcept;
 
     // The provider a chunk named. Reported once, and only before any answer text: a later line
     // would land inside the answer on a terminal, and the cost line names the provider anyway.

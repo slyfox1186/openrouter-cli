@@ -1040,7 +1040,7 @@ StreamRun run_stream(const Http& http, const Prepared& prepared, AnswerSink& sin
     StreamHandlers handlers;
     handlers.on_generation_id = log_generation;
     handlers.on_body_bytes = [&](std::string_view bytes) {
-        status.announce(progress.on_bytes(bytes.size(), Clock::now()));
+        progress.on_bytes(bytes.size());
         if (run.parse_error.has_value() || chat.outcome().done) {
             return;
         }
@@ -1481,8 +1481,8 @@ int cmd_ask(const AskArgs& args, const Config& config, const Http& http) {
     if (!verdict.message.empty()) {
         diagnostic("openrouter-cli: {}", verdict.message);
     }
-    diagnostic("openrouter-cli: {}",
-               format_cost_line(after.shown, prepared->model.id, answer_path.string()));
+    diagnostic("openrouter-cli: answer file: {}", display_metadata(answer_path.string()));
+    diagnostic("openrouter-cli: {}", format_cost_line(after.shown, prepared->model.id));
     return final_exit(verdict, after);
 }
 

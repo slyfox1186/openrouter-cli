@@ -37,21 +37,8 @@ StreamProgress::StreamProgress(Clock::time_point started, bool reasoning_exclude
     : started_(started), next_tick_(started + early_heartbeat),
       reasoning_excluded_(reasoning_excluded) {}
 
-std::optional<std::string> StreamProgress::on_bytes(std::size_t count,
-                                                    Clock::time_point now) noexcept {
-    const bool first = received_ == 0 && count > 0;
+void StreamProgress::on_bytes(std::size_t count) noexcept {
     received_ += count;
-    if (!first) {
-        return std::nullopt;
-    }
-    try {
-        return std::format("response stream started after {}{}", seconds_text(now - started_),
-                           reasoning_excluded_
-                               ? "; reasoning text is excluded, so the answer can take a while"
-                               : "");
-    } catch (...) {
-        return std::nullopt;
-    }
 }
 
 std::optional<std::string> StreamProgress::on_provider(std::string_view provider) noexcept {
@@ -93,9 +80,9 @@ std::optional<std::string> StreamProgress::on_tick(Clock::time_point now) noexce
             return std::format("{}s, waiting for the response stream", whole_seconds(elapsed));
         }
         if (!last_text_.has_value()) {
-            return std::format("{}s, no answer text yet, {} bytes of keep-alive and metadata "
-                               "received",
-                               whole_seconds(elapsed), received_);
+            return std::format("{}s, no answer text yet{}, {} bytes received",
+                               whole_seconds(elapsed),
+                               reasoning_excluded_ ? " (reasoning is not shown)" : "", received_);
         }
         if (text_arrived) {
             return std::nullopt;

@@ -637,22 +637,34 @@ TEST_CASE("a streamed answer is printed, saved and logged with its cost") {
 
     const RunResult result = sandbox.run(ask("Review this plan."));
 
+    INFO(result.err);
     CHECK(result.code == exit_ok);
     CHECK(result.out == "Hello world\n");
     const std::string cost_line = line_starting(result.err, "openrouter-cli: cost $0.0042");
     CHECK_FALSE(cost_line.empty());
     CHECK(cost_line.contains("via MockProvider"));
+    CHECK_FALSE(cost_line.contains("| answer "));
+    // The answer path has a line of its own, so the cost line no longer wraps; the limit pins
+    // that removal on this mock's line, not a terminal width for every model.
+    CHECK(cost_line.size() <= 100U);
+    CHECK(result.err.ends_with(cost_line + "\n"));
+    const std::vector<fs::path> answer_files = sandbox.answer_files();
+    REQUIRE(answer_files.size() == 1U);
+    CHECK(line_starting(result.err, "openrouter-cli: answer file: ") ==
+          "openrouter-cli: answer file: " + answer_files.front().string());
     const auto asking = result.err.find("openrouter-cli: asking test/alpha-1 (role plain, ");
-    const auto stream_started = result.err.find("openrouter-cli: response stream started after ");
     const auto answer_started = result.err.find("openrouter-cli: answer started after ");
+    const auto answer_file = result.err.find("openrouter-cli: answer file: ");
     const auto cost = result.err.find("openrouter-cli: cost ");
     REQUIRE(asking != std::string::npos);
-    REQUIRE(stream_started != std::string::npos);
     REQUIRE(answer_started != std::string::npos);
+    REQUIRE(answer_file != std::string::npos);
     REQUIRE(cost != std::string::npos);
-    CHECK(asking < stream_started);
-    CHECK(stream_started < answer_started);
-    CHECK(answer_started < cost);
+    CHECK(asking < answer_started);
+    CHECK(answer_started < answer_file);
+    CHECK(answer_file < cost);
+    // The first bytes are not announced; the answer-start line reports the wait.
+    CHECK_FALSE(result.err.contains("response stream started"));
     // stdout and stderr are separate files here, so no blank lines are needed between them.
     CHECK_FALSE(result.err.contains("\n\n"));
     // This stream names its provider only after the answer, which is too late for a notice.
@@ -829,7 +841,7 @@ TEST_CASE("an HTTP error status shows OpenRouter's message but never the stored 
     CHECK(result.code == exit_api);
     CHECK(result.err.contains("402"));
     CHECK(result.err.contains("provider_error"));
-    CHECK_FALSE(result.err.contains("response stream started"));
+    CHECK_FALSE(result.err.contains("answer started"));
     // OpenRouter's message is shown as sent, including text it quotes; the stored key is not.
     CHECK(result.err.contains("Insufficient credits for"));
     CHECK_FALSE(result.err.contains(inference_key()));
@@ -849,7 +861,7 @@ TEST_CASE("an error body served with status 200 is an API error") {
 
     CHECK(result.code == exit_api);
     CHECK(result.err.contains("provider_error"));
-    CHECK_FALSE(result.err.contains("response stream started"));
+    CHECK_FALSE(result.err.contains("answer started"));
     CHECK(server.post_count() == 1);
     CHECK(result_outcome(sandbox) == "error");
 }
@@ -1187,12 +1199,12 @@ TEST_CASE("a long quiet start prints heartbeats that say no answer text has arri
     CHECK(result.code == exit_ok);
     CHECK(result.out == "Hello world\n");
     // libcurl times its progress callback approximately, so the seconds are not pinned.
-    const auto heartbeat = result.err.find("s, no answer text yet, ");
+    const auto heartbeat = result.err.find("s, no answer text yet (reasoning is not shown), ");
     const auto answer_started = result.err.find("openrouter-cli: answer started after ");
     REQUIRE(heartbeat != std::string::npos);
     REQUIRE(answer_started != std::string::npos);
     CHECK(heartbeat < answer_started);
-    CHECK(result.err.contains(" bytes of keep-alive and metadata received\n"));
+    CHECK(result.err.contains(" bytes received\n"));
     CHECK_FALSE(result.err.contains("waiting for the response stream"));
 }
 
@@ -1225,7 +1237,7 @@ TEST_CASE("blank lines set the answer apart when stdout and stderr share a desti
     CHECK(result.code == exit_ok);
     CHECK(result.err.empty());
     const auto answer_started = result.out.find("openrouter-cli: answer started after ");
-    const auto answer = result.out.find("\n\nHello world\n\nopenrouter-cli: cost ");
+    const auto answer = result.out.find("\n\nHello world\n\nopenrouter-cli: answer file: ");
     REQUIRE(answer_started != std::string::npos);
     REQUIRE(answer != std::string::npos);
     // The blank line follows the "answer started" line directly.
@@ -1247,6 +1259,7 @@ TEST_CASE("progress lines are dimmed on a color stream and the cost line is not"
     CHECK(result.out == "Hello world\n");
     CHECK(result.err.contains("\x1b[2mopenrouter-cli: asking test/alpha-1 (role plain, "));
     CHECK(result.err.contains("\x1b[2mopenrouter-cli: answer started after "));
+    CHECK_FALSE(line_starting(result.err, "openrouter-cli: answer file: ").empty());
     CHECK_FALSE(line_starting(result.err, "openrouter-cli: cost $0.0042").empty());
 }
 

@@ -37,6 +37,7 @@ constexpr double tiny_cost = 0.0000123;
 constexpr long long sample_prompt = 18204;
 constexpr long long sample_completion = 3911;
 constexpr long long sample_reasoning = 2870;
+constexpr long long sample_cached = 12000;
 constexpr long long million_and_more = 1234567;
 constexpr long long generation_prompt = 1200;
 constexpr long long generation_completion = 300;
@@ -321,7 +322,7 @@ TEST_CASE("format_spend lists totals, unresolved calls and corrupt lines") {
     CHECK(text.find("not counted): 4\n") != std::string::npos);
 }
 
-TEST_CASE("format_cost_line prints known values with thousands separators") {
+TEST_CASE("format_cost_line shows known values with separators and only nonzero breakdowns") {
     orcli::ResultInfo result;
     result.served_model = "google/gemini-4-argon";
     result.provider = "Google Vertex";
@@ -330,22 +331,27 @@ TEST_CASE("format_cost_line prints known values with thousands separators") {
     result.usage.cached_tokens = 0;
     result.usage.completion_tokens = sample_completion;
     result.usage.reasoning_tokens = sample_reasoning;
-    CHECK(orcli::format_cost_line(result, "requested/model", "/state/answers/a.md") ==
-          "cost $0.0412 | google/gemini-4-argon via Google Vertex | in 18,204 (cached 0) | "
-          "out 3,911 (reasoning 2,870) | answer /state/answers/a.md");
+    CHECK(orcli::format_cost_line(result, "requested/model") ==
+          "cost $0.0412 | google/gemini-4-argon via Google Vertex | in 18,204 | "
+          "out 3,911 (reasoning 2,870)");
+
+    result.usage.cached_tokens = sample_cached;
+    result.usage.reasoning_tokens = 0;
+    CHECK(orcli::format_cost_line(result, "requested/model") ==
+          "cost $0.0412 | google/gemini-4-argon via Google Vertex | in 18,204 (cached 12,000) | "
+          "out 3,911");
 
     result.usage.cost = tiny_cost;
     result.usage.prompt_tokens = million_and_more;
-    const std::string tiny = orcli::format_cost_line(result, "requested/model", "a.md");
+    const std::string tiny = orcli::format_cost_line(result, "requested/model");
     CHECK(tiny.starts_with("cost $0.00001 |"));
     CHECK(tiny.find("in 1,234,567 ") != std::string::npos);
 }
 
-TEST_CASE("format_cost_line prints unknown values as unknown") {
+TEST_CASE("format_cost_line prints unknown totals as unknown and omits unknown breakdowns") {
     const orcli::ResultInfo result{};
-    CHECK(orcli::format_cost_line(result, "vendor/model", "a.md") ==
-          "cost unknown | vendor/model via unknown provider | in unknown (cached unknown) | "
-          "out unknown (reasoning unknown) | answer a.md");
+    CHECK(orcli::format_cost_line(result, "vendor/model") ==
+          "cost unknown | vendor/model via unknown provider | in unknown | out unknown");
 }
 
 TEST_CASE("CostLog::append writes one private JSON line per record") {

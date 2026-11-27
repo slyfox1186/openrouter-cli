@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.4](https://img.shields.io/badge/version-0.1.4-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.5](https://img.shields.io/badge/version-0.1.5-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -91,7 +91,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.4`.
+You should see `openrouter-cli 0.1.5`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -169,19 +169,21 @@ The answer appears in your terminal as the model writes it. Models that "think" 
 
 ```text
 openrouter-cli: asking AUTHOR/MODEL (role plain, effort high, up to 64000 output tokens, zdr)
-openrouter-cli: response stream started after 0.8s; reasoning text is excluded, so the answer can take a while
 openrouter-cli: provider reported: PROVIDER
-openrouter-cli: 10s, no answer text yet, 420 bytes of keep-alive and metadata received
+openrouter-cli: 10s, no answer text yet (reasoning is not shown), 420 bytes received
 openrouter-cli: answer started after 41s
 ```
 
-A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins.
+A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins. `(reasoning is not shown)` appears when the model was asked to think, which is the usual reason for the wait. A fast answer shows only the `asking` line and the `answer started` line.
 
-When the answer is finished, one last line shows the price, which model and provider answered, how many tokens were used and where the answer was saved:
+When the answer is finished, two lines show where the answer was saved, then the price, which model and provider answered and how many tokens were used:
 
 ```text
-openrouter-cli: cost ... | MODEL via PROVIDER | in ... (cached ...) | out ... (reasoning ...) | answer /path/to/answer.md
+openrouter-cli: answer file: /path/to/answer.md
+openrouter-cli: cost ... | MODEL via PROVIDER | in ... (cached ...) | out ... (reasoning ...)
 ```
+
+The `cached` and `reasoning` counts appear only when they are above zero. The cost log keeps every count, zero or not reported included.
 
 In a terminal a blank line sits above and below the answer, and the progress lines are dimmed, so the answer is easy to pick out:
 
@@ -190,6 +192,7 @@ openrouter-cli: answer started after 41s
 
 A race condition happens when two parts of a program ...
 
+openrouter-cli: answer file: /path/to/answer.md
 openrouter-cli: cost ... | MODEL via PROVIDER | ...
 ```
 
@@ -413,9 +416,9 @@ When a command fails, it prints a short message and ends with an *exit code*. Yo
 | **3** | Stopped before sending. The input was too big, the session was busy, or the cost log could not be written. For a single question: ![Nothing was sent or charged](https://img.shields.io/badge/Nothing%20was%20sent%20or%20charged-1a7f37?style=flat-square) | Send less, or wait for the other question in that session to finish. |
 | **4** | The model name was not found or matched more than one model, the group or member was not found, or `unpin` found no saved provider. | Pick one of the printed choices, or use the exact ID. `list` and `group list` show what is saved. |
 | **5** | OpenRouter or the network had a problem, the key was rejected, or no provider matched your model, provider and privacy choices. | Read the message. For "no provider", check the tags with `show`; a saved provider is cleared with `unpin` or skipped with `--any-provider`. Trying again is another paid question. |
-| **6** | The answer was cut short, for example because it ran out of room. | Any partial answer is kept in the answer file named in the message, unless the message says saving failed. When it ran out of room, the message says how much went to thinking and to the answer when OpenRouter reports those counts, and whether a higher `--max-output-tokens` can help or only a lower `-e` or less input. Trying again is another paid question. |
+| **6** | The answer was cut short, for example because it ran out of room. | Any partial answer is kept in the file named on the `answer file:` line, unless the message says saving failed. When it ran out of room, the message says how much went to thinking and to the answer when OpenRouter reports those counts, and whether a higher `--max-output-tokens` can help or only a lower `-e` or less input. Trying again is another paid question. |
 | **7** | A setup problem, such as no key stored, a key that cannot be decrypted, a key found in the settings file, a bad setting, or a damaged `models.json`, `providers.json` or `groups.json`. | For a key problem, run `openrouter-cli status` and follow what it says. For a damaged file, the message names it: fix or remove that entry. While `providers.json` is damaged, `-p`, `:TAG` and `--any-provider` still work for one question. |
-| **8** | You interrupted it (for example with <kbd>Ctrl</kbd>+<kbd>C</kbd>), while the answer was arriving or while the cost was being looked up. | Any partial answer is kept in the answer file named in the message, unless the message says saving failed. |
+| **8** | You interrupted it (for example with <kbd>Ctrl</kbd>+<kbd>C</kbd>), while the answer was arriving or while the cost was being looked up. | Any partial answer is kept in the file named on the `answer file:` line, unless the message says saving failed. |
 | **9** | The answer arrived, but saving the answer, cost or session failed. ![You may have been charged](https://img.shields.io/badge/You%20may%20have%20been%20charged-9a6700?style=flat-square) | Use the answer shown on screen. **Do not just run it again.** |
 
 For a group question (`-g`), the code is 8 when it was interrupted, 1 when a member ended unexpectedly, 0 when every member completed, and otherwise the code of the first member that did not complete. The summary lines show what happened to each member, and each member's cost line shows what it charged.
@@ -504,7 +507,7 @@ Everything below is optional detail. Click a heading to open it.
 | `-h`, `--help` | Show help. |
 | `-v`, `--version` | Show the version. |
 
-A session remembers its first model and instructions, and only complete answers are added to it. It does not remember a `:TAG` or `-p`; use `pin` when every round should use one provider. Answers go to standard output and are saved as `answers/<call_id>.md` in the state folder. Progress lines and the final cost line go to standard error. If writing those messages fails, the answer and the cost record are still saved. A group question (`-g`) is the exception: standard output holds one block per member, each printed when that member finishes rather than as it is written.
+A session remembers its first model and instructions, and only complete answers are added to it. It does not remember a `:TAG` or `-p`; use `pin` when every round should use one provider. Answers go to standard output and are saved as `answers/<call_id>.md` in the state folder. Progress lines, the `answer file:` line and the final cost line go to standard error. If writing those messages fails, the answer and the cost record are still saved. A group question (`-g`) is the exception: standard output holds one block per member, each printed when that member finishes rather than as it is written.
 
 </details>
 

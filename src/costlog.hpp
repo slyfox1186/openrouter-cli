@@ -121,11 +121,11 @@ SpendReport fold_log(const SpendQuery& query);
 std::string format_spend(const SpendReport& report);
 
 // The final stderr line, e.g.
-// "cost $0.0412 | google/gemini-4-argon via Google Vertex | in 18,204 (cached 0) |
-//  out 3,911 (reasoning 2,870) | answer /path/to/answer.md" (one line). Unknown values print
-// as "unknown".
-std::string format_cost_line(const ResultInfo& result, std::string_view model_id,
-                             std::string_view answer_path);
+// "cost $0.0412 | google/gemini-4-argon via Google Vertex | in 18,204 (cached 12,000) |
+//  out 3,911 (reasoning 2,870)" (one line). An unknown cost or total prints as "unknown"; the
+// cached and reasoning counts appear only when above zero. The caller prints the answer file on
+// its own line, so this one stays short enough to read without wrapping.
+std::string format_cost_line(const ResultInfo& result, std::string_view model_id);
 
 } // namespace orcli
 

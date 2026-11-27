@@ -115,6 +115,14 @@ std::string count_text(const std::optional<long long>& count) {
     return count.has_value() ? with_thousands(*count) : std::string("unknown");
 }
 
+// " (LABEL N)" for a count above zero; a zero or unknown breakdown tells the reader nothing.
+std::string detail_text(std::string_view label, const std::optional<long long>& count) {
+    if (!count.has_value() || *count <= 0) {
+        return {};
+    }
+    return std::format(" ({} {})", label, with_thousands(*count));
+}
+
 std::string money_text(const std::optional<double>& amount) {
     return amount.has_value() ? format_usd(*amount) : std::string("unknown");
 }
@@ -473,17 +481,14 @@ std::string format_spend(const SpendReport& report) {
     return text;
 }
 
-std::string format_cost_line(const ResultInfo& result, std::string_view model_id,
-                             std::string_view answer_path) {
+std::string format_cost_line(const ResultInfo& result, std::string_view model_id) {
     const Usage& usage = result.usage;
-    return std::format(
-        "cost {} | {} via {} | in {} (cached {}) | out {} (reasoning {}) | answer {}",
-        money_text(usage.cost),
-        display_metadata(result.served_model.value_or(std::string(model_id))),
-        display_metadata(result.provider.value_or("unknown provider")),
-        count_text(usage.prompt_tokens), count_text(usage.cached_tokens),
-        count_text(usage.completion_tokens), count_text(usage.reasoning_tokens),
-        display_metadata(answer_path));
+    return std::format("cost {} | {} via {} | in {}{} | out {}{}", money_text(usage.cost),
+                       display_metadata(result.served_model.value_or(std::string(model_id))),
+                       display_metadata(result.provider.value_or("unknown provider")),
+                       count_text(usage.prompt_tokens), detail_text("cached", usage.cached_tokens),
+                       count_text(usage.completion_tokens),
+                       detail_text("reasoning", usage.reasoning_tokens));
 }
 
 } // namespace orcli
