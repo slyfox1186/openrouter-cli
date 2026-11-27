@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.3](https://img.shields.io/badge/version-0.1.3-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.4](https://img.shields.io/badge/version-0.1.4-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -91,7 +91,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.3`.
+You should see `openrouter-cli 0.1.4`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -502,7 +502,7 @@ Everything below is optional detail. Click a heading to open it.
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
 | `--session NAME` | Keep the conversation under this name for follow-ups. |
 | `-h`, `--help` | Show help. |
-| `--version` | Show the version. |
+| `-v`, `--version` | Show the version. |
 
 A session remembers its first model and instructions, and only complete answers are added to it. It does not remember a `:TAG` or `-p`; use `pin` when every round should use one provider. Answers go to standard output and are saved as `answers/<call_id>.md` in the state folder. Progress lines and the final cost line go to standard error. If writing those messages fails, the answer and the cost record are still saved. A group question (`-g`) is the exception: standard output holds one block per member, each printed when that member finishes rather than as it is written.
 

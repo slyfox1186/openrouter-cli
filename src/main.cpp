@@ -2495,7 +2495,7 @@ int run(std::span<char* const> argv) {
     // created, so all three are set before any subcommand is added.
     app.formatter(std::make_shared<HelpFormatter>(root_help()));
     app.set_help_flag("-h,--help", "Show this help and exit")->group("GENERAL");
-    app.set_version_flag("--version", std::string(version_text), "Show the version and exit")
+    app.set_version_flag("-v,--version", std::string(version_text), "Show the version and exit")
         ->group("GENERAL");
     app.require_subcommand(0, 1);
     app.fallthrough(false);

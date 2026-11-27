@@ -1436,7 +1436,11 @@ TEST_CASE("help is shown for -h and --help on every command") {
     const std::string root = sandbox.run({"--help"}).out;
     CHECK(root.starts_with("openrouter-cli "));
     CHECK(line_starting(root, "  -h, --help ").ends_with("Show this help and exit"));
-    CHECK(line_starting(root, "      --version ").ends_with("Show the version and exit"));
+    CHECK(line_starting(root, "  -v, --version ").ends_with("Show the version and exit"));
+    const RunResult by_v = sandbox.run({"-v"});
+    CHECK(by_v.code == exit_ok);
+    CHECK(by_v.out.starts_with("openrouter-cli "));
+    CHECK(by_v.out == sandbox.run({"--version"}).out);
     CHECK(line_starting(root, "  -m, --model MODEL[:TAG] ").contains("Model alias, id,"));
     CHECK(single_spaced(root).contains("or name; :TAG uses only that provider for this question"));
     CHECK(single_spaced(root).contains("Ask every model in a saved group at once; one billed call "
@@ -3298,7 +3302,8 @@ TEST_CASE("help, version and usage errors exit normally when stdout is closed") 
     MockServer server;
     Sandbox sandbox(server.port());
     for (const std::vector<std::string>& args :
-         {std::vector<std::string>{"--help"}, std::vector<std::string>{"--version"}}) {
+         {std::vector<std::string>{"--help"}, std::vector<std::string>{"--version"},
+          std::vector<std::string>{"-v"}}) {
         Launch launch{.args = args};
         launch.closed_stdout = true;
         CHECK(sandbox.run_with(launch).code == exit_ok);
