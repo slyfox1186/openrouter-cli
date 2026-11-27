@@ -54,9 +54,6 @@ vgcore.*
 # Tool caches and logs.
 /.cache/
 *.log
-__pycache__/
-*.pyc
-/.ruff_cache/
 
 # Leftovers from patches, merges and editors' backups.
 *.orig
