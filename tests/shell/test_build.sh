@@ -32,14 +32,17 @@ reject() { if "$@"; then return 1; else return 0; fi; }
 check 'reject missing bin-dir' reject parse_options --bin-dir
 check 'reject option as bin-dir' reject parse_options --bin-dir --force
 check 'reject empty bin-dir' reject parse_options --bin-dir=
-check 'quick and check conflict' reject parse_options --quick --check
 check 'no-skill only applies to uninstall' reject parse_options --no-skill
 check 'default options parse' parse_options
+check 'tests are opt in' test "$TEST" = 0
 check 'skills opt in' test "$INSTALL_SKILL" = 0
 check 'relative binary directory parses' parse_options --bin-dir caller-bin
 check 'relative binary directory uses caller cwd' test "$BIN_DIR" = "$PWD/caller-bin"
-check 'quick parses' parse_options --quick
-check 'quick never installs' test "$INSTALL" = 0
+check 'test option parses' parse_options --test
+check 'test option enables tests' test "$TEST" = 1
+check 'test option still installs' test "$INSTALL" = 1
+check 'check parses' parse_options --check
+check 'check runs the tests' test "$TEST" = 1
 check 'uninstall accepts force' parse_options --uninstall --force --no-skill
 check 'uninstall binary only' test "$REMOVE_SKILL" = 0
 check 'skills option parses' parse_options --with-skills
@@ -174,7 +177,7 @@ linkage_check() { return 0; }
 tidy_check() { printf 'tidy\n' >> "$analyzer_marker"; }
 cppcheck_check() { printf 'cppcheck\n' >> "$analyzer_marker"; }
 quiet_checks() { run_checks > /dev/null; }
-CHECK=1 QUICK=0 JOBS=1 DEBUG_DIR="$SCRATCH/debug" RELEASE_DIR="$SCRATCH/release-dir"
+CHECK=1 TEST=1 JOBS=1 DEBUG_DIR="$SCRATCH/debug" RELEASE_DIR="$SCRATCH/release-dir"
 COMMON_ARGS=()
 fail_debug_step=configure
 check 'failed debug configure fails the checks' reject quiet_checks

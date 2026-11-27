@@ -44,16 +44,16 @@ usage() {
         reset=$'\e[0m'
     fi
     printf '%s\n' "${title}build.sh${reset}"
-    printf '%s\n\n' "Builds, tests and installs openrouter-cli with the newest Clang on PATH."
+    printf '%s\n\n' "Builds and installs openrouter-cli with the newest Clang on PATH."
     printf '%s\n' "${header}USAGE${reset}"
     printf '  %s %s\n\n' "${literal}./build.sh${reset}" "${placeholder}[OPTIONS]${reset}"
-    printf '%s\n' "With no options it builds release, runs offline tests and checks linkage," \
-        "then installs the binary. --check adds sanitizer and static checks."
+    printf '%s\n' "With no options it builds release, checks linkage and installs the binary." \
+        "--test adds the offline tests; --check adds them with sanitizer and static checks."
     printf '\n%s\n' "${header}OPTIONS${reset}"
-    help_row "" --check "" "Add formatting, debug sanitizers and static analysis," \
-        "and treat compiler warnings as errors"
+    help_row "" --test "" "Also build and run the offline tests before installing"
+    help_row "" --check "" "Run the tests, formatting, debug sanitizers and static" \
+        "analysis, and treat compiler warnings as errors"
     help_row "" --portable "" "Build for any x86-64 CPU instead of this machine's"
-    help_row "" --quick "" "Build and check linkage only; no tests or installation"
     help_row "" --force "" "Replace or remove an unrecognized file or symlink"
     help_row "" --bin-dir DIR "Binary directory (default ~/.local/bin)"
     help_row "" --with-skills "" "Also install the optional agent skill links"
@@ -75,7 +75,7 @@ usage_error() {
 
 parse_options() {
     FORCE=0 BIN_DIR="${HOME:-}/.local/bin" INSTALL_SKILL=0 REMOVE_SKILL=1
-    INSTALL=1 QUICK=0 CHECK=0 FRESH=0 PORTABLE=0 JOBS="" LIST_ONLY=0 UNINSTALL=0 HELP=0
+    INSTALL=1 TEST=0 CHECK=0 FRESH=0 PORTABLE=0 JOBS="" LIST_ONLY=0 UNINSTALL=0 HELP=0
     local build_option="" no_skill=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -92,7 +92,7 @@ parse_options() {
         --no-skill) REMOVE_SKILL=0; no_skill=1 ;;
         --no-install) INSTALL=0; build_option="$1" ;;
         --uninstall) UNINSTALL=1 ;;
-        --quick) QUICK=1; build_option="$1" ;;
+        --test) TEST=1; build_option="$1" ;;
         --check) CHECK=1; build_option="$1" ;;
         --fresh) FRESH=1; build_option="$1" ;;
         --portable) PORTABLE=1; build_option="$1" ;;
@@ -109,16 +109,13 @@ parse_options() {
     if [[ "$UNINSTALL" == 1 && -n "$build_option" ]]; then
         usage_error "--uninstall cannot be combined with $build_option"; return 2
     fi
-    if [[ "$QUICK" == 1 && "$CHECK" == 1 ]]; then
-        usage_error "--quick cannot be combined with --check"; return 2
-    fi
     if [[ "$no_skill" == 1 && "$UNINSTALL" == 0 ]]; then
         usage_error "--no-skill applies only to --uninstall; skills are opt-in"; return 2
     fi
     if [[ -n "$JOBS" && ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
         usage_error "--jobs must be a positive whole number"; return 2
     fi
-    if [[ "$QUICK" == 1 ]]; then INSTALL=0; fi
+    if [[ "$CHECK" == 1 ]]; then TEST=1; fi
     if [[ "$BIN_DIR" != /* ]]; then BIN_DIR="$PWD/$BIN_DIR"; fi
 }
 
@@ -521,11 +518,11 @@ run_checks() {
             skipped "cppcheck (src)" "debug configure failed"
         fi
     fi
-    if step "configure release" cmake --preset release -B "$RELEASE_DIR" "${COMMON_ARGS[@]}" "-DBUILD_TESTING=$([[ "$QUICK" == 1 ]] && echo OFF || echo ON)"; then
+    if step "configure release" cmake --preset release -B "$RELEASE_DIR" "${COMMON_ARGS[@]}" "-DBUILD_TESTING=$([[ "$TEST" == 1 ]] && echo ON || echo OFF)"; then
         if step "build release" cmake --build "$RELEASE_DIR" -j "$JOBS"; then release_built=1; fi
     fi
     if [[ "$release_built" == 1 ]]; then
-        if [[ "$QUICK" == 0 ]]; then
+        if [[ "$TEST" == 1 ]]; then
             step "tests (release)" ctest --test-dir "$RELEASE_DIR" --output-on-failure --no-tests=error
         fi
         step "linkage check" linkage_check

@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.2](https://img.shields.io/badge/version-0.1.2-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -79,9 +79,10 @@ cd openrouter-cli
 The build script does all of this for you:
 
 1. Finds the newest Clang on your computer.
-2. Builds the program.
-3. Runs its self-tests. They run *offline* against a pretend server, so they never use a real key and **never cost money**. Some tests wait for timeouts on purpose, so give them a few minutes.
-4. Installs the program as `~/.local/bin/openrouter-cli`, but only if every step passed.
+2. Builds the program and checks how it is linked.
+3. Installs the program as `~/.local/bin/openrouter-cli`, but only if every step passed.
+
+To run the self-tests before installing, use `./build.sh --test`. They run *offline* against a pretend server, so they never use a real key and **never cost money**. Some tests wait for timeouts on purpose, so give them a few minutes.
 
 Now check that it worked:
 
@@ -89,7 +90,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.1`.
+You should see `openrouter-cli 0.1.2`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -475,10 +476,10 @@ A session remembers its first model and instructions, and only complete answers 
 
 | Option | What it does |
 | --- | --- |
-| `--check` | Also run formatting checks, debug tests with memory and undefined-behavior sanitizers, `clang-tidy` and `cppcheck`. Needs those tools installed; versioned Clang tools (such as `clang-tidy-23`) are preferred. |
+| `--test` | Also build and run the offline self-tests before installing. |
+| `--check` | Run the self-tests and also formatting checks, debug tests with memory and undefined-behavior sanitizers, `clang-tidy` and `cppcheck`. Needs those tools installed; versioned Clang tools (such as `clang-tidy-23`) are preferred. |
 | `--portable` | Build code that runs on any x86-64 processor. Without it, the program is tuned to the processor of the computer that builds it and may not start on an older one. |
-| `--no-install` | Build and test without installing. |
-| `--quick` | Build and check library linking only. No tests, no install. Cannot be combined with `--check`. |
+| `--no-install` | Build (and test, with `--test` or `--check`) without installing. |
 | `--with-skills` | Also link the optional assistant skill. |
 | `--bin-dir DIR` | Install the program into DIR instead of `~/.local/bin`. |
 | `--force` | Replace or remove a file the script cannot confirm it installed. Look at the file first. |
