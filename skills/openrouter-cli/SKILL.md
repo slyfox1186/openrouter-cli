@@ -109,7 +109,7 @@ openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.cp
   "Goal: retry free GET requests safely. Constraints: ... Review the retry logic."
 ```
 
-- `-f FILE` (repeatable) attaches a file, sent line-numbered so the reviewer cites `path:line`.
+- `-f` takes one filename or pattern per occurrence. For example, `-f 'src/*.cpp' -f 'tests/*/*.cpp'` attaches line-numbered files at those directory levels. Quote patterns in the shell. With an argument array, pass the pattern without shell quotes. Overlapping selections repeat files, and a pattern must name a leading dot to match a hidden entry.
 - For a long prompt, pass `-` as the query and feed it on stdin with a quoted heredoc. One
   command-line argument is limited to about 128 KiB.
 

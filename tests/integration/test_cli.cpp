@@ -30,6 +30,7 @@
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <sstream>
 #include <stop_token>
 #include <string>
@@ -3189,6 +3190,76 @@ TEST_CASE("-g asks every member at once, each with its own model and provider") 
     CHECK(sandbox.records_of("pending").size() == 2U);
     CHECK(sandbox.answer_files().size() == 2U);
     CHECK_FALSE(asked_for_endpoints(server));
+}
+
+TEST_CASE("file patterns send identical attachment text in single and group sessions") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    REQUIRE(sandbox.run({"group", "add", "pair", "test/alpha-1,test/beta-2"}).code == exit_ok);
+    const auto first = (sandbox.work() / "a one.txt").string();
+    const auto second = (sandbox.work() / "z.txt").string();
+    const auto pattern = (sandbox.work() / "*.txt").string();
+    write_text(first, "first line\nsecond line\n");
+    write_text(second, std::string(160000, 'z'));
+    std::vector<std::string> explicit_files{"-m", std::string(alpha), "-f", first};
+    for (int index = 0; index < 40; ++index) {
+        const auto path = (sandbox.work() / std::format("middle{:02}.txt", index)).string();
+        write_text(path, std::to_string(index));
+        explicit_files.insert(explicit_files.end(), {"-f", path});
+    }
+    explicit_files.insert(explicit_files.end(), {"-f", second, "-"});
+    REQUIRE(sandbox.run_with(Launch{.args = explicit_files, .stdin_text = "-"}).code == exit_ok);
+    const std::string expected = last_user_text(server.last_post());
+    REQUIRE(expected.starts_with("-\n\nFile: " + first));
+    REQUIRE(expected.contains("2 | second line"));
+    REQUIRE(sandbox
+                .run_with(Launch{.args = {"-m", std::string(alpha), "--file", pattern, "-"},
+                                 .stdin_text = "-"})
+                .code == exit_ok);
+    CHECK(last_user_text(server.last_post()) == expected);
+    REQUIRE(sandbox
+                .run_with(Launch{.args = {"-g", "pair", "--session", "files", "-f", pattern, "-"},
+                                 .stdin_text = "-"})
+                .code == exit_ok);
+    const auto posts = server.posts();
+    REQUIRE(posts.size() == 4U);
+    CHECK(last_user_text(posts.at(2)) == expected);
+    CHECK(last_user_text(posts.at(3)) == expected);
+    write_text(first, "edited after round one");
+    REQUIRE(sandbox.run({"-g", "pair", "--session", "files", "next question"}).code == exit_ok);
+    const auto rounds = server.posts();
+    REQUIRE(rounds.size() == 6U);
+    for (const auto& body : std::span(rounds).last(2)) {
+        const auto& messages = body.at("messages");
+        CHECK(text_at(messages.at(messages.size() - 3), "content") == expected);
+        CHECK(last_user_text(body) == "next question");
+    }
+}
+
+TEST_CASE("file pattern errors stop a group before requests or a session marker") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+    REQUIRE(sandbox.run({"group", "add", "pair", "test/alpha-1,test/beta-2"}).code == exit_ok);
+    const auto file = sandbox.work() / "example.txt";
+    const auto pattern = (sandbox.work() / "*.txt").string();
+    const std::vector<std::string> args{"-g", "pair", "--session", "files", "-f", pattern, "q"};
+    CHECK(sandbox.run(args).code == exit_usage);
+    write_text(file, std::string(1, '\0'));
+    CHECK(sandbox.run(args).code == exit_refused);
+    write_text(file, "small");
+    sandbox.write_env("OPENROUTER_CLI_MAX_INPUT_BYTES=16\n");
+    CHECK(sandbox.run(args).code == exit_refused);
+    sandbox.write_env("OPENROUTER_CLI_MAX_INPUT_BYTES=256\n");
+    auto oversized = args;
+    oversized.insert(oversized.end() - 1, {"-s", std::string(250, 'x')});
+    CHECK(sandbox.run(oversized).code == exit_refused);
+    auto empty_query = args;
+    empty_query.back() = "-";
+    CHECK(sandbox.run_with(Launch{.args = empty_query, .stdin_text = ""}).code == exit_usage);
+    CHECK(server.post_count() == 0);
+    CHECK_FALSE(file_exists(sandbox.state_dir() / "group-sessions" / "files.json"));
 }
 
 TEST_CASE("a group question read from stdin reaches every member") {

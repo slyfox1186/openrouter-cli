@@ -107,6 +107,76 @@ TEST_CASE("pack_files grows the fence and separates files with a blank line") {
           "File: b.txt\n```\n1 | x\n```\n");
 }
 
+TEST_CASE("file patterns preserve order, duplicates, and explicit directory levels") {
+    const TempDir dir;
+    const auto path = [&](const char* name) { return (dir.path() / name).string(); };
+    REQUIRE(fs::create_directories(path("tests/unit/deeper")));
+    REQUIRE(fs::create_directory(path("tests/fake.cpp")));
+    fs::create_directory_symlink(path("tests/unit"), path("tests/link.cpp"));
+    for (const char* name : {"tests/z.cpp", "tests/a b.cpp", "tests/.hidden.cpp",
+                             "tests/unit/test1.cpp", "tests/unit/deeper/test2.cpp"}) {
+        write_file(path(name), "text");
+    }
+    const auto result = orcli::expand_file_arguments(
+        {path("tests/z.cpp"), path("tests/*.cpp"), path("tests/unit/test[0-9].cp?"),
+         path("tests/*/test?.cpp"), path("tests/.*.cpp")});
+    REQUIRE(result.has_value());
+    CHECK(*result ==
+          std::vector<std::string>{path("tests/z.cpp"), path("tests/a b.cpp"), path("tests/z.cpp"),
+                                   path("tests/unit/test1.cpp"), path("tests/link.cpp/test1.cpp"),
+                                   path("tests/unit/test1.cpp"), path("tests/.hidden.cpp")});
+}
+
+TEST_CASE("file patterns match existing literal suffixes and report directory scan failures") {
+    const TempDir dir;
+    const fs::path readable = dir.path() / "readable";
+    const fs::path private_dir = dir.path() / "private";
+    REQUIRE(fs::create_directory(private_dir));
+    REQUIRE(fs::create_directory(readable));
+    write_file(readable / "notes.txt", "text");
+    write_file(dir.path() / "regular", "not a directory");
+    write_file(dir.path() / "*", "literal wildcard, also not a directory");
+    const auto result = orcli::expand_file_arguments({(dir.path() / "*/notes.txt").string()});
+    REQUIRE(result.has_value());
+    CHECK(*result == std::vector<std::string>{(readable / "notes.txt").string()});
+    fs::permissions(private_dir, fs::perms::none);
+    std::error_code scan_error;
+    const fs::directory_iterator probe(private_dir, scan_error);
+    const auto selection = orcli::expand_file_arguments({(dir.path() / "*/*.txt").string()});
+    fs::permissions(private_dir, fs::perms::owner_all);
+    if (scan_error == std::errc::permission_denied) {
+        REQUIRE_FALSE(selection.has_value());
+        CHECK(selection.error().code == orcli::Exit::usage);
+        CHECK(selection.error().message.contains(private_dir.string()));
+    } else {
+        REQUIRE(selection.has_value());
+        CHECK(*selection == *result);
+    }
+}
+
+TEST_CASE("file patterns prefer literal names including dangling symlinks") {
+    const TempDir dir;
+    for (const char* name : {"a[1]", "a1", "b1"}) {
+        write_file(dir.path() / name, "x");
+    }
+    fs::create_symlink(dir.path() / "absent", dir.path() / "b[1]");
+    const std::vector<std::string> literals{(dir.path() / "a[1]").string(),
+                                            (dir.path() / "b[1]").string(), dir.path().string()};
+    REQUIRE(orcli::expand_file_arguments(literals).value() == literals);
+    CHECK_FALSE(orcli::read_snapshot(literals.at(1), kLimit).has_value());
+}
+
+TEST_CASE("file patterns selecting only directories or nothing report usage errors") {
+    const TempDir dir;
+    REQUIRE(fs::create_directory(dir.path() / "one"));
+    for (const char* pattern : {"*", "*.missing"}) {
+        const auto result = orcli::expand_file_arguments({(dir.path() / pattern).string()});
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error().code == orcli::Exit::usage);
+        CHECK(result.error().message.contains("no files match"));
+    }
+}
+
 TEST_CASE("read_snapshot keeps the display path as given") {
     const TempDir dir;
     REQUIRE(fs::create_directory(dir.path() / "sub"));

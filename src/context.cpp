@@ -1,18 +1,24 @@
 #include "context.hpp"
 
 #include "common.hpp"
+#include "display.hpp"
 #include "fsutil.hpp"
+#include "http.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#include <fnmatch.h>
 
 namespace orcli {
 namespace {
@@ -46,7 +52,106 @@ void append_numbered_lines(std::string& out, std::string_view content) {
     }
 }
 
+bool missing_path(const std::error_code& error) {
+    return error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory;
+}
+
+Result<std::vector<fs::path>> match_directory_entries(std::span<const fs::path> directories,
+                                                      const std::string& pattern) {
+    std::vector<fs::path> matches;
+    for (const auto& directory : directories) {
+        std::error_code error;
+        const fs::path scan = directory.empty() ? "." : directory;
+        fs::directory_iterator entry(scan, error);
+        if (missing_path(error)) {
+            continue;
+        }
+        for (; !error && entry != fs::directory_iterator{}; entry.increment(error)) {
+            if (interrupt_requested()) {
+                return fail(Exit::interrupted, "interrupted while selecting files");
+            }
+            const fs::path name = entry->path().filename();
+            if (::fnmatch(pattern.c_str(), name.c_str(), FNM_PERIOD) == 0) {
+                matches.push_back(directory / name);
+            }
+        }
+        if (error) {
+            return fail(Exit::usage, std::format("cannot scan {}: {}",
+                                                 display_metadata(scan.string()), error.message()));
+        }
+    }
+    return matches;
+}
+
+Result<void> append_pattern_matches(const fs::path& pattern, std::vector<std::string>& paths) {
+    std::vector<fs::path> matches{pattern.root_path()};
+    bool enumerated = false;
+    for (const auto& component : pattern.relative_path()) {
+        enumerated = component.native().find_first_of("*?[\\") != std::string::npos;
+        if (enumerated) {
+            auto next = match_directory_entries(matches, component.native());
+            if (!next) {
+                return std::unexpected(next.error());
+            }
+            matches = std::move(*next);
+        } else {
+            for (auto& path : matches) {
+                path /= component;
+            }
+        }
+    }
+    const auto start = paths.size();
+    for (const auto& path : matches) {
+        std::error_code error;
+        // A literal suffix such as */notes.txt may be absent in some matched directories.
+        // For names seen during enumeration, a disappearance is a snapshot error.
+        if (!enumerated) {
+            static_cast<void>(fs::symlink_status(path, error));
+            if (missing_path(error)) {
+                continue;
+            }
+            if (error) {
+                return fail(Exit::usage,
+                            std::format("cannot inspect {}: {}", display_metadata(path.string()),
+                                        error.message()));
+            }
+        }
+        if (!fs::is_directory(path, error)) {
+            paths.push_back(path.string());
+        }
+    }
+    if (paths.size() == start) {
+        return fail(Exit::usage,
+                    std::format("no files match {}", display_metadata(pattern.string())));
+    }
+    std::ranges::sort(std::span(paths).subspan(start));
+    return {};
+}
+
 } // namespace
+
+Result<std::vector<std::string>> expand_file_arguments(const std::vector<std::string>& arguments) {
+    std::vector<std::string> paths;
+    for (const std::string& argument : arguments) {
+        if (argument.find_first_of("*?[") != std::string::npos) {
+            // A literal entry, including a dangling symlink, takes precedence over expansion.
+            std::error_code error;
+            const auto status = fs::symlink_status(argument, error);
+            if (error && !missing_path(error)) {
+                return fail(Exit::usage, std::format("cannot inspect {}: {}",
+                                                     display_metadata(argument), error.message()));
+            }
+            if (status.type() == fs::file_type::not_found) {
+                if (auto expanded = append_pattern_matches(argument, paths); !expanded) {
+                    return std::unexpected(expanded.error());
+                }
+                continue;
+            }
+        }
+        paths.push_back(argument);
+    }
+    return paths;
+}
 
 Result<FileSnapshot> read_snapshot(const std::filesystem::path& path, std::size_t max_bytes) {
     const std::string shown = path.string();

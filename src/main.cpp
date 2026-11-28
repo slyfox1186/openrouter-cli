@@ -589,10 +589,14 @@ struct FileLimits {
 Result<std::vector<FileSnapshot>> read_files(const AskArgs& args, const FileLimits& limits) {
     std::vector<FileSnapshot> files;
     std::size_t remaining = limits.total;
-    for (const auto& path : args.files) {
+    const auto paths = expand_file_arguments(args.files);
+    if (!paths) {
+        return std::unexpected(paths.error());
+    }
+    for (const auto& path : *paths) {
         auto snapshot = read_snapshot(fs::path(path), std::min(limits.per_file, remaining));
         if (!snapshot) {
-            return std::unexpected(snapshot.error());
+            return fail(snapshot.error().code, display_metadata(snapshot.error().message));
         }
         remaining -= snapshot->content.size();
         files.push_back(std::move(*snapshot));
@@ -760,6 +764,37 @@ Privacy selected_privacy(const AskArgs& args, const Config& config) {
     return args.privacy == "no-training" ? Privacy::no_training : Privacy::zdr;
 }
 
+Result<std::string> user_turn_text(const AskArgs& args, const Config& config,
+                                   std::size_t remaining) {
+    auto query = query_text(args, remaining);
+    if (!query) {
+        return std::unexpected(query.error());
+    }
+    if (query->empty()) {
+        return fail(Exit::usage, "the query is empty");
+    }
+    if (query->size() > remaining) {
+        return fail(Exit::refused, "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+    }
+    if (args.files.empty()) {
+        return query;
+    }
+    remaining -= query->size();
+    auto files = read_files(args, {.per_file = config.max_file_bytes, .total = remaining});
+    if (!files) {
+        return std::unexpected(files.error());
+    }
+    constexpr std::size_t separator_bytes = 2;
+    if (remaining < separator_bytes) {
+        return fail(Exit::refused, "request formatting exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+    }
+    const auto packed = pack_files(*files, remaining - separator_bytes);
+    if (!packed) {
+        return std::unexpected(packed.error());
+    }
+    return user_message(*query, *packed);
+}
+
 Result<Prepared> prepare(const AskArgs& args, const Config& config, const Http& http) {
     Prepared prepared;
     auto conversation = prepare_conversation(prepared, args, config, http);
@@ -790,32 +825,11 @@ Result<Prepared> prepare(const AskArgs& args, const Config& config, const Http& 
             return fail(Exit::refused, "session history exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
         }
     }
-    const auto query_read = query_text(args, remaining);
-    if (!query_read) {
-        return std::unexpected(query_read.error());
+    auto turn = user_turn_text(args, config, remaining);
+    if (!turn) {
+        return std::unexpected(turn.error());
     }
-    const std::string& query = *query_read;
-    if (query.empty()) {
-        return fail(Exit::usage, "the query is empty");
-    }
-
-    if (!consume(query.size())) {
-        return fail(Exit::refused, "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
-    }
-    auto files = read_files(args, {.per_file = config.max_file_bytes, .total = remaining});
-    if (!files) {
-        return std::unexpected(files.error());
-    }
-
-    constexpr std::size_t separator_bytes = 2;
-    if (!files->empty() && !consume(separator_bytes)) {
-        return fail(Exit::refused, "request formatting exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
-    }
-    const auto packed = pack_files(*files, remaining);
-    if (!packed) {
-        return std::unexpected(packed.error());
-    }
-    prepared.user_turn = Message{.role = "user", .content = user_message(query, *packed)};
+    prepared.user_turn = Message{.role = "user", .content = std::move(*turn)};
 
     // The checks above were the last readers of the system text and the history, so both move
     // into the request; only the new turn is copied, because the session commit needs it later.
@@ -1692,9 +1706,6 @@ std::vector<std::string> child_argv(const AskArgs& args, const GroupMember& memb
     std::vector<std::string> argv{
         "/proc/self/exe", "-m", member_selector(member), "--expect-model-id", member.model_id,
     };
-    for (const std::string& file : args.files) {
-        argv.insert(argv.end(), {"-f", file});
-    }
     if (args.role_given) {
         argv.insert(argv.end(), {"--role", args.role});
     }
@@ -1868,6 +1879,7 @@ Result<void> dry_run_members(const AskArgs& args, const Config& config, const Ht
     for (const GroupMember& member : members) {
         AskArgs dry = args;
         dry.group.clear();
+        dry.files.clear();
         dry.model = member_selector(member);
         dry.expect_model_id = member.model_id;
         dry.session = member.session;
@@ -2006,7 +2018,8 @@ int cmd_group_ask(const AskArgs& args, const Config& config, const Http& http) {
     if (found == groups->end()) {
         return report(no_group(args.group));
     }
-    const auto query = query_text(args, config.max_input_bytes);
+    // Freeze attachments once so every member receives exactly the bytes checked in preflight.
+    const auto query = user_turn_text(args, config, config.max_input_bytes);
     if (!query) {
         return report(query.error());
     }
@@ -2120,7 +2133,8 @@ void add_ask_options(CLI::App& app, AskArgs& ask) {
         ->option_text("NAME");
     // One value per occurrence: CLI11 lets a vector option take every following argument by
     // default, which would swallow the query (CLI11 book, "Options": allow_extra_args).
-    app.add_option("-f,--file", ask.files, "File to include, line-numbered (repeatable)")
+    app.add_option("-f,--file", ask.files,
+                   "File or quoted pattern to attach with line numbers (repeatable)")
         ->allow_extra_args(false);
     app.add_option("--role", ask.role,
                    "plain (default) asks as written; review adds reviewer instructions")

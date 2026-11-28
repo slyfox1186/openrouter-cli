@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.5](https://img.shields.io/badge/version-0.1.5-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -91,7 +91,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.5`.
+You should see `openrouter-cli 0.2.0`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -202,11 +202,13 @@ Those blank lines are only for reading. The answer and the `openrouter-cli:` lin
 
 **Options always go first, and your question always goes last.** Swap the file names in these examples for your own files.
 
-**Review several files at once.** `--role review` turns on the reviewer. Repeat `-f` for each file. Lines are numbered, so the reviewer can point at exact lines.
+**Review several files at once.** `--role review` turns on the reviewer. Give `-f` a filename or a quoted pattern. Lines are numbered, so the reviewer can point at exact lines.
 
 ```bash
-openrouter-cli -m reviewer --role review -f src/http.cpp -f src/http.hpp "Review the retry logic."
+openrouter-cli -m reviewer --role review -f 'src/*.cpp' -f 'tests/*/*.cpp' "Review the code and tests."
 ```
+
+Quote patterns so the CLI receives each one as a single argument. `*`, `?` and bracket expressions match within one directory level. A leading dot must appear explicitly in the pattern to match hidden names. An existing literal path takes precedence, including names such as `report[1].txt`. Each pattern attaches its matching files in sorted order and skips directories. Repeating `-f` preserves the order you give and includes overlapping files each time. A pattern that selects no files stops the request before sending.
 
 **Review your latest code changes.** A `-` in place of the question reads it from the pipe.
 
@@ -495,7 +497,7 @@ Everything below is optional detail. Click a heading to open it.
 | --- | --- |
 | `-m`, `--model MODEL[:TAG]` | The model: nickname, exact ID, `~author/family-latest` or plain words. `:TAG` after it uses only that provider for this question. |
 | `-g`, `--group NAME` | Ask every model in a saved group at once, one paid question per member. Not combined with `-m` or `-p`. |
-| `-f`, `--file FILE` | Attach a file, sent with line numbers. Repeat for more files. |
+| `-f`, `--file FILE` | Attach a filename or quoted pattern with line numbers. Repeat for additional selections. |
 | `--role ROLE` | `plain` (default) sends your question as written. `review` asks for a structured review. |
 | `-s`, `--system-prompt TEXT` | Extra instructions for the model, sent as its system prompt. `-s @FILE` reads them from a file. |
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |

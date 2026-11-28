@@ -17,6 +17,9 @@ struct FileSnapshot {
     std::string content;
 };
 
+// Each literal or pattern occupies one -f argument. Matches retain their display spelling.
+Result<std::vector<std::string>> expand_file_arguments(const std::vector<std::string>& arguments);
+
 // Reads a file once. Exit::refused when the resolved path is not a regular file, holds a NUL
 // byte in its first 8 KiB, or exceeds max_bytes.
 Result<FileSnapshot> read_snapshot(const std::filesystem::path& path, std::size_t max_bytes);
