@@ -43,7 +43,8 @@ struct Fixture {
                 .title = "prog 1.0",
                 .examples = {HelpExample{.caption = "Ask a question",
                                          .commands = {R"(prog -m alias "A question")"}}},
-                .notes = {"Options come first."},
+                .notes = {{.title = "QUERY SYNTAX",
+                           .entries = {{"Options", "Options come first."}}}},
             },
             style));
         app.set_help_flag("-h,--help", "Show this help and exit")->group("GENERAL");
@@ -156,7 +157,8 @@ TEST_CASE("the top-level page lists usage, aligned sections, leaf commands and e
     CHECK_FALSE(has(page, "HELP"));
     CHECK(page.find("COMMANDS") < page.find("GENERAL"));
     CHECK(has(page, "\nEXAMPLES\n  Ask a question\n    prog -m alias \"A question\"\n"));
-    CHECK(has(page, "\nOptions come first.\n"));
+    CHECK(has(page, "\nQUERY SYNTAX\n"));
+    CHECK(has(page, "Options come first."));
     CHECK(page.ends_with("\nFor details on a command, run:\n  prog COMMAND --help\n"));
 
     for (const std::string& line : lines_of(page)) {

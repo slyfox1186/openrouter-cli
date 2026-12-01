@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace orcli {
@@ -16,11 +17,16 @@ struct HelpExample {
     std::vector<std::string> commands; // never wrapped, so they stay copyable
 };
 
+struct HelpNoteSection {
+    std::string title;
+    std::vector<std::pair<std::string, std::string>> entries;
+};
+
 // Material shown only on the top-level page.
 struct HelpContent {
     std::string title; // replaces the program path as the page title
     std::vector<HelpExample> examples;
-    std::vector<std::string> notes; // paragraphs after the examples
+    std::vector<HelpNoteSection> notes;
 };
 
 inline constexpr std::size_t default_help_width = 80;

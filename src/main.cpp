@@ -2471,60 +2471,38 @@ HelpContent root_help() {
         .title = std::string(version_text),
         .examples =
             {
-                HelpExample{
-                    .caption = "Save a model alias and review a file or diff",
-                    .commands = {"openrouter-cli save reviewer AUTHOR/MODEL",
-                                 R"(openrouter-cli -m reviewer --role review \)",
-                                 R"(  -f plan.md "Review this plan")",
-                                 "git diff | openrouter-cli -m reviewer --role review -"},
-                },
-                HelpExample{
-                    .caption = "Start a session and ask a follow-up",
-                    .commands = {R"(openrouter-cli --session plan -m reviewer "Review this")",
-                                 R"(openrouter-cli --session plan "Is step 3 sound?")"},
-                },
-                HelpExample{
-                    .caption = "Filter providers by zero data retention (ZDR)",
-                    .commands = {"openrouter-cli show openai/gpt-4o --zdr on",
-                                 "openrouter-cli show openai/gpt-4o --zdr off"},
-                },
-                HelpExample{
-                    .caption = "Combine 8-bit precision (FP8) with ZDR",
-                    .commands = {R"(openrouter-cli show deepseek/deepseek-v4.1-flash-1017 \)",
-                                 "  -q fp8 --zdr on"},
-                },
-                HelpExample{
-                    .caption = "Choose a provider for one question",
-                    .commands = {R"(openrouter-cli -m AUTHOR/MODEL:TAG "Question")"},
-                },
-                HelpExample{
-                    .caption = "Pin, list, bypass or clear a saved provider",
-                    .commands = {"openrouter-cli pin AUTHOR/MODEL TAG", "openrouter-cli list",
-                                 R"(openrouter-cli -m AUTHOR/MODEL --any-provider "Q")",
-                                 "openrouter-cli unpin AUTHOR/MODEL"},
-                },
-                HelpExample{
-                    .caption = "Create a model group and ask it a question",
-                    .commands = {R"(openrouter-cli group add NAME "AUTHOR/A,AUTHOR/B")",
-                                 R"(openrouter-cli -g NAME --role review "Question")"},
-                },
+                {.caption = "Ask a question",
+                 .commands = {R"(openrouter-cli -m openai/gpt-4o "What is FP8?")"}},
+                {.caption = "List FP8 endpoints with zero data retention",
+                 .commands = {"openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on"}},
+                {.caption = "List endpoints outside the ZDR list",
+                 .commands = {"openrouter-cli show qwen/qwen3-32b --zdr off"}},
             },
         .notes =
             {
-                "Options come first and the query comes last. Put -- before a query that starts "
-                "with - or matches a command name. Question options cannot be combined with a "
-                "command.",
-                "Providers: in -m MODEL:TAG the tag is the text after the last colon. "
-                "AUTHOR/MODEL:free works only as an exact catalog id; the variants :nitro, "
-                ":floor, :exacto, :online, :thinking, :extended and :batch are refused; any other "
-                "word after the last colon is read as a provider tag. A provider saved with pin "
-                "applies to every question to that model, session rounds included. -m MODEL:TAG "
-                "or -p replaces it for one question, --any-provider ignores it, and :TAG and -p "
-                "cannot be combined.",
-                "Groups: -g NAME asks every member at once, one billed call each, and prints each "
-                "answer under a ===== MEMBER ===== line as it finishes. With --session, each "
-                "member keeps its own history; a follow-up repeats -g and --session and drops "
-                "--role and -s.",
+                {.title = "QUERY SYNTAX",
+                 .entries = {{"Options", "Place question options before the query. Subcommands use "
+                                         "their own options."},
+                             {"--",
+                              "Use before a query that starts with - or matches a command name."}}},
+                {.title = "PROVIDER SELECTION",
+                 .entries = {{"pin MODEL TAG", "Use this provider for every question to the model, "
+                                               "including session follow-ups."},
+                             {"-m MODEL:TAG or -p TAG",
+                              "Override the pin for one question. Choose one of these forms."},
+                             {"--any-provider", "Ignore the pin for one question."}}},
+                {.title = "MODEL SUFFIXES",
+                 .entries = {{"AUTHOR/MODEL:free", "Use the exact ID from the catalog."},
+                             {"Unsupported variants",
+                              ":nitro, :floor, :exacto, :online, :thinking, :extended, :batch"},
+                             {"Other suffixes",
+                              "The text after the last colon selects the provider tag."}}},
+                {.title = "GROUP REQUESTS",
+                 .entries =
+                     {{"-g NAME", "Ask all members at once. Each member incurs one billed call."},
+                      {"Output", "Each answer appears under ===== MEMBER ===== as it finishes."},
+                      {"--session NAME", "Each member keeps its own history."},
+                      {"Follow-up", "Repeat -g and --session. Omit --role and -s."}}},
             },
     };
 }

@@ -1552,14 +1552,9 @@ TEST_CASE("help is shown for -h and --help on every command") {
     CHECK(single_spaced(root).contains("Ignore the saved provider for this question; privacy "
                                        "settings still apply"));
     CHECK(root.find("expect-model-id") == std::string::npos);
-    for (const std::string_view example :
-         {"openrouter-cli show openai/gpt-4o --zdr on",
-          "openrouter-cli show openai/gpt-4o --zdr off",
-          "openrouter-cli -m AUTHOR/MODEL:TAG \"Question\"", "openrouter-cli pin AUTHOR/MODEL TAG",
-          "openrouter-cli unpin AUTHOR/MODEL",
-          "openrouter-cli -m AUTHOR/MODEL --any-provider \"Q\"",
-          "openrouter-cli group add NAME \"AUTHOR/A,AUTHOR/B\"",
-          "openrouter-cli -g NAME --role review \"Question\""}) {
+    for (const std::string_view example : {R"(openrouter-cli -m openai/gpt-4o "What is FP8?")",
+                                           "openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on",
+                                           "openrouter-cli show qwen/qwen3-32b --zdr off"}) {
         INFO(example);
         CHECK(root.contains("\n    " + std::string(example) + "\n"));
     }
@@ -1570,8 +1565,7 @@ TEST_CASE("help is shown for -h and --help on every command") {
             CHECK(line.size() <= 4U + 56U);
         }
     }
-    CHECK(single_spaced(root).contains("any other word after the last colon is read as a provider "
-                                       "tag"));
+    CHECK(single_spaced(root).contains("The text after the last colon selects the provider tag."));
     CHECK(single_spaced(root).contains("Output budget including reasoning (built-in default "
                                        "64000; `show MODEL` prints the configured budget)"));
     CHECK(root.find("HELP") == std::string::npos);

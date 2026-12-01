@@ -527,10 +527,15 @@ std::string HelpFormatter::make_help(const CLI::App* app, std::string path,
 
     if (root) {
         render_examples(out, content_.examples, style);
-        for (const std::string& note : content_.notes) {
+        for (const auto& section : content_.notes) {
             out += '\n';
-            render_paragraph(out, note, Margin{.indent = 0, .width = style.width}, Tone::plain,
-                             style.color);
+            render_header(out, section.title, style.color);
+            for (const auto& [label, description] : section.entries) {
+                Line cell(style.color);
+                cell.add(label, Tone::literal);
+                render_row(out, Row{.left = std::move(cell), .description = description}, geometry,
+                           style.color);
+            }
         }
     }
     if (!listed_commands(*app).empty()) {
