@@ -301,6 +301,15 @@ int cmd_login(const Config& config, bool replace) {
     if (!tool) {
         return report(tool.error());
     }
+    // Signing in creates a key at OpenRouter, so a system that cannot encrypt it stops here.
+    if (const auto probe = encrypt_key(*tool, KeyKind::inference, SecretString("probe")); !probe) {
+        Error error = probe.error();
+        if (error.code != Exit::interrupted) {
+            error.message += "; login needs systemd 256 or newer to save a key; without it, "
+                             "set OPENROUTER_API_KEY instead";
+        }
+        return report(error);
+    }
     const auto pkce = new_pkce();
     if (!pkce) {
         return report(pkce.error());

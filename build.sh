@@ -205,7 +205,7 @@ uninstall() {
     fi
     if [[ "$REMOVE_SKILL" == 1 ]]; then
         remove_installed "$HOME/.claude/skills/openrouter-cli" skill "$HOME/.agents/skills/openrouter-cli" || status=1
-        remove_installed "$HOME/.agents/skills/openrouter-cli" skill "$ROOT/skill/openrouter-cli" || status=1
+        remove_installed "$HOME/.agents/skills/openrouter-cli" skill "$ROOT/skills/openrouter-cli" || status=1
     fi
     return "$status"
 }
@@ -395,11 +395,11 @@ link() {
 }
 
 install_skill() {
-    if [[ ! -f "$ROOT/skill/openrouter-cli/SKILL.md" ]]; then
-        echo "missing $ROOT/skill/openrouter-cli/SKILL.md"
+    if [[ ! -f "$ROOT/skills/openrouter-cli/SKILL.md" ]]; then
+        echo "missing $ROOT/skills/openrouter-cli/SKILL.md"
         return 1
     fi
-    link "$ROOT/skill/openrouter-cli" "$HOME/.agents/skills/openrouter-cli" || return 1
+    link "$ROOT/skills/openrouter-cli" "$HOME/.agents/skills/openrouter-cli" || return 1
     link "../../.agents/skills/openrouter-cli" "$HOME/.claude/skills/openrouter-cli"
 }
 

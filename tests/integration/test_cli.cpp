@@ -2098,6 +2098,19 @@ TEST_CASE("login colors its text only when asked and never changes the wording")
     CHECK(with_label_token(refused) == with_label_token(plain));
 }
 
+TEST_CASE("login stops before signing in when the key could not be saved") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+
+    const RunResult login = sandbox.run_with(
+        Launch{.args = {"login"}, .stdin_text = "mock-code\n", .extra_env = {"FAKE_CREDS_FAIL=1"}});
+
+    CHECK(login.code == exit_config);
+    CHECK(login.out.empty());
+    CHECK(login.err.contains("set OPENROUTER_API_KEY instead"));
+    CHECK(server.requests().empty());
+}
+
 TEST_CASE("login shows its prompt before the user supplies a code") {
     MockServer server;
     Sandbox sandbox(server.port());
@@ -2317,6 +2330,84 @@ TEST_CASE("status without a stored key says so and contacts nobody") {
     CHECK(status.out.contains("logged in: no"));
     CHECK(status.all().contains("openrouter-cli login`"));
     CHECK(server.requests().empty());
+}
+
+std::string key_variable(std::string_view key) {
+    return "OPENROUTER_API_KEY=" + std::string(key);
+}
+
+TEST_CASE("OPENROUTER_API_KEY answers a question without systemd-creds and is never saved") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+
+    const RunResult asked = sandbox.run_with(Launch{.args = ask("question"),
+                                                    .creds_tool = false,
+                                                    .extra_env = {key_variable(inference_key())}});
+
+    INFO(asked.err);
+    CHECK(asked.code == exit_ok);
+    CHECK(server.post_count() == 1);
+    CHECK(server.last_authorization() == bearer(inference_key()));
+    CHECK_FALSE(asked.all().contains(inference_key()));
+    CHECK_FALSE(file_exists(sandbox.api_credential()));
+}
+
+TEST_CASE("a stored key is used before OPENROUTER_API_KEY") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    sandbox.store_api_key();
+
+    const RunResult asked = sandbox.run_with(
+        Launch{.args = ask("question"), .extra_env = {key_variable(mock::fake_key('7'))}});
+
+    INFO(asked.err);
+    CHECK(asked.code == exit_ok);
+    CHECK(server.last_authorization() == bearer(inference_key()));
+}
+
+TEST_CASE("a malformed OPENROUTER_API_KEY is refused unshown and an empty one counts as unset") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+
+    for (const std::string_view value : {"not-a-router-key", "sk-or-v1-two words"}) {
+        const RunResult asked = sandbox.run_with(Launch{
+            .args = ask("question"), .creds_tool = false, .extra_env = {key_variable(value)}});
+        CHECK(asked.code == exit_config);
+        CHECK(asked.err.contains("OPENROUTER_API_KEY is not an OpenRouter key"));
+        CHECK_FALSE(asked.all().contains(value));
+    }
+
+    const RunResult status =
+        sandbox.run_with(Launch{.args = {"status"}, .extra_env = {key_variable("")}});
+    CHECK(status.out.contains("logged in: no"));
+    CHECK(server.requests().empty());
+}
+
+TEST_CASE("status, account balance and groups use OPENROUTER_API_KEY") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    const std::vector<std::string> variable{key_variable(inference_key())};
+
+    const RunResult status =
+        sandbox.run_with(Launch{.args = {"status"}, .creds_tool = false, .extra_env = variable});
+    INFO(status.err);
+    CHECK(status.out.contains("API key: from OPENROUTER_API_KEY"));
+    CHECK(status.out.contains("logged in: yes"));
+    CHECK_FALSE(status.out.contains("systemd-creds --user on"));
+    CHECK_FALSE(status.all().contains(inference_key()));
+
+    CHECK(sandbox
+              .run_with(Launch{
+                  .args = {"account", "balance"}, .creds_tool = false, .extra_env = variable})
+              .code == exit_ok);
+
+    REQUIRE(sandbox.run({"group", "add", "pair", "test/alpha-1, test/beta-2"}).code == exit_ok);
+    const RunResult asked = sandbox.run_with(
+        Launch{.args = {"-g", "pair", "question"}, .creds_tool = false, .extra_env = variable});
+    INFO(asked.err);
+    CHECK(asked.code == exit_ok);
+    CHECK(server.post_count() == 2);
+    CHECK(server.last_authorization() == bearer(inference_key()));
 }
 
 TEST_CASE("status shows the key's identity and how to add a Management key") {

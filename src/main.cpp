@@ -515,7 +515,7 @@ int cmd_spend_resolve(const Config& config, const std::string& since) {
         out_line("no unresolved calls with a generation id");
         return code_of(Exit::ok);
     }
-    auto key = load_stored_key(config, KeyKind::inference);
+    auto key = load_inference_key(config);
     if (!key) {
         return report(key.error());
     }
@@ -1187,8 +1187,9 @@ std::string api_error_text(const StreamRun& run) {
         in_stream ? outcome.error_code.value_or("") : std::to_string(run.transfer.status);
     if (!in_stream && run.transfer.status == http_unauthorized) {
         // A retry here is another billed question, so the free status check confirms first.
-        text += "; the stored API key was rejected. If the free `openrouter-cli status` also "
-                "says key rejected, run `openrouter-cli login --replace`";
+        text += "; the API key was rejected. If the free `openrouter-cli status` also says key "
+                "rejected, run `openrouter-cli login --replace`, or correct OPENROUTER_API_KEY if "
+                "you use it";
     } else if (route_code == std::to_string(http_not_found) ||
                route_code == std::to_string(http_unavailable)) {
         text += "; check the provider tags with `openrouter-cli show MODEL` (a saved one is "
@@ -2413,7 +2414,7 @@ int dispatch(const Cli& cli, const Config& config) {
     if (auto code = dispatch_models(cli, config)) {
         return *code;
     }
-    auto key = load_stored_key(config, KeyKind::inference);
+    auto key = load_inference_key(config);
     if (!key) {
         return report(key.error());
     }
@@ -2485,6 +2486,10 @@ HelpContent root_help() {
                                          "their own options."},
                              {"--",
                               "Use before a query that starts with - or matches a command name."}}},
+                {.title = "API KEY",
+                 .entries = {{"login", "Sign in and store a key encrypted (systemd 256 or newer)."},
+                             {"OPENROUTER_API_KEY",
+                              "Environment variable used when no key is stored."}}},
                 {.title = "PROVIDER SELECTION",
                  .entries = {{"pin MODEL TAG", "Use this provider for every question to the model, "
                                                "including session follow-ups."},

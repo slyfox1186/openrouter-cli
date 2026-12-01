@@ -11,8 +11,8 @@ SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 1
 source "$SOURCE_ROOT/build.sh"
 SCRATCH="$2"
 ROOT="$SCRATCH/project"
-mkdir -p "$ROOT/skill/openrouter-cli" "$HOME" || exit 1
-printf 'skill\n' > "$ROOT/skill/openrouter-cli/SKILL.md"
+mkdir -p "$ROOT/skills/openrouter-cli" "$HOME" || exit 1
+printf 'skill\n' > "$ROOT/skills/openrouter-cli/SKILL.md"
 BINARY="$SCRATCH/release"
 printf 'release one\n' > "$BINARY"
 failures=0

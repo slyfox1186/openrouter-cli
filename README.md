@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.13](https://img.shields.io/badge/version-0.1.13-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.14](https://img.shields.io/badge/version-0.1.14-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -42,7 +42,7 @@ Here is what you can expect from it:
 
 - You pick a model by its exact ID, by a few words of its name, or by a short nickname you save.
 - You can see a model's prices **before you spend a cent**. Searching for models and checking prices is ![Free](https://img.shields.io/badge/Free-1a7f37?style=flat-square).
-- Your OpenRouter key is stored ***encrypted***. The program has no way to save it as plain text.
+- A saved OpenRouter key is always ***encrypted***. The program has no way to save it as plain text. You can also supply a key through `OPENROUTER_API_KEY` without saving it.
 - Every answer is saved to a file on your computer, and every charge goes into a local cost log.
 - Follow-up questions can continue the same conversation.
 - Private routing is on by default. How long a request may be kept depends on your OpenRouter privacy settings and the provider's policy ([details](#privacy-and-safety)).
@@ -52,7 +52,7 @@ Here is what you can expect from it:
 You will need:
 
 - [ ] A **Linux** computer with a 64-bit Intel or AMD processor (*x86-64*) and the standard GNU C library (*glibc*). Ubuntu, Debian, Fedora and Arch all use glibc.
-- [ ] **systemd 256 or newer**, which is what encrypts your key. Type `systemctl --version` to see yours.
+- [ ] **systemd 256 or newer** to save your key encrypted. Type `systemctl --version` to see yours. On an older system, such as Debian 12 or Ubuntu 24.04, set `OPENROUTER_API_KEY` instead ([how](#sign-in)).
 - [ ] An **OpenRouter account** from [openrouter.ai](https://openrouter.ai). Paid questions need credits on that account.
 - [ ] These build tools: **git**, **Clang or GCC** with C++26 support, **CMake 4.0 or newer**, **Ninja**, the **OpenSSL 3 or 4** development files, the static C++ runtime library and **binutils**.
 - [ ] An internet connection the first time you build. The build downloads a few libraries from GitHub, pinned to exact versions and checked against known fingerprints (SHA-256).
@@ -93,7 +93,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.13`.
+You should see `openrouter-cli 0.1.14`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -134,7 +134,21 @@ openrouter-cli status
 
 **Already have an OpenRouter key?** Run `openrouter-cli auth set` and paste it when asked. Nothing you type is shown on screen.
 
-**Never put your key on a command line, in a settings file or in an environment variable.** Those places can leak it, and the program refuses a key it finds in its settings file.
+### Use an environment variable instead
+
+When no key is saved, the program uses the `OPENROUTER_API_KEY` environment variable. This works without systemd, so use it on Debian 12, Ubuntu 24.04, or anywhere `login` cannot save a key. Create a key on OpenRouter's [API keys](https://openrouter.ai/settings/keys) page, then enter it at a hidden prompt (Bash):
+
+```bash
+read -rs OPENROUTER_API_KEY
+export OPENROUTER_API_KEY
+openrouter-cli status
+```
+
+After the first line, paste the key and press <kbd>Enter</kbd>. It lasts until you close that terminal. `status` shows `API key: from OPENROUTER_API_KEY`.
+
+A saved key is used first, so run `openrouter-cli logout` if you want the variable to take over. Only questions, `status`, `account balance` and `spend --resolve` use it; the Management key commands still need a saved Management key.
+
+**An environment variable is not encrypted.** Other programs you run can read it, so use `login` where it works. Never put a key on a command line or in the settings file; the program refuses a key it finds there.
 
 ## Ask your first question
 
@@ -348,7 +362,7 @@ Create the key on OpenRouter's [Management keys](https://openrouter.ai/settings/
 
 ## Privacy and safety
 
-**Your key is encrypted.** It is stored with [systemd-creds](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html), which locks it to *your user account on this computer*. A copy on another computer will not open, so sign in separately on each computer. If encryption is not available (some containers, for example), the program stops with an error rather than saving your key unprotected.
+**A saved key is encrypted.** It is stored with [systemd-creds](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html), which locks it to *your user account on this computer*. A copy on another computer will not open, so sign in separately on each computer. If encryption is not available (some containers, for example), the program stops with an error rather than saving your key unprotected. A key in `OPENROUTER_API_KEY` is never saved, but the variable itself is not encrypted.
 
 **It sends what you give it.** Your question, your extra instructions, the conversation history and every attached file go to OpenRouter exactly as they are. Nothing is scanned for passwords or keys, and files such as `.env` are attached like any other file, so *look at what you send*.
 
@@ -356,7 +370,7 @@ Create the key on OpenRouter's [Management keys](https://openrouter.ai/settings/
 
 **Your history stays on your computer** as plain text files. Key encryption does not cover your saved questions and answers.
 
-**It never prints your stored key** or the text of your requests on its own. Error messages from OpenRouter are shown as OpenRouter sent them, shortened if very long and with terminal control codes made harmless, so they can repeat text you sent, including a key you pasted into a question. Model names and other details it shows also have hidden terminal control codes made harmless; the answer itself is shown unchanged.
+**It never prints your key** or the text of your requests on its own. Error messages from OpenRouter are shown as OpenRouter sent them, shortened if very long and with terminal control codes made harmless, so they can repeat text you sent, including a key you pasted into a question. Model names and other details it shows also have hidden terminal control codes made harmless; the answer itself is shown unchanged.
 
 ## Using it with Claude Code or Codex
 
@@ -364,7 +378,7 @@ Two folders in this repository are for people who work with AI coding assistants
 
 | Folder | What it is | Works with |
 | --- | --- | --- |
-| `skill/openrouter-cli/` | A *skill*: one file, `SKILL.md`, of instructions your assistant reads on its own when you ask it to consult another model. It teaches the assistant the commands, has it check prices before a paid question, and tells it how to judge the answer. | Claude Code and Codex |
+| `skills/openrouter-cli/` | A *skill*: one file, `SKILL.md`, of instructions your assistant reads on its own when you ask it to consult another model. It teaches the assistant the commands, has it check prices before a paid question, and tells it how to judge the answer. | Claude Code and Codex |
 | `commands/` | `LLM_PLAN_SIGNOFF.md`, a Claude Code *slash command*. When you type `/LLM_PLAN_SIGNOFF`, Claude writes a plan and has three outside models (Codex, Kimi, and DeepSeek through `openrouter-cli`) review it until all three approve, and only then changes your files. | Claude Code only |
 
 ### Install the skill
@@ -377,7 +391,7 @@ Run this from the cloned folder:
 
 It builds and installs the program as usual, then creates two links:
 
-- `~/.agents/skills/openrouter-cli` points to the `skill/openrouter-cli` folder in your clone. Codex looks for skills here.
+- `~/.agents/skills/openrouter-cli` points to the `skills/openrouter-cli` folder in your clone. Codex looks for skills here.
 - `~/.claude/skills/openrouter-cli` points to the link above. Claude Code looks for skills here.
 
 Because they are links and not copies, `git pull` updates the skill as well. *Keep the cloned folder where it is*, because the links point into it. The script never replaces a real file or folder that already has one of those names; it stops and tells you instead.
@@ -425,7 +439,7 @@ When a command fails, it prints a short message and ends with an *exit code*. Yo
 | **4** | The model name was not found or matched more than one model, the group or member was not found, or `unpin` found no saved provider. | Pick one of the printed choices, or use the exact ID. `list` and `group list` show what is saved. |
 | **5** | OpenRouter or the network had a problem, the key was rejected, or no provider matched your model, provider and privacy choices. | Read the message. For "no provider", check the tags with `show`; a saved provider is cleared with `unpin` or skipped with `--any-provider`. Trying again is another paid question. |
 | **6** | The answer was cut short, for example because it ran out of room. | Any partial answer is kept in the file named on the `answer file:` line, unless the message says saving failed. When it ran out of room, the message says how much went to thinking and to the answer when OpenRouter reports those counts, and whether a higher `--max-output-tokens` can help or only a lower `-e` or less input. Trying again is another paid question. |
-| **7** | A setup problem, such as no key stored, a key that cannot be decrypted, a key found in the settings file, a bad setting, or a damaged `models.json`, `providers.json` or `groups.json`. | For a key problem, run `openrouter-cli status` and follow what it says. For a damaged file, the message names it: fix or remove that entry. While `providers.json` is damaged, `-p`, `:TAG` and `--any-provider` still work for one question. |
+| **7** | A setup problem, such as no key stored or set in `OPENROUTER_API_KEY`, a malformed `OPENROUTER_API_KEY`, a key that cannot be decrypted, a key found in the settings file, a bad setting, or a damaged `models.json`, `providers.json` or `groups.json`. | For a key problem, run `openrouter-cli status` and follow what it says. For a damaged file, the message names it: fix or remove that entry. While `providers.json` is damaged, `-p`, `:TAG` and `--any-provider` still work for one question. |
 | **8** | You interrupted it (for example with <kbd>Ctrl</kbd>+<kbd>C</kbd>), while the answer was arriving or while the cost was being looked up. | Any partial answer is kept in the file named on the `answer file:` line, unless the message says saving failed. |
 | **9** | The answer arrived, but saving the answer, cost or session failed. ![You may have been charged](https://img.shields.io/badge/You%20may%20have%20been%20charged-9a6700?style=flat-square) | Use the answer shown on screen. **Do not just run it again.** |
 
@@ -561,7 +575,7 @@ install -d -m 700 "$config_base/openrouter-cli"
 (umask 077; set -C; cat .env.example > "$config_base/openrouter-cli/config.env")
 ```
 
-Then edit the file. Exported environment variables with the same names do **not** override it.
+Then edit the file. Exported environment variables with the same names do **not** override it. `OPENROUTER_API_KEY` is not a setting: it belongs in the environment, and is refused in this file.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -646,7 +660,7 @@ Help text and the sign-in steps use your terminal's colors. Set `NO_COLOR` to an
 
 Release builds are tuned to the processor of the computer that builds them (`-march=native`), so a program built on one computer may not start on an older one; `--portable` builds for any x86-64 processor instead. Release builds use `-O2` and link-time optimization when the toolchain supports it, including for the bundled libcurl. All compiled code, the bundled libcurl included, uses the hardening options of the OpenSSF compiler hardening guide, plus frame pointers so profilers and debuggers can follow the call stack. The build checks that the program carries the Intel CET compatibility marking (IBT and shadow stack); whether CET is actually enforced depends on the processor, kernel and system libraries. The program needs glibc 2.36 or later. If `ccache` is installed, the build uses it. Compiler warnings are shown but do not stop a normal build, so a newer compiler cannot keep you from installing; `--check` treats warnings in this project's own code as errors. libcurl's threaded DNS resolver is kept on. libcurl and the C++ runtime are linked in statically, while OpenSSL 3 or 4 and glibc come from your system; static OpenSSL is not supported. The build refuses binaries with an embedded RPATH or RUNPATH and checks that the system's normal library loader finds the right OpenSSL.
 
-At run time, the commands that use a key also need `systemd-creds` on your `PATH` and a working systemd user credential service. A recent systemd version alone does not guarantee that, for example inside a container.
+At run time, saving a key or using a saved one also needs `systemd-creds` on your `PATH` and a working systemd user credential service. A recent systemd version alone does not guarantee that, for example inside a container.
 
 Development used Clang 23.1.5 with GCC 15's libstdc++ and OpenSSL 3.5 on Ubuntu Linux and systemd 259. It also builds and passes its tests with Clang 23.1.4, GCC 16's libstdc++ and OpenSSL 4.1 on Arch Linux. These are known working versions, not minimum requirements.
 

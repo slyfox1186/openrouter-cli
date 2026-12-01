@@ -70,10 +70,11 @@ Result<std::string> fetch_body(const Http& http, std::string_view path, Auth aut
     const bool management = auth == Auth::management;
     if (response->status == http_unauthorized) {
         return fail(Exit::api,
-                    std::format("OpenRouter rejected the stored {} for GET {} ({}); {} `{}`",
-                                management ? "Management key" : "API key", endpoint, status,
+                    std::format("OpenRouter rejected the {} for GET {} ({}); {} `{}`{}",
+                                management ? "stored Management key" : "API key", endpoint, status,
                                 retry_then,
-                                management ? management_replace_hint : login_replace_hint));
+                                management ? management_replace_hint : login_replace_hint,
+                                management ? "" : ", or correct OPENROUTER_API_KEY if you use it"));
     }
     // OpenRouter's docs disagree on whether Management keys can be workspace-scoped, so the
     // advice covers both causes instead of declaring the key wrong.
@@ -160,16 +161,23 @@ struct LoginOutcome {
 
 LoginOutcome show_login(const Config& config) {
     LoginOutcome outcome;
+    const auto from_environment = uses_environment_key(config);
+    if (!from_environment) {
+        outcome.code = report(from_environment.error());
+        return outcome;
+    }
     const auto present = key_stored(config.state_dir, KeyKind::inference);
     if (!present) {
         outcome.code = report(present.error());
         return outcome;
     }
-    if (!*present) {
-        out_line("logged in: no (run `openrouter-cli login`)");
+    if (*from_environment) {
+        out_line("API key: from {}", api_key_variable);
+    } else if (!*present) {
+        out_line("logged in: no (run `openrouter-cli login`, or set {})", api_key_variable);
         return outcome;
     }
-    auto key = load_stored_key(config, KeyKind::inference);
+    auto key = load_inference_key(config);
     if (!key) {
         outcome.code = report(key.error());
         return outcome;
@@ -184,7 +192,8 @@ LoginOutcome show_login(const Config& config) {
         return outcome;
     }
     if (response->status == http_unauthorized) {
-        out_line("logged in: key rejected; {} {}", retry_then, login_replace_hint);
+        out_line("logged in: key rejected; {} {}, or correct {} if you use it", retry_then,
+                 login_replace_hint, api_key_variable);
         outcome.code = exit_code(Exit::api);
         return outcome;
     }
@@ -335,7 +344,9 @@ int show_management(const Config& config, const std::optional<KeyStatus>& login)
 } // namespace
 
 int cmd_status(const Config& config) {
-    out_line("credentials: systemd-creds --user on {}", host_name());
+    if (!uses_environment_key(config).value_or(false)) {
+        out_line("credentials: systemd-creds --user on {}", host_name());
+    }
     const LoginOutcome login = show_login(config);
     if (login.code == exit_code(Exit::interrupted) || interrupt_requested()) {
         return exit_code(Exit::interrupted);
@@ -346,7 +357,7 @@ int cmd_status(const Config& config) {
 }
 
 int cmd_account_balance(const Config& config) {
-    auto key = load_stored_key(config, KeyKind::inference);
+    auto key = load_inference_key(config);
     if (!key) {
         return report(key.error());
     }

@@ -74,7 +74,8 @@ std::string_view key_with_article(KeyKind kind) {
 std::string_view store_hint(KeyKind kind) {
     return kind == KeyKind::management
                ? "run `openrouter-cli auth set --management`"
-               : "run `openrouter-cli login` (or `openrouter-cli auth set`)";
+               : "run `openrouter-cli login` (or `openrouter-cli auth set`), or set "
+                 "OPENROUTER_API_KEY";
 }
 
 using posix::Descriptor;
@@ -448,7 +449,8 @@ Result<CredsTool> find_creds_tool() {
     }
     return fail(Exit::config,
                 "systemd-creds was not found on PATH; openrouter-cli stores keys only encrypted, "
-                "with systemd-creds --user (systemd 256 or newer)");
+                "with systemd-creds --user (systemd 256 or newer); without it, set "
+                "OPENROUTER_API_KEY");
 }
 
 std::string_view credential_name(KeyKind kind) {

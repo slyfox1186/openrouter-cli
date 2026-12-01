@@ -45,12 +45,13 @@ and need no approval: `find`, `show`, `save`, `remove`, `list`, `pin`, `unpin`, 
 
 ## Keys and sign-in
 
-Never run `login`, `logout` or `auth set`, and never read, print, pipe or ask for a
-key. Keys are the user's to manage. If a command exits `7` with a key or setting
+Never run `login`, `logout` or `auth set`, and never read, print, pipe, set or ask for a
+key, including the `OPENROUTER_API_KEY` environment variable, which is used when no key is stored. Keys are the user's to manage. If a command exits `7` with a key or setting
 problem, run `openrouter-cli status` and tell the user what it says. When it shows no stored key,
 or a rejected key on a second `status` run as well (OpenRouter can reject a good key once), ask
 them to replace that key in their own terminal: `openrouter-cli login` (or `login --replace`)
-for the API key, `openrouter-cli auth set --management --replace` for the Management key. When
+for the API key (or correct `OPENROUTER_API_KEY` if `status` says the key is from it),
+`openrouter-cli auth set --management --replace` for the Management key. When
 the message names a corrupt `models.json`, `providers.json` or `groups.json` instead, report the
 file and entry it names and ask the user how to fix it; never delete or edit it yourself. While
 `providers.json` is corrupt, a question that passes `:TAG`, `-p` or `--any-provider` still
@@ -228,7 +229,7 @@ the `openrouter-cli:` lines.
 | `4` | Unknown or ambiguous model, an unknown group or member, or `unpin` found no saved provider | Choose from the printed candidates or ask the user. `list` and `group list` show what is saved. |
 | `5` | API or network failure, rejected key, or no endpoint matching the model, providers and privacy | Report the message. For no endpoint, check tags with `show`, including a saved provider; the user can clear it with `unpin` or skip it with `--any-provider`. A retry is another billed call; repeat the Billing checks first. |
 | `6` | Incomplete answer (output limit reached, stream ended early, content filter) | The partial answer is in the answer file and the session is unchanged. For an output limit the message gives the reasoning and answer token counts when usage allows, and says whether a higher `--max-output-tokens` can help. A retry is another billed call; repeat the Billing checks with the new output budget before retrying as advised. |
-| `7` | Configuration problem: no stored key, key cannot be decrypted, plaintext key in settings, invalid settings, or a corrupt `models.json`, `providers.json` or `groups.json` | Follow Keys and sign-in above. Never read or print `config.env` or `.env`. |
+| `7` | Configuration problem: no stored key or `OPENROUTER_API_KEY`, a malformed `OPENROUTER_API_KEY`, key cannot be decrypted, plaintext key in settings, invalid settings, or a corrupt `models.json`, `providers.json` or `groups.json` | Follow Keys and sign-in above. Never read or print `config.env` or `.env`. |
 | `8` | Interrupted, during the answer or during the cost lookup after it | The partial answer was kept; report the cost line. |
 | `9` | The call finished and may have been billed, but saving failed (answer file, cost record or session) | Use the answer from stdout, report the message and cost line, and never retry automatically. |
 

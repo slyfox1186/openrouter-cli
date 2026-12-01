@@ -69,6 +69,14 @@ std::string host_name();
 // find_creds_tool() then load_key(); errors already name the fix.
 Result<SecretString> load_stored_key(const Config& config, KeyKind kind);
 
+inline constexpr const char* api_key_variable = "OPENROUTER_API_KEY";
+
+// True when no API key is stored and OPENROUTER_API_KEY holds one to use instead.
+Result<bool> uses_environment_key(const Config& config);
+
+// The stored API key, or OPENROUTER_API_KEY when none is stored.
+Result<SecretString> load_inference_key(const Config& config);
+
 // When .env still holds plaintext key lines, prints one warning per line ("line N: NAME") with
 // the fix: store the key with `auth set` and delete the line. Returns true when any exist.
 bool warn_plaintext_keys(const Config& config);
