@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.11](https://img.shields.io/badge/version-0.1.11-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.12](https://img.shields.io/badge/version-0.1.12-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -54,7 +54,7 @@ You will need:
 - [ ] A **Linux** computer with a 64-bit Intel or AMD processor (*x86-64*) and the standard GNU C library (*glibc*). Ubuntu, Debian, Fedora and Arch all use glibc.
 - [ ] **systemd 256 or newer**, which is what encrypts your key. Type `systemctl --version` to see yours.
 - [ ] An **OpenRouter account** from [openrouter.ai](https://openrouter.ai). Paid questions need credits on that account.
-- [ ] These build tools: **git**, **Clang** with C++26 support, **CMake 4.0 or newer**, **Ninja**, the **OpenSSL 3 or 4** development files, the static C++ runtime library and **binutils**.
+- [ ] These build tools: **git**, **Clang or GCC** with C++26 support, **CMake 4.0 or newer**, **Ninja**, the **OpenSSL 3 or 4** development files, the static C++ runtime library and **binutils**.
 - [ ] An internet connection the first time you build. The build downloads a few libraries from GitHub, pinned to exact versions and checked against known fingerprints (SHA-256).
 
 On **Ubuntu 26.04**, this command installs the build tools:
@@ -62,6 +62,8 @@ On **Ubuntu 26.04**, this command installs the build tools:
 ```bash
 sudo apt install git clang cmake ninja-build libssl-dev libstdc++-15-dev binutils
 ```
+
+For a GCC build on Ubuntu, use `g++-15` in place of `clang` and run `./build.sh --gcc`.
 
 On other distributions, install the matching packages with your package manager.
 
@@ -79,7 +81,7 @@ cd openrouter-cli
 
 The build script does all of this for you:
 
-1. Finds the newest Clang on your computer.
+1. Selects the newest matching Clang pair on PATH, or the newest GCC pair if Clang is absent. Use `./build.sh --gcc` to force GCC.
 2. Builds the program and checks how it is linked.
 3. Installs the program as `~/.local/bin/openrouter-cli`, but only if every step passed.
 
@@ -91,7 +93,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.11`.
+You should see `openrouter-cli 0.1.12`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -526,6 +528,7 @@ A session remembers its first model and instructions, and only complete answers 
 | --- | --- |
 | `--test` | Also build and run the offline self-tests before installing. |
 | `--check` | Run the self-tests and also formatting checks, debug tests with memory and undefined-behavior sanitizers, `clang-tidy` and `cppcheck`. Needs those tools installed; versioned Clang tools (such as `clang-tidy-23`) are preferred. |
+| `--gcc` | Build with GCC even when Clang is installed. |
 | `--portable` | Build code that runs on any x86-64 processor. Without it, the program is tuned to the processor of the computer that builds it and may not start on an older one. |
 | `--no-install` | Build (and test, with `--test` or `--check`) without installing. |
 | `--with-skills` | Also link the skill for Claude Code and Codex ([details](#install-the-skill)). |
@@ -533,12 +536,12 @@ A session remembers its first model and instructions, and only complete answers 
 | `--force` | Replace or remove a file the script cannot confirm it installed. Look at the file first. |
 | `--fresh` | Throw away earlier build settings. Needed once when upgrading from an older build that used static OpenSSL, in a `--check` run as well, because only `--check` sets up the debug build. |
 | `--jobs N` | Number of parallel build jobs (default: number of CPUs). |
-| `--list-compilers` | Show the Clang versions found and which one would be used. |
+| `--list-compilers` | Show the compiler pairs found and which one would be used. |
 | `--uninstall` | Remove the program and skill links without building. |
 | `--no-skill` | With `--uninstall`, leave the skill links in place. |
 | `-h`, `--help` | Show help. |
 
-Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Build folders are `build/release-clang-<version>` and `build/debug-clang-<version>`.
+Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Build folders are `build/release-<compiler>-<version>` and `build/debug-<compiler>-<version>`.
 
 Next to the program, the installer keeps a small receipt, `~/.local/bin/.openrouter-cli.sha256`, so later upgrades and uninstalls know which file is theirs. Unknown files and symlinks need `--force`. Folders and other special files are always refused. Skill files are never replaced. An install from before receipts existed may need `--force` after you have checked the file.
 
@@ -639,9 +642,9 @@ Help text and the sign-in steps use your terminal's colors. Set `NO_COLOR` to an
 
 <br>
 
-`openrouter-cli` is written in C++26 and builds with Clang only. Configuration checks that your compiler and standard library have the C++26 features the code uses (including `std::expected`, `std::print`, `std::format`, `std::flat_map`, `std::ranges::to`, `std::views::enumerate`, saturation arithmetic and `std::jthread`) before anything is downloaded. Building also needs Bash, GNU coreutils, `find`, `sort`, `readelf` and `ldd`.
+`openrouter-cli` is written in C++26 and builds with Clang or GCC. Configuration checks that your compiler and standard library have the C++26 features the code uses (including `std::expected`, `std::print`, `std::format`, `std::flat_map`, `std::ranges::to`, `std::views::enumerate`, saturation arithmetic and `std::jthread`) before anything is downloaded. Building also needs Bash, GNU coreutils, `find`, `sort`, `readelf` and `ldd`.
 
-Release builds are tuned to the processor of the computer that builds them (`-march=native`), so a program built on one computer may not start on an older one; `--portable` builds for any x86-64 processor instead. Release builds use `-O2` and link-time optimization (ThinLTO) when the toolchain supports it, including for the bundled libcurl. All compiled code, the bundled libcurl included, uses the hardening options of the OpenSSF compiler hardening guide, plus frame pointers so profilers and debuggers can follow the call stack. The build checks that the program carries the Intel CET compatibility marking (IBT and shadow stack); whether CET is actually enforced depends on the processor, kernel and system libraries. The program needs glibc 2.36 or later. If `ccache` is installed, the build uses it. Compiler warnings are shown but do not stop a normal build, so a newer compiler cannot keep you from installing; `--check` treats warnings in this project's own code as errors. libcurl's threaded DNS resolver is kept on. libcurl and the C++ runtime are linked in statically, while OpenSSL 3 or 4 and glibc come from your system; static OpenSSL is not supported. The build refuses binaries with an embedded RPATH or RUNPATH and checks that the system's normal library loader finds the right OpenSSL.
+Release builds are tuned to the processor of the computer that builds them (`-march=native`), so a program built on one computer may not start on an older one; `--portable` builds for any x86-64 processor instead. Release builds use `-O2` and link-time optimization when the toolchain supports it, including for the bundled libcurl. All compiled code, the bundled libcurl included, uses the hardening options of the OpenSSF compiler hardening guide, plus frame pointers so profilers and debuggers can follow the call stack. The build checks that the program carries the Intel CET compatibility marking (IBT and shadow stack); whether CET is actually enforced depends on the processor, kernel and system libraries. The program needs glibc 2.36 or later. If `ccache` is installed, the build uses it. Compiler warnings are shown but do not stop a normal build, so a newer compiler cannot keep you from installing; `--check` treats warnings in this project's own code as errors. libcurl's threaded DNS resolver is kept on. libcurl and the C++ runtime are linked in statically, while OpenSSL 3 or 4 and glibc come from your system; static OpenSSL is not supported. The build refuses binaries with an embedded RPATH or RUNPATH and checks that the system's normal library loader finds the right OpenSSL.
 
 At run time, the commands that use a key also need `systemd-creds` on your `PATH` and a working systemd user credential service. A recent systemd version alone does not guarantee that, for example inside a container.
 

@@ -44,7 +44,7 @@ usage() {
         reset=$'\e[0m'
     fi
     printf '%s\n' "${title}build.sh${reset}"
-    printf '%s\n\n' "Builds and installs openrouter-cli with the newest Clang on PATH."
+    printf '%s\n\n' "Builds and installs openrouter-cli with Clang or GCC."
     printf '%s\n' "${header}USAGE${reset}"
     printf '  %s %s\n\n' "${literal}./build.sh${reset}" "${placeholder}[OPTIONS]${reset}"
     printf '%s\n' "With no options it builds release, checks linkage and installs the binary." \
@@ -53,6 +53,7 @@ usage() {
     help_row "" --test "" "Also build and run the offline tests before installing"
     help_row "" --check "" "Run the tests, formatting, debug sanitizers and static" \
         "analysis, and treat compiler warnings as errors"
+    help_row "" --gcc "" "Force GCC (default: prefer Clang, then GCC)"
     help_row "" --portable "" "Build for any x86-64 CPU instead of this machine's"
     help_row "" --force "" "Replace or remove an unrecognized file or symlink"
     help_row "" --bin-dir DIR "Binary directory (default ~/.local/bin)"
@@ -62,7 +63,7 @@ usage() {
     help_row "" --uninstall "" "Remove owned binary and skill links without building"
     help_row "" --fresh "" "Discard configure caches, including old static OpenSSL"
     help_row "" --jobs N "Parallel build jobs (default: number of CPUs)"
-    help_row "" --list-compilers "" "Show Clang pairs and the selected one, then exit"
+    help_row "" --list-compilers "" "Show compiler pairs and the selected one, then exit"
     help_row -h --help "" "Show this help and exit"
     printf '\n%s\n' "${header}LOGS${reset}"
     printf '  %s\n' "Each run: build/logs/build-<UTC time>-<unique>.log" "Newest run: build/logs/latest.log"
@@ -75,7 +76,7 @@ usage_error() {
 
 parse_options() {
     FORCE=0 BIN_DIR="${HOME:-}/.local/bin" INSTALL_SKILL=0 REMOVE_SKILL=1
-    INSTALL=1 TEST=0 CHECK=0 FRESH=0 PORTABLE=0 JOBS="" LIST_ONLY=0 UNINSTALL=0 HELP=0
+    INSTALL=1 TEST=0 CHECK=0 FRESH=0 PORTABLE=0 FORCE_GCC=0 JOBS="" LIST_ONLY=0 UNINSTALL=0 HELP=0
     local build_option="" no_skill=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -95,6 +96,7 @@ parse_options() {
         --test) TEST=1; build_option="$1" ;;
         --check) CHECK=1; build_option="$1" ;;
         --fresh) FRESH=1; build_option="$1" ;;
+        --gcc) FORCE_GCC=1; build_option="$1" ;;
         --portable) PORTABLE=1; build_option="$1" ;;
         --jobs)
             [[ $# -ge 2 ]] || { usage_error "--jobs needs a number"; return 2; }
@@ -235,36 +237,40 @@ install_binary() {
     echo "installed $dest"
 }
 
-clang_version() {
+compiler_version() {
     local version banner
-    banner="$("$1" --version 2>/dev/null)" || return 1
-    [[ "${banner%%$'\n'*}" == *clang* ]] || return 1
-    version="$("$1" -dumpversion 2>/dev/null)" || return 1
+    banner="$(LC_ALL=C "$1" --version 2>/dev/null)" || return 1
+    if [[ "$2" == clang ]]; then
+        [[ "${banner%%$'\n'*}" == *clang* ]] || return 1
+        version="$("$1" -dumpversion 2>/dev/null)" || return 1
+    else
+        [[ "$banner" != *clang* && "$banner" == *"Free Software Foundation"* ]] || return 1
+        version="$("$1" -dumpfullversion 2>/dev/null)" || return 1
+    fi
     [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
     printf '%s\n' "$version"
 }
 
-# clang_candidates: prints "version<TAB>clang<TAB>clang++" for every usable pair named
-# clang or clang-N, in PATH order; the first PATH entry wins for each name, which keeps
-# ccache wrappers.
-clang_candidates() {
+# Preserve PATH order among equally versioned pairs, including ccache wrappers.
+compiler_candidates() {
+    local family="$1" cxx_name="$2"
     local -A seen=()
     local -a dirs=()
     local dir cc name cxx version cxx_version
     IFS=: read -r -a dirs <<<"$PATH"
     for dir in "${dirs[@]}"; do
         [[ -n "$dir" && -d "$dir" ]] || continue
-        for cc in "$dir/clang" "$dir"/clang-[0-9]*; do
+        for cc in "$dir/$family" "$dir/$family"-[0-9]*; do
             [[ -f "$cc" && -x "$cc" ]] || continue
             name="${cc##*/}"
-            [[ "$name" =~ ^clang(-[0-9]+(\.[0-9]+)*)?$ ]] || continue
+            [[ "$name" =~ ^${family}(-[0-9]+(\.[0-9]+)*)?$ ]] || continue
             [[ -z "${seen[$name]:-}" ]] || continue
-            seen[$name]=1
-            cxx="$dir/clang++${name#clang}"
+            cxx="$dir/$cxx_name${name#"$family"}"
             [[ -f "$cxx" && -x "$cxx" ]] || continue
-            version="$(clang_version "$cc")" || continue
-            cxx_version="$(clang_version "$cxx")" || continue
+            version="$(compiler_version "$cc" "$family")" || continue
+            cxx_version="$(compiler_version "$cxx" "$family")" || continue
             [[ "$version" == "$cxx_version" ]] || continue
+            seen[$name]=1
             printf '%s\t%s\t%s\n' "$version" "$cc" "$cxx"
         done
     done
@@ -272,7 +278,10 @@ clang_candidates() {
 
 # Highest version first; the stable sort keeps PATH order among equal versions.
 sorted_candidates() {
-    clang_candidates | sort -t $'\t' -k1,1Vr -s
+    if [[ "$FORCE_GCC" == 0 ]]; then
+        compiler_candidates clang clang++ | sort -t $'\t' -k1,1Vr -s
+    fi
+    compiler_candidates gcc g++ | sort -t $'\t' -k1,1Vr -s
 }
 
 find_tool() {
@@ -578,23 +587,29 @@ main() {
             if [[ "$found" == 0 ]]; then printf '   <- used'; fi
             printf '\n'; found=1
         done <<< "$candidates"
-        [[ "$found" == 1 ]] || echo "no clang/clang++ pair found on PATH"
+        [[ "$found" == 1 ]] || echo "no matching compiler pair found on PATH (need gcc/g++ with --gcc, otherwise Clang or GCC)"
         return 0
     fi
     selected="${candidates%%$'\n'*}"
-    [[ -n "$selected" ]] || { echo "no clang/clang++ pair found on PATH" >&2; return 1; }
+    [[ -n "$selected" ]] || { echo "no matching compiler pair found on PATH (need gcc/g++ with --gcc, otherwise Clang or GCC)" >&2; return 1; }
     IFS=$'\t' read -r CC_VERSION CC_PATH CXX_PATH <<< "$selected"
-    CLANG_MAJOR="${CC_VERSION%%.*}"
-    LLD_PATH="$("$CC_PATH" -print-prog-name=ld.lld 2>/dev/null || true)"
+    local family=gcc
+    if [[ "${CC_PATH##*/}" == clang* ]]; then family=clang; fi
     LINKER_TYPE=DEFAULT
-    if [[ "$LLD_PATH" == /* && -x "$LLD_PATH" ]]; then LINKER_TYPE=LLD; fi
-    CLANG_FORMAT="$(find_tool "clang-format-$CLANG_MAJOR" clang-format || true)"
-    CLANG_TIDY="$(find_tool "clang-tidy-$CLANG_MAJOR" clang-tidy || true)"
+    local format_tool=clang-format tidy_tool=clang-tidy
+    if [[ "$family" == clang ]]; then
+        LLD_PATH="$("$CC_PATH" -print-prog-name=ld.lld 2>/dev/null || true)"
+        if [[ "$LLD_PATH" == /* && -x "$LLD_PATH" ]]; then LINKER_TYPE=LLD; fi
+        format_tool="clang-format-${CC_VERSION%%.*}"
+        tidy_tool="clang-tidy-${CC_VERSION%%.*}"
+    fi
+    CLANG_FORMAT="$(find_tool "$format_tool" clang-format || true)"
+    CLANG_TIDY="$(find_tool "$tidy_tool" clang-tidy || true)"
     CPPCHECK="$(find_tool cppcheck || true)"
     [[ -n "$JOBS" ]] || JOBS="$(nproc)"
     set_common_args
-    DEBUG_DIR="build/debug-clang-$CC_VERSION"
-    RELEASE_DIR="build/release-clang-$CC_VERSION"
+    DEBUG_DIR="build/debug-$family-$CC_VERSION"
+    RELEASE_DIR="build/release-$family-$CC_VERSION"
     BINARY="$RELEASE_DIR/openrouter-cli"
     mapfile -d '' -t FIRST_PARTY < <(find src tests -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | sort -z)
     mapfile -d '' -t SOURCES < <(find src -type f -name '*.cpp' -print0 | sort -z)
@@ -602,7 +617,7 @@ main() {
     mkdir -p -- "$log_dir" || return 1
     LOG="$(mktemp "$log_dir/build-$(date -u +%Y-%m-%dT%H%M%SZ)-XXXXXX.log")" || return 1
     ln -sfnT -- "${LOG##*/}" "$log_dir/latest.log" || return 1
-    printf 'compiler: Clang %s; jobs: %s; log: %s\n' "$CC_VERSION" "$JOBS" "$LOG"
+    printf 'compiler: %s %s; jobs: %s; log: %s\n' "$family" "$CC_VERSION" "$JOBS" "$LOG"
     complete_run || return 1
     echo "completed; log: $LOG"
 }

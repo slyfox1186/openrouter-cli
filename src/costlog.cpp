@@ -212,7 +212,7 @@ std::optional<json> parse_record(std::string_view line) {
     if (!type || !known_type(*type) || !valid_record_fields(record, *type)) {
         return std::nullopt;
     }
-    return record;
+    return std::optional<json>{std::in_place, std::move(record)};
 }
 
 void absorb_pending(CallRecords& call, const json& record) {

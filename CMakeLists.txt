@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.0)
-project(openrouter_cli VERSION 0.1.11 LANGUAGES C CXX)
+project(openrouter_cli VERSION 0.1.12 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,8 +20,8 @@ include(FetchContent)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
     message(FATAL_ERROR "openrouter-cli supports Linux x86-64 with glibc")
 endif()
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
-    message(FATAL_ERROR "openrouter-cli requires Clang for C and C++")
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|GNU)$" OR NOT CMAKE_C_COMPILER_ID STREQUAL CMAKE_CXX_COMPILER_ID)
+    message(FATAL_ERROR "openrouter-cli requires a matching Clang or GCC pair for C and C++")
 endif()
 include(CheckCXXSourceCompiles)
 check_cxx_source_compiles([[

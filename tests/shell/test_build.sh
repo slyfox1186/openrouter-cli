@@ -53,6 +53,35 @@ check 'next parse returns to native' parse_options
 check 'native is the default' test "$PORTABLE" = 0
 check 'portable conflicts with uninstall' reject parse_options --uninstall --portable
 
+# Isolate discovery from both the host compiler versions and the host PATH.
+compiler_dir="$SCRATCH/compilers"
+mkdir -p "$compiler_dir"
+ln -s "$(command -v sort)" "$compiler_dir/sort"
+for driver in gcc-16 g++-16 clang-23 clang++-23; do
+    case "$driver" in
+        clang*) banner=clang; version=23 ;;
+        *) banner='Free Software Foundation'; version=16.2 ;;
+    esac
+    cat > "$compiler_dir/$driver" <<EOF
+#!/bin/sh
+case "\$1" in --version) echo "$banner";; *) echo "$version";; esac
+EOF
+    chmod +x "$compiler_dir/$driver"
+done
+parse_options
+candidates="$(PATH="$compiler_dir" sorted_candidates)"
+check 'default prefers Clang' test "${candidates%%$'\n'*}" = \
+    "23"$'\t'"$compiler_dir/clang-23"$'\t'"$compiler_dir/clang++-23"
+gcc_row="16.2"$'\t'"$compiler_dir/gcc-16"$'\t'"$compiler_dir/g++-16"
+parse_options --gcc
+check 'forced GCC excludes Clang' test "$(PATH="$compiler_dir" sorted_candidates)" = "$gcc_row"
+rm -- "$compiler_dir/clang++-23"
+parse_options
+check 'default uses GCC without a Clang pair' test "$(PATH="$compiler_dir" sorted_candidates)" = "$gcc_row"
+parse_options --gcc
+rm -- "$compiler_dir/g++-16"
+check 'forced GCC needs its C++ driver' test -z "$(PATH="$compiler_dir" sorted_candidates)"
+
 # CMake arguments: native or portable code, and ccache as launcher only for unwrapped compilers.
 has_arg() {
     local wanted="$1" arg
