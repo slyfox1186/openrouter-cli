@@ -174,8 +174,13 @@ Result<std::vector<Endpoint>> endpoints_for(const Http& http, const std::string&
     return parse_endpoints(*body);
 }
 
+struct ShowFilters {
+    std::string zdr;
+    std::string quantization;
+};
+
 int cmd_models_show(const Config& config, const Http& http, const std::string& name,
-                    std::string_view zdr) {
+                    const ShowFilters& filters) {
     const auto catalog = catalog_for(config, http, false);
     if (!catalog) {
         return report(catalog.error());
@@ -196,20 +201,28 @@ int cmd_models_show(const Config& config, const Http& http, const std::string& n
     if (!endpoints) {
         return report(endpoints.error());
     }
-    if (!zdr.empty()) {
+    if (!filters.zdr.empty()) {
         const auto body = http.get("/endpoints/zdr", GetOptions{.auth = Auth::none});
         if (!body) {
             return report(body.error());
         }
-        const auto filtered = filter_endpoints_by_zdr(*endpoints, *body, model->id, zdr == "on");
+        const auto filtered =
+            filter_endpoints_by_zdr(*endpoints, *body, model->id, filters.zdr == "on");
         if (!filtered) {
             return report(filtered.error());
         }
-        if (endpoints->empty()) {
-            out("No provider endpoints match --zdr {}.\n", zdr);
-            return code_of(Exit::ok);
-        }
-        out("\nZDR compatible: {}\n", zdr == "on" ? "Yes" : "No");
+        out("\nZDR compatible: {}\n", filters.zdr == "on" ? "Yes" : "No");
+    }
+    if (!filters.quantization.empty()) {
+        std::erase_if(*endpoints, [&](const Endpoint& endpoint) {
+            return endpoint.quantization != filters.quantization;
+        });
+    }
+    if (endpoints->empty() && (!filters.zdr.empty() || !filters.quantization.empty())) {
+        out("No provider endpoints match{}{}.\n",
+            filters.zdr.empty() ? "" : " --zdr " + filters.zdr,
+            filters.quantization.empty() ? "" : " --quantization " + filters.quantization);
+        return code_of(Exit::ok);
     }
     out("\n{}", format_endpoints(*endpoints));
     return code_of(Exit::ok);
@@ -2105,7 +2118,7 @@ struct Cli {
     std::string find_name;
     bool refresh = false;
     std::string show_name;
-    std::string show_zdr;
+    ShowFilters show_filters;
     std::string save_alias_name;
     std::string save_model_id;
     std::string remove_alias_name;
@@ -2190,16 +2203,24 @@ ModelCommands add_model_leaves(CLI::App& parent, Cli& cli) {
     commands.find = parent.add_subcommand("find", "List models matching words");
     commands.find->add_flag("--refresh", cli.refresh, "Refetch the catalog first");
     commands.find->add_option("name", cli.find_name, "Words to match")->required();
-    commands.show =
-        parent.add_subcommand("show", "Model prices, limits, efforts and providers. Filter by zero "
-                                      "data retention with --zdr on or --zdr off.");
+    commands.show = parent.add_subcommand(
+        "show", "Model prices, limits, efforts and providers. Filter by zero "
+                "data retention with --zdr on or --zdr off, and by precision with --quantization.");
     commands.show->add_option("model", cli.show_name, "Alias, id or name")->required();
     commands.show
-        ->add_option("--zdr", cli.show_zdr,
+        ->add_option("--zdr", cli.show_filters.zdr,
                      "Show compatible endpoints (on) or incompatible endpoints (off). "
                      "Omit to list all. Changes the listing only.")
         ->check(CLI::IsMember({"on", "off"}))
         ->option_text("on|off");
+    commands.show
+        ->add_option("--quantization", cli.show_filters.quantization,
+                     "List endpoints with this precision, e.g. fp8 (8-bit float), fp4, "
+                     "mxfp4 or unknown. See the QUANTIZATION column. Combine with --zdr.")
+        ->transform(CLI::IsMember({"int4", "int8", "fp4", "mxfp4", "nvfp4", "fp6", "fp8", "mxfp8",
+                                   "fp16", "bf16", "fp32", "unknown"},
+                                  CLI::ignore_case))
+        ->option_text("FORMAT");
     commands.save = parent.add_subcommand("save", "Save an alias for a model id");
     commands.save->add_option("alias", cli.save_alias_name, "Alias to save")->required();
     commands.save->add_option("model_id", cli.save_model_id, "Exact model id")->required();
@@ -2338,7 +2359,7 @@ std::optional<int> dispatch_models(const Cli& cli, const Config& config) {
         return cmd_models_find(config, public_http, cli.find_name, cli.refresh);
     }
     if (ModelCommands::used(cli.short_models.show) || ModelCommands::used(cli.nested_models.show)) {
-        return cmd_models_show(config, public_http, cli.show_name, cli.show_zdr);
+        return cmd_models_show(config, public_http, cli.show_name, cli.show_filters);
     }
     if (ModelCommands::used(cli.short_models.save) || ModelCommands::used(cli.nested_models.save)) {
         return cmd_models_save(config, public_http,
@@ -2483,6 +2504,11 @@ HelpContent root_help() {
                     .caption = "List providers by zero data retention compatibility (on or off)",
                     .commands = {"openrouter-cli show openai/gpt-4o --zdr on",
                                  "openrouter-cli show openai/gpt-4o --zdr off"},
+                },
+                HelpExample{
+                    .caption = "List ZDR-compatible providers with 8-bit floating-point weights",
+                    .commands = {R"(openrouter-cli show deepseek/deepseek-v4.1-flash-1017 \)",
+                                 "  --quantization fp8 --zdr on"},
                 },
                 HelpExample{
                     .caption = "Use only one provider (a TAG from `show MODEL`)",

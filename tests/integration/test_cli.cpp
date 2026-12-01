@@ -1113,6 +1113,54 @@ TEST_CASE("show filters endpoints by ZDR compatibility for the selected model") 
     CHECK(server.post_count() == 0);
 }
 
+TEST_CASE("show filters by reported quantization alone and with ZDR") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    server.set_route("/models/test/alpha-1/endpoints", [](const RecordedRequest&) {
+        return Reply{.status = http_ok, .body = R"({"data":{"endpoints":[
+            {"tag":"cloud-a","quantization":"fp8"},{"tag":"cloud-b","quantization":"fp8"},
+            {"tag":"cloud-c/fp8","quantization":null},{"tag":"cloud-d"},
+            {"tag":"cloud-e","quantization":"mxfp4"},{"tag":"cloud-f","quantization":"fp4"}
+        ]}})"};
+    });
+    server.set_route("/endpoints/zdr", [](const RecordedRequest&) {
+        return Reply{.status = http_ok, .body = R"({"data":[
+            {"model_id":"test/alpha-1","tag":"cloud-b","safety_retention":false}
+        ]})"};
+    });
+    const auto fp8 = sandbox.run({"show", std::string(alpha), "--quantization", "FP8"});
+    REQUIRE(fp8.code == exit_ok);
+    CHECK(fp8.out.contains("QUANTIZATION"));
+    CHECK(fp8.out.contains("cloud-a"));
+    CHECK(fp8.out.contains("cloud-b"));
+    CHECK_FALSE(fp8.out.contains("cloud-c"));
+    CHECK(server.requests_to("/endpoints/zdr").empty());
+
+    const auto combined =
+        sandbox.run({"models", "show", "--quantization", "fp8", "--zdr", "on", std::string(alpha)});
+    REQUIRE(combined.code == exit_ok);
+    CHECK(combined.out.contains("cloud-b"));
+    CHECK_FALSE(combined.out.contains("cloud-a"));
+
+    const auto unknown = sandbox.run({"show", std::string(alpha), "--quantization", "unknown"});
+    REQUIRE(unknown.code == exit_ok);
+    CHECK(unknown.out.contains("cloud-c/fp8"));
+    CHECK(unknown.out.contains("cloud-d"));
+    CHECK_FALSE(unknown.out.contains("cloud-b"));
+
+    const auto fp4 = sandbox.run({"show", std::string(alpha), "--quantization", "fp4"});
+    REQUIRE(fp4.code == exit_ok);
+    CHECK(fp4.out.contains("cloud-f"));
+    CHECK_FALSE(fp4.out.contains("cloud-e"));
+
+    const auto empty =
+        sandbox.run({"show", std::string(alpha), "--zdr", "off", "--quantization", "bf16"});
+    CHECK(empty.code == exit_ok);
+    CHECK(empty.out.contains("No provider endpoints match --zdr off --quantization bf16."));
+    CHECK(sandbox.run({"show", std::string(alpha), "--quantization", "typo"}).code == exit_usage);
+    CHECK(server.post_count() == 0);
+}
+
 TEST_CASE("models commands work without a stored key and spend totals the log") {
     MockServer server;
     Sandbox sandbox(server.port());

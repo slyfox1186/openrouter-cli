@@ -75,6 +75,7 @@ works.
 - Exit `4` means the name is unknown or matches several models; the candidates are printed. Pick
   the exact id the user meant, or ask them.
 - Filter the provider table with `show MODEL --zdr on` (ZDR compatible) or `--zdr off` (outside the ZDR list). Omit the flag to see all endpoints. Rows marked Safety Retention require the corresponding account setting for ZDR routing. The filter changes only the listing.
+- Use `show MODEL --quantization fp8` to filter by reported precision. Copy a value from the `QUANTIZATION` column, including `unknown`, or combine with `--zdr on` or `--zdr off`.
 - Restrict the providers only when the user asks. Put the tag after the model with a colon
   (`-m google/gemini-4-argon:google-vertex/global`), or pass `-p TAG` (repeatable, for several
   providers); never both in one call. Either is passed unchanged to OpenRouter as

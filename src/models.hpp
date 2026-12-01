@@ -70,6 +70,7 @@ struct Endpoint {
     long long context_length = 0;
     std::optional<long long> max_completion_tokens;
     std::optional<std::string> service_tier;
+    std::string quantization;
     bool safety_retention = false;
     int status = 0; // 0 normal; OpenRouter reports negative values for degraded endpoints
 };

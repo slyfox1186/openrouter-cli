@@ -205,6 +205,7 @@ std::optional<Endpoint> parse_endpoint(const json& entry) {
     }
     endpoint.context_length = integer_member(entry, "context_length").value_or(0);
     endpoint.max_completion_tokens = integer_member(entry, "max_completion_tokens");
+    endpoint.quantization = string_member(entry, "quantization").value_or("unknown");
     endpoint.service_tier = string_member(entry, "service_tier");
     endpoint.status = status_member(entry);
     return endpoint;
@@ -467,7 +468,7 @@ CandidateRow candidate_row(const ModelInfo& model) {
     };
 }
 
-constexpr std::size_t endpoint_columns = 7;
+constexpr std::size_t endpoint_columns = 8;
 using EndpointRow = std::array<std::string, endpoint_columns>;
 
 std::string endpoint_notes(const Endpoint& endpoint) {
@@ -489,6 +490,7 @@ EndpointRow endpoint_row(const Endpoint& endpoint) {
         per_million(endpoint.completion_price),
         with_commas(endpoint.context_length),
         optional_count(endpoint.max_completion_tokens),
+        endpoint.quantization,
         endpoint_notes(endpoint),
     };
 }
@@ -852,7 +854,8 @@ std::string format_candidates(const std::vector<ModelInfo>& models) {
 
 std::string format_endpoints(const std::vector<Endpoint>& endpoints) {
     std::vector<EndpointRow> rows{
-        EndpointRow{"TAG", "PROVIDER", "INPUT", "OUTPUT", "CONTEXT", "MAX OUTPUT", "NOTES"},
+        EndpointRow{"TAG", "PROVIDER", "INPUT", "OUTPUT", "CONTEXT", "MAX OUTPUT", "QUANTIZATION",
+                    "NOTES"},
     };
     rows.append_range(endpoints | std::views::transform(endpoint_row));
     return render_table(rows) + "Pass a tag (or its provider prefix, e.g. google-vertex) to "
