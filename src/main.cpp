@@ -2465,75 +2465,48 @@ std::optional<Error> check_grammar(const CLI::App& app, const AskArgs& ask) {
     return std::nullopt;
 }
 
-// Examples use a placeholder alias and model id so the binary names no vendor. A command
-// longer than 56 characters is split with a backslash, because example lines are never
-// wrapped and a 60-column page must still fit them. A session
-// follow-up drops -m because a session refuses any model but the one it was created with.
+// Example commands are copied verbatim and must fit a 60-column terminal.
 HelpContent root_help() {
     return HelpContent{
         .title = std::string(version_text),
         .examples =
             {
                 HelpExample{
-                    .caption = "Save a short alias for a model id",
-                    .commands = {"openrouter-cli save reviewer AUTHOR/MODEL"},
+                    .caption = "Save a model alias and review a file or diff",
+                    .commands = {"openrouter-cli save reviewer AUTHOR/MODEL",
+                                 R"(openrouter-cli -m reviewer --role review \)",
+                                 R"(  -f plan.md "Review this plan")",
+                                 "git diff | openrouter-cli -m reviewer --role review -"},
                 },
                 HelpExample{
-                    .caption = "Get a structured review of a plan file",
-                    .commands =
-                        {
-                            R"(openrouter-cli -m reviewer --role review \)",
-                            R"(  -f plan.md "Review this plan")",
-                        },
+                    .caption = "Start a session and ask a follow-up",
+                    .commands = {R"(openrouter-cli --session plan -m reviewer "Review this")",
+                                 R"(openrouter-cli --session plan "Is step 3 sound?")"},
                 },
                 HelpExample{
-                    .caption = "Send a diff as the question, read from stdin",
-                    .commands = {"git diff | openrouter-cli -m reviewer --role review -"},
-                },
-                HelpExample{
-                    .caption =
-                        "Keep a named conversation, then follow up (the session keeps its model)",
-                    .commands =
-                        {
-                            R"(openrouter-cli --session plan -m reviewer \)",
-                            R"(  --role review "Review it")",
-                            R"(openrouter-cli --session plan "Is step 3 sound now?")",
-                        },
-                },
-                HelpExample{
-                    .caption = "List providers by zero data retention compatibility (on or off)",
+                    .caption = "Filter providers by zero data retention (ZDR)",
                     .commands = {"openrouter-cli show openai/gpt-4o --zdr on",
                                  "openrouter-cli show openai/gpt-4o --zdr off"},
                 },
                 HelpExample{
-                    .caption = "List ZDR-compatible providers with 8-bit floating-point weights",
+                    .caption = "Combine 8-bit precision (FP8) with ZDR",
                     .commands = {R"(openrouter-cli show deepseek/deepseek-v4.1-flash-1017 \)",
                                  "  -q fp8 --zdr on"},
                 },
                 HelpExample{
-                    .caption = "Use only one provider (a TAG from `show MODEL`)",
+                    .caption = "Choose a provider for one question",
                     .commands = {R"(openrouter-cli -m AUTHOR/MODEL:TAG "Question")"},
                 },
                 HelpExample{
-                    .caption = "Save a provider for a model; later questions to it use it",
-                    .commands = {"openrouter-cli pin AUTHOR/MODEL TAG"},
+                    .caption = "Pin, list, bypass or clear a saved provider",
+                    .commands = {"openrouter-cli pin AUTHOR/MODEL TAG", "openrouter-cli list",
+                                 R"(openrouter-cli -m AUTHOR/MODEL --any-provider "Q")",
+                                 "openrouter-cli unpin AUTHOR/MODEL"},
                 },
                 HelpExample{
-                    .caption = "See saved providers, skip one for a question, or clear it",
-                    .commands =
-                        {
-                            "openrouter-cli list",
-                            R"(openrouter-cli -m AUTHOR/MODEL --any-provider "Q")",
-                            "openrouter-cli unpin AUTHOR/MODEL",
-                        },
-                },
-                HelpExample{
-                    .caption = "Save a group of models, then ask them all at once",
-                    .commands =
-                        {
-                            R"(openrouter-cli group add NAME "AUTHOR/A,AUTHOR/B")",
-                            R"(openrouter-cli -g NAME --role review "Question")",
-                        },
+                    .caption = "Create a model group and ask it a question",
+                    .commands = {R"(openrouter-cli group add NAME "AUTHOR/A,AUTHOR/B")",
+                                 R"(openrouter-cli -g NAME --role review "Question")"},
                 },
             },
         .notes =

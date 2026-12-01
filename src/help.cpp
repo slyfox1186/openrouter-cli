@@ -420,6 +420,9 @@ void render_examples(std::string& out, const std::vector<HelpExample>& examples,
     out += '\n';
     render_header(out, "EXAMPLES", style.color);
     for (const HelpExample& example : examples) {
+        if (&example != &examples.front()) {
+            out += '\n';
+        }
         render_paragraph(out, example.caption, Margin{.indent = page_indent, .width = style.width},
                          Tone::caption, style.color);
         for (const std::string& command : example.commands) {
