@@ -1135,6 +1135,11 @@ TEST_CASE("show filters by reported quantization alone and with ZDR") {
     CHECK(fp8.out.contains("cloud-b"));
     CHECK_FALSE(fp8.out.contains("cloud-c"));
     CHECK(server.requests_to("/endpoints/zdr").empty());
+    for (const std::string& flag : {std::string("-q"), std::string("--quant")}) {
+        const auto alias = sandbox.run({"show", std::string(alpha), flag, "FP8"});
+        CHECK(alias.code == exit_ok);
+        CHECK(alias.out == fp8.out);
+    }
 
     const auto combined =
         sandbox.run({"models", "show", "--quantization", "fp8", "--zdr", "on", std::string(alpha)});
@@ -1156,7 +1161,7 @@ TEST_CASE("show filters by reported quantization alone and with ZDR") {
     const auto empty =
         sandbox.run({"show", std::string(alpha), "--zdr", "off", "--quantization", "bf16"});
     CHECK(empty.code == exit_ok);
-    CHECK(empty.out.contains("No provider endpoints match --zdr off --quantization bf16."));
+    CHECK(empty.out.contains("No provider endpoints match --zdr off --quant bf16."));
     CHECK(sandbox.run({"show", std::string(alpha), "--quantization", "typo"}).code == exit_usage);
     CHECK(server.post_count() == 0);
 }

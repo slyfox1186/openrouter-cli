@@ -221,7 +221,7 @@ int cmd_models_show(const Config& config, const Http& http, const std::string& n
     if (endpoints->empty() && (!filters.zdr.empty() || !filters.quantization.empty())) {
         out("No provider endpoints match{}{}.\n",
             filters.zdr.empty() ? "" : " --zdr " + filters.zdr,
-            filters.quantization.empty() ? "" : " --quantization " + filters.quantization);
+            filters.quantization.empty() ? "" : " --quant " + filters.quantization);
         return code_of(Exit::ok);
     }
     out("\n{}", format_endpoints(*endpoints));
@@ -2205,7 +2205,7 @@ ModelCommands add_model_leaves(CLI::App& parent, Cli& cli) {
     commands.find->add_option("name", cli.find_name, "Words to match")->required();
     commands.show = parent.add_subcommand(
         "show", "Model prices, limits, efforts and providers. Filter by zero "
-                "data retention with --zdr on or --zdr off, and by precision with --quantization.");
+                "data retention with --zdr on or --zdr off, and by precision with -q or --quant.");
     commands.show->add_option("model", cli.show_name, "Alias, id or name")->required();
     commands.show
         ->add_option("--zdr", cli.show_filters.zdr,
@@ -2214,7 +2214,7 @@ ModelCommands add_model_leaves(CLI::App& parent, Cli& cli) {
         ->check(CLI::IsMember({"on", "off"}))
         ->option_text("on|off");
     commands.show
-        ->add_option("--quantization", cli.show_filters.quantization,
+        ->add_option("-q,--quant,--quantization", cli.show_filters.quantization,
                      "List endpoints with this precision, e.g. fp8 (8-bit float), fp4, "
                      "mxfp4 or unknown. See the QUANTIZATION column. Combine with --zdr.")
         ->transform(CLI::IsMember({"int4", "int8", "fp4", "mxfp4", "nvfp4", "fp6", "fp8", "mxfp8",
@@ -2508,7 +2508,7 @@ HelpContent root_help() {
                 HelpExample{
                     .caption = "List ZDR-compatible providers with 8-bit floating-point weights",
                     .commands = {R"(openrouter-cli show deepseek/deepseek-v4.1-flash-1017 \)",
-                                 "  --quantization fp8 --zdr on"},
+                                 "  -q fp8 --zdr on"},
                 },
                 HelpExample{
                     .caption = "Use only one provider (a TAG from `show MODEL`)",
