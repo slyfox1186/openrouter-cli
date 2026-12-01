@@ -1076,6 +1076,43 @@ TEST_CASE("the query can come from stdin") {
     CHECK(server.post_count() == 1);
 }
 
+TEST_CASE("show filters endpoints by ZDR compatibility for the selected model") {
+    MockServer server;
+    Sandbox sandbox(server.port());
+    server.set_route("/endpoints/zdr", [](const RecordedRequest&) {
+        return Reply{.status = http_ok, .body = R"({"data":[
+            {"model_id":"test/alpha-1","tag":"mockcloud/fp8","safety_retention":true},
+            {"model_id":"test/beta-2","tag":"othercloud","safety_retention":false}
+        ]})"};
+    });
+    const auto on = sandbox.run({"show", std::string(alpha), "--zdr", "on"});
+    CHECK(on.code == exit_ok);
+    CHECK(on.out.contains("mockcloud/fp8"));
+    CHECK(on.out.contains("Safety Retention"));
+    CHECK_FALSE(on.out.contains("othercloud"));
+
+    const auto off = sandbox.run({"models", "show", "--zdr", "off", std::string(alpha)});
+    CHECK(off.code == exit_ok);
+    CHECK(off.out.contains("othercloud"));
+    CHECK_FALSE(off.out.contains("mockcloud/fp8"));
+    CHECK(sandbox.run({"show", std::string(alpha), "--zdr", "maybe"}).code == exit_usage);
+
+    server.set_route("/endpoints/zdr", [](const RecordedRequest&) {
+        return Reply{.status = http_ok, .body = R"({"data":[]})"};
+    });
+    const auto empty = sandbox.run({"show", std::string(alpha), "--zdr", "on"});
+    CHECK(empty.code == exit_ok);
+    CHECK(empty.out.contains("No provider endpoints match --zdr on"));
+
+    server.set_route("/endpoints/zdr", [](const RecordedRequest&) {
+        return Reply{.status = http_ok, .body = R"({"error":"unavailable"})"};
+    });
+    const auto invalid = sandbox.run({"show", std::string(alpha), "--zdr", "off"});
+    CHECK(invalid.code == exit_api);
+    CHECK_FALSE(invalid.out.contains("othercloud"));
+    CHECK(server.post_count() == 0);
+}
+
 TEST_CASE("models commands work without a stored key and spend totals the log") {
     MockServer server;
     Sandbox sandbox(server.port());
@@ -1401,7 +1438,7 @@ TEST_CASE("help is shown for -h and --help on every command") {
     const std::vector<Page> pages{
         {.path = {}, .usage = "  openrouter-cli [OPTIONS] QUERY\n  openrouter-cli COMMAND\n"},
         {.path = {"find"}, .usage = "  openrouter-cli find [OPTIONS] NAME\n"},
-        {.path = {"show"}, .usage = "  openrouter-cli show MODEL\n"},
+        {.path = {"show"}, .usage = "  openrouter-cli show [OPTIONS] MODEL\n"},
         {.path = {"save"}, .usage = "  openrouter-cli save ALIAS MODEL_ID\n"},
         {.path = {"remove"}, .usage = "  openrouter-cli remove ALIAS\n"},
         {.path = {"list"}, .usage = "  openrouter-cli list\n"},
@@ -1415,7 +1452,7 @@ TEST_CASE("help is shown for -h and --help on every command") {
         {.path = {"group", "list"}, .usage = "  openrouter-cli group list\n"},
         {.path = {"models"}, .usage = "  openrouter-cli models COMMAND\n"},
         {.path = {"models", "find"}, .usage = "  openrouter-cli models find [OPTIONS] NAME\n"},
-        {.path = {"models", "show"}, .usage = "  openrouter-cli models show MODEL\n"},
+        {.path = {"models", "show"}, .usage = "  openrouter-cli models show [OPTIONS] MODEL\n"},
         {.path = {"models", "save"}, .usage = "  openrouter-cli models save ALIAS MODEL_ID\n"},
         {.path = {"models", "remove"}, .usage = "  openrouter-cli models remove ALIAS\n"},
         {.path = {"models", "list"}, .usage = "  openrouter-cli models list\n"},
@@ -1463,7 +1500,9 @@ TEST_CASE("help is shown for -h and --help on every command") {
                                        "settings still apply"));
     CHECK(root.find("expect-model-id") == std::string::npos);
     for (const std::string_view example :
-         {"openrouter-cli -m AUTHOR/MODEL:TAG \"Question\"", "openrouter-cli pin AUTHOR/MODEL TAG",
+         {"openrouter-cli show openai/gpt-4o --zdr on",
+          "openrouter-cli show openai/gpt-4o --zdr off",
+          "openrouter-cli -m AUTHOR/MODEL:TAG \"Question\"", "openrouter-cli pin AUTHOR/MODEL TAG",
           "openrouter-cli unpin AUTHOR/MODEL",
           "openrouter-cli -m AUTHOR/MODEL --any-provider \"Q\"",
           "openrouter-cli group add NAME \"AUTHOR/A,AUTHOR/B\"",
@@ -1489,13 +1528,13 @@ TEST_CASE("help is shown for -h and --help on every command") {
     CHECK(line_starting(root, "  save ALIAS MODEL_ID ").ends_with("Save an alias for a model id"));
     CHECK(line_starting(root, "  list ").ends_with("List saved aliases and providers"));
     CHECK(root.find("  find [OPTIONS] NAME ") != std::string::npos);
-    CHECK(root.find("  show MODEL ") != std::string::npos);
+    CHECK(root.find("  show [OPTIONS] MODEL ") != std::string::npos);
     CHECK(root.find("  remove ALIAS ") != std::string::npos);
     CHECK(root.find("  -s, --system-prompt TEXT ") != std::string::npos);
     CHECK(root.find("\n  models") == std::string::npos);
     CHECK(root.find("models save") == std::string::npos);
     const std::string models_page = sandbox.run({"models", "--help"}).out;
-    for (const std::string_view row : {"  find [OPTIONS] NAME ", "  show MODEL ",
+    for (const std::string_view row : {"  find [OPTIONS] NAME ", "  show [OPTIONS] MODEL ",
                                        "  save ALIAS MODEL_ID ", "  remove ALIAS ", "  list "}) {
         INFO(row);
         CHECK(models_page.find(row) != std::string::npos);

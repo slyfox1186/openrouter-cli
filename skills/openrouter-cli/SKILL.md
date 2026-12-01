@@ -74,6 +74,7 @@ works.
 - These model commands also work with `models` in front (`openrouter-cli models save ...`).
 - Exit `4` means the name is unknown or matches several models; the candidates are printed. Pick
   the exact id the user meant, or ask them.
+- Filter the provider table with `show MODEL --zdr on` (ZDR compatible) or `--zdr off` (outside the ZDR list). Omit the flag to see all endpoints. Rows marked Safety Retention require the corresponding account setting for ZDR routing. The filter changes only the listing.
 - Restrict the providers only when the user asks. Put the tag after the model with a colon
   (`-m google/gemini-4-argon:google-vertex/global`), or pass `-p TAG` (repeatable, for several
   providers); never both in one call. Either is passed unchanged to OpenRouter as

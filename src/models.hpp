@@ -70,6 +70,7 @@ struct Endpoint {
     long long context_length = 0;
     std::optional<long long> max_completion_tokens;
     std::optional<std::string> service_tier;
+    bool safety_retention = false;
     int status = 0; // 0 normal; OpenRouter reports negative values for degraded endpoints
 };
 
@@ -90,6 +91,8 @@ Result<ModelChoice> split_model_choice(std::string_view value,
 // control characters (Exit::usage).
 Result<void> check_provider_tag(std::string_view tag);
 Result<std::vector<Endpoint>> parse_endpoints(std::string_view json_text);
+Result<void> filter_endpoints_by_zdr(std::vector<Endpoint>& endpoints, std::string_view json_text,
+                                     std::string_view model_id, bool compatible);
 std::string format_endpoints(const std::vector<Endpoint>& endpoints);
 std::string normalize_alias(std::string_view name);
 std::vector<ModelInfo> search(std::string_view query, const std::vector<ModelInfo>& catalog);

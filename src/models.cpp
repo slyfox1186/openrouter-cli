@@ -472,6 +472,9 @@ using EndpointRow = std::array<std::string, endpoint_columns>;
 
 std::string endpoint_notes(const Endpoint& endpoint) {
     std::string notes = endpoint.service_tier.value_or(std::string{});
+    if (endpoint.safety_retention) {
+        notes += notes.empty() ? "Safety Retention" : "; Safety Retention";
+    }
     if (endpoint.status != 0) {
         notes += std::format("{}status {}", notes.empty() ? "" : "; ", endpoint.status);
     }
@@ -691,6 +694,39 @@ Result<std::vector<Endpoint>> parse_endpoints(std::string_view json_text) {
         }
     }
     return endpoints;
+}
+
+Result<void> filter_endpoints_by_zdr(std::vector<Endpoint>& endpoints, std::string_view json_text,
+                                     std::string_view model_id, bool compatible) {
+    const json document = json::parse(json_text, nullptr, false);
+    const json* entries = member(document, "data");
+    if (entries == nullptr || !entries->is_array()) {
+        return fail(Exit::api, "the ZDR endpoints response has no data array");
+    }
+    std::map<std::string, bool> safety_retention_by_tag;
+    for (const json& entry : *entries) {
+        const auto id = string_member(entry, "model_id");
+        if (!id || id->empty()) {
+            return fail(Exit::api, "missing model ID in the ZDR endpoints response");
+        }
+        if (*id == model_id) {
+            const auto tag = string_member(entry, "tag");
+            const auto* safety = member(entry, "safety_retention");
+            if (!tag || tag->empty() || safety == nullptr || !safety->is_boolean()) {
+                return fail(Exit::api,
+                            "invalid tag or safety retention in the ZDR endpoints response");
+            }
+            safety_retention_by_tag[*tag] = safety->get<bool>();
+        }
+    }
+    for (auto& endpoint : endpoints) {
+        const auto match = safety_retention_by_tag.find(endpoint.tag);
+        endpoint.safety_retention = match != safety_retention_by_tag.end() && match->second;
+    }
+    std::erase_if(endpoints, [&](const Endpoint& endpoint) {
+        return safety_retention_by_tag.contains(endpoint.tag) != compatible;
+    });
+    return {};
 }
 
 std::string normalize_alias(std::string_view name) {

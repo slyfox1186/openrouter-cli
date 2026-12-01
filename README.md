@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.6](https://img.shields.io/badge/version-0.1.6-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.7](https://img.shields.io/badge/version-0.1.7-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -91,7 +91,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.6`.
+You should see `openrouter-cli 0.1.7`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -245,6 +245,8 @@ openrouter-cli --session review -f plan.md "I fixed the second problem. Review t
 ```
 
 The session remembers the conversation and the role it started with, but **it does not reread your files**. Attach a changed file again with `-f`. *Each round resends the whole conversation*, so later rounds can cost more than earlier ones.
+
+To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. This filter changes only the listing. Use `--privacy` to control routing when sending a question.
 
 **Choose a specific provider.** Copy a tag from the `TAG` column of `show MODEL` and put it after the model with a colon:
 
@@ -461,7 +463,7 @@ Everything below is optional detail. Click a heading to open it.
 | --- | --- |
 | `openrouter-cli [OPTIONS] QUERY` | Ask a question. `-` as the query reads it from standard input. |
 | `find [--refresh] WORDS` | List models matching the words. `--refresh` downloads a fresh model list first. |
-| `show MODEL` | Prices, context and output limits, the default output budget, reasoning efforts and provider tags. |
+| `show MODEL [--zdr on\|off]` | Filter provider rows by zero data retention compatibility. Omit the option for all providers. Prices, context and output limits, the default output budget, reasoning efforts and provider tags. |
 | `save ALIAS MODEL_ID` | Save a nickname for an exact model ID. A model has one nickname, so a new one replaces the old. |
 | `remove ALIAS` | Delete a saved nickname. |
 | `list` | List saved nicknames, then every saved provider. |
