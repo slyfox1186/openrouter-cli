@@ -861,6 +861,29 @@ fn a_call_the_caller_gave_up_on_is_cut_off_while_the_client_is_still_in_use() {
 }
 
 #[test]
+fn a_lookup_the_caller_gave_up_on_is_closed_when_its_window_ends() {
+    let (listener, port) = listen();
+    listener.set_nonblocking(false).expect("blocking listener");
+    let config = config_for(port);
+    let http = client(&config);
+    // The server reads the request and then says nothing.
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a connection");
+        stream.set_nonblocking(false).expect("blocking stream");
+        let request = receive_request(&mut stream);
+        (request, time_until_closed(&mut stream, LOOKUP_LIMIT * 2))
+    });
+    let options = GetOptions { auth: Auth::None, retry_404_for: Duration::from_secs(1) };
+    http.fetch("/generation?id=x", options).expect_err("no reply inside the window");
+    let (request, closed_after) = server.join().expect("the server finishes");
+    assert!(text(&request).starts_with("GET /generation"), "{}", text(&request));
+    // Without a limit of its own the transfer would hold the shared connection for the
+    // agent's whole backstop, long after the window.
+    assert!(closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW), "{closed_after:?}");
+    drop(http);
+}
+
+#[test]
 fn a_reply_that_is_not_utf8_is_kept_as_received_and_refused_where_text_is_needed() {
     let body = b"{\"data\":\"caf\xe9\"}";
     let reply = || Reply::now(response(200, "application/json", body, ""));

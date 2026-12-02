@@ -14,7 +14,6 @@ use crate::harness::{
 };
 use crate::mock::{self, MockServer, RecordedRequest, Reply, Scenario};
 
-
 fn max_tokens(body: &Value) -> i64 {
     at(body, "max_tokens").as_i64().expect("max_tokens is an integer")
 }

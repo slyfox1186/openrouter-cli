@@ -69,12 +69,17 @@ fn match_directory_entries(directories: &[PathBuf], pattern: &[u8]) -> Result<Ve
             Err(error) if missing_path(&error) => continue,
             Err(error) => return Err(scan_failed(&error)),
         };
+        // fnmatch(3) in glibc reads a leading `^` in a bracket as negation unless
+        // POSIXLY_CORRECT is set, and 0.1.14 selected files with that function.
+        let caret_negates = std::env::var_os("POSIXLY_CORRECT").is_none();
         for entry in entries {
             if interrupt_requested() {
                 return fail(Exit::Interrupted, "interrupted while selecting files");
             }
             let name = entry.map_err(|error| scan_failed(&error))?.file_name();
-            if fnmatch_period(pattern, name.as_bytes()) {
+            if (Matcher { pattern, caret_negates }).matches(0, name.as_bytes(), true)
+                == Outcome::Match
+            {
                 matches.push(directory.join(name));
             }
         }
@@ -300,10 +305,11 @@ pub fn pack_files_unbounded(files: &[FileSnapshot]) -> Vec<u8> {
 // The longest character class name the scanner accepts before giving up on the pattern.
 const CHAR_CLASS_MAX_LENGTH: usize = 256;
 
-/// True when `name` matches `pattern` under fnmatch(3) with `FNM_PERIOD`.
-#[must_use]
+/// True when `name` matches `pattern` under fnmatch(3) with `FNM_PERIOD`, as glibc matches when
+/// POSIXLY_CORRECT is not set.
+#[cfg(test)]
 pub(crate) fn fnmatch_period(pattern: &[u8], name: &[u8]) -> bool {
-    Matcher { pattern }.matches(0, name, true) == Outcome::Match
+    Matcher { pattern, caret_negates: true }.matches(0, name, true) == Outcome::Match
 }
 
 fn class_contains(name: &[u8], byte: u8) -> Option<bool> {
@@ -363,6 +369,8 @@ enum Bracket {
 
 struct Matcher<'a> {
     pattern: &'a [u8],
+    /// Whether `[^...]` negates like `[!...]`; false under POSIXLY_CORRECT.
+    caret_negates: bool,
 }
 
 impl Matcher<'_> {
@@ -463,7 +471,7 @@ impl Matcher<'_> {
 
     // Reads the bracket expression whose `[` is just before `p` against `byte`.
     fn bracket(&self, mut p: usize, byte: u8) -> Bracket {
-        let negated = matches!(self.at(p), b'!' | b'^');
+        let negated = self.at(p) == b'!' || (self.at(p) == b'^' && self.caret_negates);
         if negated {
             p += 1;
         }

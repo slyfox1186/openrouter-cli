@@ -296,6 +296,10 @@ struct Outgoing {
     body: Option<Vec<u8>>,
     /// Counts the body bytes the connection has taken.
     sent: Arc<AtomicU64>,
+    /// How long the transfer itself may take, when shorter than the agent's limit. A GET on the
+    /// shared agent is given its caller's deadline, so an attempt the caller has given up on is
+    /// over before the next one starts.
+    limit: Option<Duration>,
 }
 
 impl Outgoing {
@@ -318,7 +322,14 @@ impl Outgoing {
 
 /// Runs one request to its end, or until nobody is listening any more.
 fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
-    let response = match outgoing.into_request().and_then(|request| agent.run(request)) {
+    let limit = outgoing.limit;
+    let sent = outgoing.into_request().and_then(|request| match limit {
+        Some(limit) => {
+            agent.run(agent.configure_request(request).timeout_global(Some(limit)).build())
+        }
+        None => agent.run(request),
+    });
+    let response = match sent {
         Ok(response) => response,
         Err(error) => {
             let failed =
@@ -740,6 +751,7 @@ impl<'a> Http<'a> {
             headers: self.base_headers(key)?,
             body: None,
             sent: Arc::default(),
+            limit: Some(deadline.saturating_duration_since(now)),
         };
         match self.pooled_agent() {
             Ok(agent) => {
@@ -780,6 +792,7 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body.into_bytes()),
             sent: Arc::default(),
+            limit: None,
         };
         let deadline = Instant::now() + GET_TIMEOUT;
         let agent = self
@@ -876,10 +889,10 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body),
             sent: Arc::clone(sent),
+            limit: None,
         })
     }
 }
-
 
 /// True when the response is an event stream this client will hand to the handler: a 2xx
 /// status with exactly one Content-Type whose media type is `text/event-stream`.

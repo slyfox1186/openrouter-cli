@@ -40,6 +40,21 @@ fn a_pattern_with_many_stars_does_not_retry_the_earlier_ones() {
 }
 
 #[test]
+fn a_caret_in_a_bracket_is_an_ordinary_member_under_posixly_correct() {
+    // Expected values from glibc fnmatch(3) with POSIXLY_CORRECT set.
+    let posix = |name: &[u8]| {
+        Matcher { pattern: b"[^a].txt", caret_negates: false }.matches(0, name, true)
+            == Outcome::Match
+    };
+    assert!(posix(b"a.txt"));
+    assert!(!posix(b"b.txt"));
+    assert!(posix(b"^.txt"));
+    assert!(!fnmatch_period(b"[^a].txt", b"a.txt"));
+    assert!(fnmatch_period(b"[^a].txt", b"b.txt"));
+    assert!(fnmatch_period(b"[^a].txt", b"^.txt"));
+}
+
+#[test]
 fn fnmatch_agrees_with_the_c_library() {
     // Expected values from glibc fnmatch(3) with FNM_PERIOD in the "C" locale.
     let cases: &[(&[u8], &[u8], bool)] = &[
