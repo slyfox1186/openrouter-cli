@@ -369,6 +369,7 @@ pub fn probe(
             .provider
             .filter(|_| !route.conflict)
             .map(str::to_owned),
+        service_tier: body["service_tier"].as_str().map(str::to_owned),
         usage,
         finish_reason: finish_reason.map(str::to_owned),
         error_type: (decision.exit != Exit::Ok).then(|| decision.reason.into()),

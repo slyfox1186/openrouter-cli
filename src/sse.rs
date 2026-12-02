@@ -113,6 +113,7 @@ pub struct StreamOutcome {
     pub generation_id: Option<String>,
     pub served_model: Option<String>,
     pub provider: Option<String>,
+    pub service_tier: Option<String>,
     pub error_code: Option<String>,
     pub error_type: Option<String>,
     /// OpenRouter's message, or a fallback when it had none.
@@ -235,6 +236,7 @@ fn record_chunk(chunk: &Value, outcome: &mut StreamOutcome) {
     }
     record_string(&mut outcome.served_model, chunk, "model");
     record_provider(chunk, outcome);
+    record_string(&mut outcome.service_tier, chunk, "service_tier");
     let error = member(chunk, "error");
     if error.is_object() {
         record_error(error, outcome);

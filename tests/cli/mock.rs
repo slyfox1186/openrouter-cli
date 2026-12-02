@@ -109,7 +109,7 @@ const CATALOG_BODY: &str = r#"{"data":[
 const GENERATION_BODY: &str = concat!(
     r#"{"data":{"id":"gen-test-1","total_cost":0.0123,"provider_name":"MockProvider","#,
     r#""model":"test/alpha-1","native_tokens_prompt":10,"native_tokens_completion":5,"#,
-    r#""finish_reason":"stop"}}"#
+    r#""finish_reason":"stop","service_tier":"flex"}}"#
 );
 
 const GENERATION_MISSING_BODY: &str = r#"{"error":{"code":404,"message":"Generation not found"}}"#;
@@ -155,7 +155,7 @@ const STOP_CHUNK: &str = concat!(
 const USAGE_CHUNK: &str = concat!(
     r#"data: {"id":"gen-test-1","model":"test/alpha-1","choices":[],"usage":{"#,
     r#""prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens":5,"#,
-    r#""completion_tokens_details":{"reasoning_tokens":0},"cost":0.0042},"#,
+    r#""completion_tokens_details":{"reasoning_tokens":0},"cost":0.0042},"service_tier":"default","#,
     r#""openrouter_metadata":{"endpoints":{"available":["#,
     r#"{"provider":"MockProvider","selected":true}]}}}"#,
     "\n\n"

@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.18](https://img.shields.io/badge/version-0.1.18-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.19](https://img.shields.io/badge/version-0.1.19-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.18`.
+You should see `openrouter-cli 0.1.19`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -188,7 +188,7 @@ openrouter-cli: answer started after 41s
 
 A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins. `(reasoning is not shown)` appears when the model was asked to think, which is the usual reason for the wait. A fast answer shows only the `asking` line and the `answer started` line.
 
-When the answer is finished, two lines show where the answer was saved, then the price, which model and provider answered and how many tokens were used:
+When the answer is finished, two lines show where the answer was saved, then the price, which model and provider answered and how many tokens were used. If OpenRouter reports the served tier, it appears after the provider name, for example `via DeepInfra (flex)`.
 
 ```text
 openrouter-cli: answer file: /path/to/answer.md

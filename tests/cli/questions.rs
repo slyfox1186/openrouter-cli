@@ -152,6 +152,11 @@ fn service_tier_is_forwarded_with_provider_and_privacy_filters() {
     assert_eq!(body["provider"]["only"][0], "mockcloud/fp8");
     assert_eq!(body["provider"]["zdr"], true);
     assert_eq!(server.post_count(), 1);
+    assert!(
+        line_starting(&result.err, "openrouter-cli: cost ").contains("via MockProvider (default)"),
+        "{}",
+        result.err
+    );
 }
 
 #[test]
@@ -307,7 +312,8 @@ fn an_unknown_cost_is_looked_up_until_the_generation_record_appears() {
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(result.out, "Hello world\n");
     check!(
-        !line_starting(&result.err, "openrouter-cli: cost $0.0123").is_empty(),
+        line_starting(&result.err, "openrouter-cli: cost $0.0123")
+            .contains("via MockProvider (flex)"),
         "{}",
         result.err
     );

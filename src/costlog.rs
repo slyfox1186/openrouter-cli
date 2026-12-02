@@ -51,6 +51,7 @@ pub struct ResultInfo {
     pub outcome: String,
     pub served_model: Option<String>,
     pub provider: Option<String>,
+    pub service_tier: Option<String>,
     pub usage: Usage,
     pub finish_reason: Option<String>,
     pub error_type: Option<String>,
@@ -61,6 +62,7 @@ pub struct ResultInfo {
 pub struct GenerationStats {
     pub total_cost: Option<f64>,
     pub provider: Option<String>,
+    pub service_tier: Option<String>,
     pub model: Option<String>,
     pub finish_reason: Option<String>,
     /// native_tokens_* mapped onto `Usage`; cost left empty.
@@ -190,6 +192,7 @@ pub fn parse_generation(json_text: impl AsRef<[u8]>) -> Result<GenerationStats> 
     Ok(GenerationStats {
         total_cost: number_at(data, "total_cost"),
         provider: owned_string_at(data, "provider_name"),
+        service_tier: owned_string_at(data, "service_tier"),
         model: owned_string_at(data, "model"),
         finish_reason: owned_string_at(data, "finish_reason"),
         usage: Usage {
@@ -556,8 +559,13 @@ fn detail_text(label: &str, count: Option<i64>) -> String {
 #[must_use]
 pub fn format_cost_line(result: &ResultInfo, model_id: &str) -> String {
     let usage = &result.usage;
+    let tier = result
+        .service_tier
+        .as_deref()
+        .filter(|tier| !tier.is_empty())
+        .map_or_else(String::new, |tier| format!(" ({})", display_metadata(tier)));
     format!(
-        "cost {} | {} via {} | in {}{} | out {}{}",
+        "cost {} | {} via {}{tier} | in {}{} | out {}{}",
         usage.cost.map_or_else(|| "unknown".to_owned(), format_usd),
         display_metadata(result.served_model.as_deref().unwrap_or(model_id)),
         display_metadata(result.provider.as_deref().unwrap_or("unknown provider")),
