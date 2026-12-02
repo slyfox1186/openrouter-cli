@@ -44,6 +44,14 @@ fn ask(args: &crate::cli::AskArgs, config: &Config) -> i32 {
     group_commands::ask(args, config, &http).unwrap_or_else(|error| report(&error))
 }
 
+fn setup_failure(invocation: &Invocation, config: Option<&Config>, error: &Error) -> i32 {
+    if let Invocation::Health(args) = invocation {
+        let privacy = config.map(|c| crate::ask::selected_privacy(&args.privacy, c));
+        crate::health::error_json(args, privacy, None, error);
+    }
+    report(error)
+}
+
 fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
     // Commands that never touch a decrypted key or the plaintext guard come first: set and
     // login are how keys move out of the settings file, logout is how stored keys are removed.
@@ -59,10 +67,14 @@ fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
         _ => {}
     }
     if warn_plaintext_keys(config) {
-        return report(&Error::new(
-            Exit::Config,
-            "refusing to run while .env holds a plaintext key; keys are stored only encrypted",
-        ));
+        return setup_failure(
+            invocation,
+            Some(config),
+            &Error::new(
+                Exit::Config,
+                "refusing to run while .env holds a plaintext key; keys are stored only encrypted",
+            ),
+        );
     }
     let public = || Http::new(config, HttpKeys::default());
     match invocation {
@@ -84,6 +96,18 @@ fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
         } => cmd_spend(config, since),
         Invocation::Find { name, refresh } => {
             finish(model_commands::find(config, &public(), name, *refresh))
+        }
+        Invocation::Health(args) => {
+            let mut keys = HttpKeys::default();
+            if args.probe {
+                keys.inference = match load_inference_key(config) {
+                    Ok(key) => key,
+                    Err(error) => return setup_failure(invocation, Some(config), &error),
+                };
+            }
+            let privacy = crate::ask::selected_privacy(&args.privacy, config);
+            crate::health::run(config, &Http::new(config, keys), args, privacy)
+                .unwrap_or_else(|error| report(&error))
         }
         Invocation::Show { name, filters } => {
             finish(model_commands::show(config, &public(), name, filters))
@@ -189,7 +213,7 @@ pub fn run(args: Vec<OsString>) -> i32 {
     );
     match config {
         Ok(config) => dispatch(&invocation, &config),
-        Err(error) => report(&error),
+        Err(error) => setup_failure(&invocation, None, &error),
     }
 }
 

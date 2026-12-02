@@ -223,8 +223,8 @@ uninstall() {
     local status=0
     run_binary_action uninstall_binary || status=1
     if [[ "$REMOVE_SKILL" == 1 ]]; then
-        remove_installed "$HOME/.claude/skills/openrouter-cli" skill "$HOME/.agents/skills/openrouter-cli" || status=1
-        remove_installed "$HOME/.agents/skills/openrouter-cli" skill "$ROOT/skills/openrouter-cli" || status=1
+        remove_installed "$HOME/.claude/skills/openrouter-cli" skill "$HOME/.codex/skills/openrouter-cli" || status=1
+        remove_installed "$HOME/.codex/skills/openrouter-cli" skill "$ROOT/skills/openrouter-cli" || status=1
     fi
     return "$status"
 }
@@ -286,8 +286,8 @@ install_skill() {
         echo "missing $ROOT/skills/openrouter-cli/SKILL.md"
         return 1
     fi
-    link "$ROOT/skills/openrouter-cli" "$HOME/.agents/skills/openrouter-cli" || return 1
-    link "../../.agents/skills/openrouter-cli" "$HOME/.claude/skills/openrouter-cli"
+    link "$ROOT/skills/openrouter-cli" "$HOME/.codex/skills/openrouter-cli" || return 1
+    link "../../.codex/skills/openrouter-cli" "$HOME/.claude/skills/openrouter-cli"
 }
 
 begin() { printf '\n==== %s ====\n' "$1"; }

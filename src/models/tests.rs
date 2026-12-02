@@ -767,16 +767,16 @@ fn parse_endpoints_tolerates_absent_prices_null_limits_and_degraded_status() {
     assert_eq!(flex.completion_price, None);
     assert_eq!(flex.max_completion_tokens, None);
     assert_eq!(flex.service_tier.as_deref(), Some("flex"));
-    assert_eq!(flex.status, DEGRADED_STATUS);
+    assert_eq!(flex.status, Some(DEGRADED_STATUS));
     assert_eq!(flex.quantization, "unknown");
 }
 
 #[test]
-fn parse_endpoints_reads_an_out_of_range_status_as_normal() {
+fn parse_endpoints_reads_an_out_of_range_status_as_unknown() {
     let endpoints =
         parse_endpoints(r#"{"data": {"endpoints": [{"tag": "t", "status": 4294967296}]}}"#)
             .expect("endpoints");
-    assert_eq!(endpoints[0].status, 0);
+    assert_eq!(endpoints[0].status, None);
 }
 
 #[test]

@@ -123,13 +123,13 @@ check 'global binary and receipt install and uninstall through sudo' global_inst
 FORCE=0
 check 'optional skills install' install_skill
 check 'owned skills uninstall' uninstall
-mkdir -p "$HOME/.agents/skills/openrouter-cli"
-printf 'real skill\n' > "$HOME/.agents/skills/openrouter-cli/SKILL.md"
+mkdir -p "$HOME/.codex/skills/openrouter-cli"
+printf 'real skill\n' > "$HOME/.codex/skills/openrouter-cli/SKILL.md"
 FORCE=1
 check 'real skill directory protected on install' reject install_skill
 check 'failed primary skill link stops secondary link' test ! -L "$HOME/.claude/skills/openrouter-cli"
 check 'real skill directory protected on uninstall' reject uninstall
-check 'real skill contents retained' test -f "$HOME/.agents/skills/openrouter-cli/SKILL.md"
+check 'real skill contents retained' test -f "$HOME/.codex/skills/openrouter-cli/SKILL.md"
 
 LOG=/dev/full
 check 'logging failure reported' reject run_logged printf 'cannot log this\n'

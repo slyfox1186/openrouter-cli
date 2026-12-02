@@ -8,6 +8,7 @@ mod account;
 mod commands;
 mod edges;
 mod groups;
+mod health;
 mod keys;
 mod providers;
 mod proxy;

@@ -56,6 +56,7 @@ enum ProviderSource {
     Model,
     Option,
     Saved,
+    Preflight,
 }
 
 /// A question ready to send. Building one only reads and checks: nothing is sent or saved.
@@ -312,8 +313,8 @@ fn choose_providers(
     )
 }
 
-fn selected_privacy(args: &AskArgs, config: &Config) -> Privacy {
-    match args.privacy.as_str() {
+pub(crate) fn selected_privacy(value: &str, config: &Config) -> Privacy {
+    match value {
         "" => config.privacy,
         "no-training" => Privacy::NoTraining,
         _ => Privacy::Zdr,
@@ -393,7 +394,7 @@ pub fn prepare(
         } else {
             config.max_output_tokens
         },
-        privacy: selected_privacy(args, config),
+        privacy: selected_privacy(&args.privacy, config),
         providers: providers.clone(),
         session_id: session
             .as_ref()
@@ -1036,6 +1037,7 @@ fn provider_note(prepared: &Prepared) -> String {
         ProviderSource::Model => "from -m",
         ProviderSource::Option => "from -p",
         ProviderSource::Saved => "saved",
+        ProviderSource::Preflight => "preflight",
     };
     format!(
         ", providers {} ({source})",
@@ -1110,6 +1112,29 @@ pub fn cmd_ask(args: &AskArgs, config: &Config, http: &Http<'_>) -> i32 {
         Ok(prepared) => prepared,
         Err(error) => return report(&error),
     };
+    if args.preflight {
+        if let Err(error) = crate::health::preflight(
+            http,
+            &prepared.model,
+            &prepared.providers,
+            selected_privacy(&args.privacy, config),
+            args.preflight_strict,
+            &mut prepared.request.body,
+        ) {
+            return report(&error);
+        }
+        if let Some(only) = prepared.request.body["provider"]["only"].as_array() {
+            let effective: Vec<String> = only
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            if effective != prepared.providers {
+                prepared.providers = effective;
+                prepared.provider_source = ProviderSource::Preflight;
+            }
+        }
+    }
     let cost_log = cost_log_for(config);
     let (call_id, answer_path, mut sink, pending) =
         match open_call(args, config, &prepared, &cost_log) {

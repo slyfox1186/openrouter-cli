@@ -26,6 +26,8 @@ const QUESTION_INPUTS: &[&str] = &[
     "privacy",
     "provider",
     "any-provider",
+    "preflight",
+    "preflight-strict",
     "group",
     "expect-model-id",
     "session",
@@ -45,6 +47,8 @@ pub struct AskArgs {
     pub privacy: String,
     pub providers: Vec<String>,
     pub any_provider: bool,
+    pub preflight: bool,
+    pub preflight_strict: bool,
     pub group: String,
     /// Internal: a group member refuses to send unless -m resolves to exactly this id.
     pub expect_model_id: String,
@@ -67,8 +71,19 @@ pub struct ShowFilters {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthArgs {
+    pub name: String,
+    pub tags: Vec<String>,
+    pub privacy: String,
+    pub probe: bool,
+    pub timeout: u64,
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Invocation {
     Ask(Box<AskArgs>),
+    Health(HealthArgs),
     Find {
         name: String,
         refresh: bool,
@@ -144,6 +159,35 @@ pub enum Refusal {
 fn model_commands() -> Vec<Command> {
     let help = "OPTIONS";
     vec![
+        Command::new(
+            "health",
+            "Show recent public endpoint metrics. Use --probe for a paid live check.",
+            help,
+        )
+        .positional(
+            Positional::new("model", "Model id, alias or name, optionally with :TAG").required(),
+        )
+        .option(
+            Opt::value("-p,--provider", "Filter by route tag or base provider.")
+                .repeatable()
+                .value_name("TAG"),
+        )
+        .option(
+            Opt::value(
+                "--privacy",
+                "Probe and eligibility policy. Defaults to configured privacy.",
+            )
+            .check(Check::OneOf(&["zdr", "no-training"])),
+        )
+        .option(Opt::flag(
+            "--probe",
+            "Send one potentially billable test to one explicit exact tag.",
+        ))
+        .option(
+            Opt::value("--timeout", "Probe time limit in seconds. Default: 15.")
+                .check(Check::WholeNumber { min: 1, max: 120 }),
+        )
+        .option(Opt::flag("--json", "Print a versioned JSON report.")),
         Command::new("find", "List models matching words", help)
             .option(Opt::flag("--refresh", "Refetch the catalog first"))
             .positional(Positional::new("name", "Words to match").required()),
@@ -227,6 +271,8 @@ fn question_options() -> Vec<Opt> {
         Opt::value("-p,--provider", "Override the provider pin. Use a tag from show (repeatable).")
             .repeatable()
             .value_name("TAG"),
+        Opt::flag("--preflight", "Check recent route health before sending a single question."),
+        Opt::flag("--preflight-strict", "Require healthy routes and successful metadata lookup with --preflight."),
         Opt::flag("--any-provider", "Skip the provider pin. Privacy rules still apply."),
         Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention."))
             .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
@@ -444,6 +490,10 @@ pub fn root_help() -> HelpContent {
                 r#"openrouter-cli -m openai/gpt-4o "What is FP8?""#,
             ),
             example(
+                "Inspect recent provider health",
+                "openrouter-cli health qwen/qwen3-32b --json",
+            ),
+            example(
                 "List FP8 endpoints with zero data retention",
                 "openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on",
             ),
@@ -485,6 +535,8 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
         privacy: root.value("privacy"),
         providers: root.values("provider"),
+        preflight: root.flag("preflight"),
+        preflight_strict: root.flag("preflight-strict"),
         any_provider: root.flag("any-provider"),
         group: root.value("group"),
         expect_model_id: root.value("expect-model-id"),
@@ -506,6 +558,30 @@ fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
              subcommand name after --"
                 .to_owned(),
         ));
+    }
+    if ask.preflight_strict && !ask.preflight {
+        return Err(Refusal::Grammar(
+            "--preflight-strict requires --preflight".into(),
+        ));
+    }
+    if ask.preflight && !ask.group.is_empty() {
+        return Err(Refusal::Grammar(
+            "--preflight is unavailable for group questions".into(),
+        ));
+    }
+    let leaf = root.leaf();
+    if leaf.path.ends_with(" health") {
+        if leaf.given_count("timeout") > 0 && !leaf.flag("probe") {
+            return Err(Refusal::Grammar("--timeout requires --probe".into()));
+        }
+        let provider_count = leaf.given_count("provider");
+        if leaf.flag("probe")
+            && (provider_count > 1 || (provider_count == 0 && !leaf.value("model").contains(':')))
+        {
+            return Err(Refusal::Grammar(
+                "--probe requires an exact provider tag".into(),
+            ));
+        }
     }
     if !command_used && ask.query.is_empty() {
         return Err(Refusal::Grammar("missing query; see --help".to_owned()));
@@ -529,6 +605,14 @@ fn invocation(root: &Matches<'_>, ask: AskArgs) -> Invocation {
     };
     let since = leaf.value("since");
     match names {
+        ["health"] => Invocation::Health(HealthArgs {
+            name: leaf.value("model"),
+            tags: leaf.values("provider"),
+            privacy: leaf.value("privacy"),
+            timeout: leaf.value("timeout").parse().unwrap_or(15),
+            probe: leaf.flag("probe"),
+            json: leaf.flag("json"),
+        }),
         ["find"] => Invocation::Find {
             name: leaf.value("name"),
             refresh: leaf.flag("refresh"),

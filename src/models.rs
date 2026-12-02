@@ -9,8 +9,8 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::account::{parse_json, parse_json_as};
@@ -81,6 +81,7 @@ pub struct ModelInfo {
     pub context_length: i64,
     /// `top_provider.max_completion_tokens`
     pub max_completion_tokens: Option<i64>,
+    pub open_weights: Option<bool>,
     pub has_reasoning: bool,
     pub reasoning_mandatory: bool,
     pub effort_support: EffortSupport,
@@ -109,7 +110,7 @@ pub enum Resolution {
 }
 
 /// One provider endpoint of a model, from GET /api/v1/models/{id}/endpoints.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Endpoint {
     /// Routing slug, e.g. "google-vertex/global"; accepted by --provider.
     pub tag: String,
@@ -122,8 +123,22 @@ pub struct Endpoint {
     pub service_tier: Option<String>,
     pub quantization: String,
     pub safety_retention: bool,
-    /// 0 is normal; OpenRouter reports negative values for degraded endpoints.
-    pub status: i32,
+    /// OpenRouter reports zero for normal service. Missing status provides no health evidence.
+    pub status: Option<i32>,
+    pub uptime_last_5m: Option<f64>,
+    pub uptime_last_30m: Option<f64>,
+    pub uptime_last_1d: Option<f64>,
+    pub latency_last_30m: Percentiles,
+    pub throughput_last_30m: Percentiles,
+    pub zdr: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+pub struct Percentiles {
+    pub p50: Option<f64>,
+    pub p75: Option<f64>,
+    pub p90: Option<f64>,
+    pub p99: Option<f64>,
 }
 
 /// `-m MODEL:TAG`: the model reference and the provider tag after its last colon.
@@ -176,7 +191,7 @@ fn string_array(value: Option<&Value>) -> Vec<String> {
 // the wrong shape is read as absent, and a repeated key keeps its last value.
 // ---------------------------------------------------------------------------------------------
 
-const MODEL_FIELDS: [&str; 11] = [
+const MODEL_FIELDS: [&str; 12] = [
     "id",
     "name",
     "canonical_slug",
@@ -184,6 +199,7 @@ const MODEL_FIELDS: [&str; 11] = [
     "context_length",
     "top_provider",
     "alias_target",
+    "hugging_face_id",
     "supported_parameters",
     "expiration_date",
     "pricing",
@@ -426,6 +442,11 @@ fn parse_model(entry: &Value) -> Option<ModelInfo> {
     let mut model = ModelInfo {
         id,
         name: string_member(entry, "name").unwrap_or_default(),
+        open_weights: match entry.get("hugging_face_id") {
+            Some(Value::String(id)) => Some(!id.is_empty()),
+            Some(Value::Null) => Some(false),
+            _ => None,
+        },
         canonical_slug: string_member(entry, "canonical_slug").unwrap_or_default(),
         created: integer_member(entry, "created").unwrap_or(0),
         context_length: integer_member(entry, "context_length").unwrap_or(0),
@@ -457,12 +478,21 @@ fn finish_catalog(data: Option<Vec<ModelInfo>>) -> Result<Vec<ModelInfo>> {
     Ok(models)
 }
 
-// OpenRouter's status codes are small integers; a value outside i32 is malformed and read as
-// normal (0).
-fn status_member(object: &Value) -> i32 {
-    integer_member(object, "status")
-        .and_then(|status| i32::try_from(status).ok())
-        .unwrap_or(0)
+fn uptime(object: &Value, key: &str) -> Option<f64> {
+    object
+        .get(key)?
+        .as_f64()
+        .filter(|value| (0.0..=100.0).contains(value))
+}
+
+fn percentiles(object: &Value, key: &str) -> Percentiles {
+    let number = |field: &str| object.get(key)?.get(field)?.as_f64().filter(|v| *v >= 0.0);
+    Percentiles {
+        p50: number("p50"),
+        p75: number("p75"),
+        p90: number("p90"),
+        p99: number("p99"),
+    }
 }
 
 fn parse_endpoint(entry: &Value) -> Option<Endpoint> {
@@ -478,7 +508,13 @@ fn parse_endpoint(entry: &Value) -> Option<Endpoint> {
         quantization: string_member(entry, "quantization").unwrap_or_else(|| "unknown".to_owned()),
         service_tier: string_member(entry, "service_tier"),
         safety_retention: false,
-        status: status_member(entry),
+        status: integer_member(entry, "status").and_then(|value| i32::try_from(value).ok()),
+        uptime_last_5m: uptime(entry, "uptime_last_5m"),
+        uptime_last_30m: uptime(entry, "uptime_last_30m"),
+        uptime_last_1d: uptime(entry, "uptime_last_1d"),
+        latency_last_30m: percentiles(entry, "latency_last_30m"),
+        throughput_last_30m: percentiles(entry, "throughput_last_30m"),
+        zdr: None,
     })
 }
 
@@ -698,7 +734,7 @@ fn render_row<const COLUMNS: usize>(row: &[String; COLUMNS], widths: &[usize; CO
 }
 
 /// Left-aligned columns sized to their widest cell; the first row is the header.
-fn render_table<const COLUMNS: usize>(rows: &[[String; COLUMNS]]) -> String {
+pub(crate) fn render_table<const COLUMNS: usize>(rows: &[[String; COLUMNS]]) -> String {
     let mut widths = [0_usize; COLUMNS];
     for row in rows {
         for (width, cell) in widths.iter_mut().zip(row) {
@@ -732,9 +768,9 @@ fn endpoint_notes(endpoint: &Endpoint) -> String {
             "; Safety Retention"
         };
     }
-    if endpoint.status != 0 {
+    if let Some(status) = endpoint.status.filter(|status| *status != 0) {
         let separator = if notes.is_empty() { "" } else { "; " };
-        notes += &format!("{separator}status {}", endpoint.status);
+        notes += &format!("{separator}status {status}");
     }
     notes
 }
@@ -905,7 +941,13 @@ pub fn parse_catalog(json_text: &str) -> Result<Vec<ModelInfo>> {
 }
 
 pub fn parse_endpoints(json_text: &str) -> Result<Vec<Endpoint>> {
-    let document = parse_json(json_text.as_bytes());
+    read_endpoints(json_text.as_bytes(), None)
+}
+
+/// Health decisions require every routing tag. An unreadable row could hide another route
+/// matched by the same provider prefix. `show` can still display the rows it understands.
+pub(crate) fn read_endpoints(bytes: &[u8], model_id: Option<&str>) -> Result<Vec<Endpoint>> {
+    let document = parse_json(bytes);
     let entries = document
         .as_ref()
         .and_then(|document| document.get("data"))
@@ -917,6 +959,35 @@ pub fn parse_endpoints(json_text: &str) -> Result<Vec<Endpoint>> {
             "the model endpoints response has no data.endpoints array",
         );
     };
+    if let Some(model_id) = model_id {
+        if document
+            .as_ref()
+            .and_then(|d| d["data"]["id"].as_str())
+            .is_some_and(|id| id != model_id)
+        {
+            return fail(
+                Exit::Api,
+                "the endpoints response describes a different model",
+            );
+        }
+        return entries
+            .iter()
+            .map(|entry| {
+                parse_endpoint(entry)
+                    .filter(|e| {
+                        check_provider_tag(&e.tag).is_ok()
+                            && e.tag.split('/').all(|segment| !segment.is_empty())
+                            && e.tag.chars().all(|c| !c.is_whitespace() && !c.is_control())
+                    })
+                    .ok_or_else(|| {
+                        Error::new(
+                            Exit::Api,
+                            "invalid provider tag in the model endpoints response",
+                        )
+                    })
+            })
+            .collect();
+    }
     Ok(entries.iter().filter_map(parse_endpoint).collect())
 }
 
@@ -928,7 +999,17 @@ pub fn filter_endpoints_by_zdr(
     model_id: &str,
     compatible: bool,
 ) -> Result<()> {
-    let document = parse_json(json_text.as_bytes());
+    mark_endpoints_by_zdr(endpoints, json_text.as_bytes(), model_id)?;
+    endpoints.retain(|endpoint| endpoint.zdr == Some(compatible));
+    Ok(())
+}
+
+pub(crate) fn mark_endpoints_by_zdr(
+    endpoints: &mut [Endpoint],
+    bytes: &[u8],
+    model_id: &str,
+) -> Result<()> {
+    let document = parse_json(bytes);
     let Some(entries) = document
         .as_ref()
         .and_then(|document| document.get("data"))
@@ -952,15 +1033,15 @@ pub fn filter_endpoints_by_zdr(
                 "invalid tag or safety retention in the ZDR endpoints response",
             );
         };
-        safety_retention_by_tag.insert(tag, safety);
+        *safety_retention_by_tag.entry(tag).or_insert(false) |= safety;
     }
     for endpoint in endpoints.iter_mut() {
+        endpoint.zdr = Some(safety_retention_by_tag.contains_key(&endpoint.tag));
         endpoint.safety_retention = safety_retention_by_tag
             .get(&endpoint.tag)
             .copied()
             .unwrap_or(false);
     }
-    endpoints.retain(|endpoint| safety_retention_by_tag.contains_key(&endpoint.tag) == compatible);
     Ok(())
 }
 

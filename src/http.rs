@@ -111,6 +111,18 @@ pub const fn http_success(status: u16) -> bool {
     status >= 200 && status <= 299
 }
 
+/// One provider probe. Headers received before a broken body remain available for accounting.
+#[derive(Debug, Default)]
+pub struct HealthResponse {
+    pub status: Option<u16>,
+    pub body: Vec<u8>,
+    pub generation_id: Option<String>,
+    pub cache_status: Option<String>,
+    pub retry_after: Option<u64>,
+    pub timed_out: bool,
+    pub error: Option<Error>,
+}
+
 /// What a streamed call reports while it runs.
 pub trait StreamHandler {
     /// The `X-Generation-Id` response header, when it is a valid identifier.
@@ -294,12 +306,14 @@ enum Event {
         status: u16,
         event_stream: bool,
         generation_id: Option<String>,
+        cache_status: Option<String>,
         retry_after: Option<u64>,
     },
     Body(Zeroizing<Vec<u8>>),
     Done,
     Failed {
         retryable: bool,
+        timed_out: bool,
         message: String,
     },
 }
@@ -313,8 +327,8 @@ struct Outgoing {
     body: Option<Vec<u8>>,
     /// Counts the body bytes the connection has taken.
     sent: Arc<AtomicU64>,
-    /// Shared GET workers spend only the time remaining in the caller's window.
-    get_deadline: Option<Instant>,
+    /// A bounded worker spends only the time remaining in the caller's window.
+    deadline: Option<Instant>,
 }
 
 impl Outgoing {
@@ -343,7 +357,7 @@ impl Outgoing {
 
 /// Runs one request to its end, or until nobody is listening any more.
 fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
-    let deadline = outgoing.get_deadline;
+    let deadline = outgoing.deadline;
     let sent = outgoing.into_request().and_then(|request| match deadline {
         Some(deadline) => {
             let limit = deadline.saturating_duration_since(Instant::now());
@@ -364,6 +378,7 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
         Err(error) => {
             let failed = Event::Failed {
                 retryable: retryable_failure(&error),
+                timed_out: matches!(error, ureq::Error::Timeout(_)),
                 message: describe(&error),
             };
             let _ = events.send(failed);
@@ -384,6 +399,7 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
         status,
         event_stream: is_event_stream(status, headers),
         generation_id,
+        cache_status: response_cache_status(headers),
         retry_after: retry_after_seconds(headers),
     };
     if events.send(head).is_err() {
@@ -405,6 +421,7 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             Err(error) => Event::Failed {
                 retryable: true,
+                timed_out: error.kind() == ErrorKind::TimedOut,
                 message: describe_body(&error),
             },
         };
@@ -453,6 +470,7 @@ impl Transfer {
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => Some(Event::Failed {
                 retryable: false,
+                timed_out: false,
                 message: "the transfer stopped without a result".to_owned(),
             }),
         }
@@ -465,6 +483,28 @@ impl Drop for Transfer {
             agent.shutdown();
         }
     }
+}
+
+/// Multiple or unrecognized cache headers cannot establish a fresh provider response.
+fn response_cache_status(headers: &HeaderMap) -> Option<String> {
+    if headers.contains_key("x-openrouter-cache-age")
+        || headers.contains_key("x-openrouter-cache-source-id")
+    {
+        return Some("HIT".into());
+    }
+    let mut values = headers.get_all("x-openrouter-cache-status").iter();
+    let first = values.next()?;
+    let value = first.as_bytes().trim_ascii();
+    let status = if values.next().is_some() {
+        "UNKNOWN"
+    } else if value.eq_ignore_ascii_case(b"HIT") {
+        "HIT"
+    } else if value.eq_ignore_ascii_case(b"MISS") {
+        "MISS"
+    } else {
+        "UNKNOWN"
+    };
+    Some(status.to_owned())
 }
 
 /// Seconds named by a Retry-After header: a whole number, or an HTTP date relative to now.
@@ -720,7 +760,9 @@ impl<'a> Http<'a> {
                         body,
                     });
                 }
-                Some(Event::Failed { retryable, message }) => {
+                Some(Event::Failed {
+                    retryable, message, ..
+                }) => {
                     return Ok(Attempt::Failed { retryable, message });
                 }
             }
@@ -837,7 +879,7 @@ impl<'a> Http<'a> {
             headers: self.base_headers(key)?,
             body: None,
             sent: Arc::default(),
-            get_deadline: Some(deadline),
+            deadline: Some(deadline),
         };
         match self.pooled_agent() {
             Ok(agent) => Self::perform(
@@ -871,6 +913,128 @@ impl<'a> Http<'a> {
         })
     }
 
+    /// One public metadata request within the probe's budget, without retries or backoff.
+    pub fn health_get(&self, path: &str, deadline: Instant) -> Result<HttpResponse> {
+        let response = self.health_request(path, None, deadline)?;
+        if let Some(error) = response.error {
+            return Err(error);
+        }
+        let status = response
+            .status
+            .ok_or_else(|| Error::new(Exit::Api, "metadata response has no HTTP status"))?;
+        Ok(HttpResponse {
+            status,
+            body: response.body,
+        })
+    }
+
+    /// Err means no transfer was started. Once started the probe may have been billed.
+    pub fn health_post(&self, body: String, deadline: Instant) -> Result<HealthResponse> {
+        self.health_request("/chat/completions", Some(body), deadline)
+    }
+
+    fn health_request(
+        &self,
+        path: &str,
+        body: Option<String>,
+        deadline: Instant,
+    ) -> Result<HealthResponse> {
+        let deadline = deadline.min(Instant::now() + self.total_limit());
+        if interrupt_requested() {
+            return Err(interrupted());
+        }
+        if Instant::now() >= deadline {
+            return fail(Exit::Api, "provider health deadline expired before sending");
+        }
+        let (method, auth, mut limit) = if body.is_some() {
+            (Method::POST, Auth::Inference, MAX_ERROR_BODY_BYTES)
+        } else {
+            (Method::GET, Auth::None, MAX_GET_BODY_BYTES)
+        };
+        if let Err(cause) = &self.proxy {
+            return fail(Exit::Config, cause.clone());
+        }
+        let mut headers = self.base_headers(self.key_for(auth)?)?;
+        if let Some(ua) = std::env::var("USER_AGENT").ok().filter(|ua| !ua.is_empty()) {
+            headers.insert(ureq::http::header::USER_AGENT, header_value(&ua)?);
+        }
+        headers.insert(ACCEPT, JSON_TYPE);
+        if method == Method::POST {
+            headers.insert(CONTENT_TYPE, JSON_TYPE);
+            headers.insert(METADATA_HEADER, HeaderValue::from_static("enabled"));
+            headers.insert("x-openrouter-cache", HeaderValue::from_static("false"));
+        }
+        let outgoing = Outgoing {
+            method,
+            uri: self.uri(path)?,
+            headers,
+            body: body.map(String::into_bytes),
+            sent: Arc::default(),
+            deadline: Some(deadline),
+        };
+        // A fresh connection prevents even the HTTP library's replay of a stale pooled GET.
+        let agent = self
+            .own_agent()
+            .map_err(|cause| Error::new(Exit::Api, cause))?;
+        let transfer = Transfer::start(Connection::Own(agent), outgoing)
+            .map_err(|_| Error::new(Exit::Api, "could not start provider health transfer"))?;
+        let mut response = HealthResponse::default();
+        loop {
+            if interrupt_requested() {
+                response.error = Some(interrupted());
+                break;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                response.timed_out = true;
+                response.error = Some(Error::new(Exit::Api, "provider health deadline expired"));
+                break;
+            }
+            match transfer.next(remaining.min(TICK)) {
+                None => {}
+                Some(Event::Head {
+                    status,
+                    generation_id,
+                    cache_status,
+                    retry_after,
+                    ..
+                }) => {
+                    response.status = Some(status);
+                    response.generation_id = generation_id;
+                    response.cache_status = cache_status;
+                    response.retry_after = retry_after;
+                    if !http_success(status) {
+                        limit = limit.min(MAX_ERROR_BODY_BYTES);
+                    }
+                }
+                Some(Event::Body(chunk)) => {
+                    if chunk.len() > limit - response.body.len() {
+                        response.error = Some(Error::new(
+                            Exit::Api,
+                            "provider health response exceeds size limit",
+                        ));
+                        break;
+                    }
+                    response.body.extend_from_slice(&chunk);
+                }
+                Some(Event::Done) => break,
+                Some(Event::Failed { timed_out, .. }) => {
+                    response.timed_out = timed_out;
+                    response.error = Some(Error::new(
+                        Exit::Api,
+                        if timed_out {
+                            "provider health transfer timed out"
+                        } else {
+                            "provider health transfer failed"
+                        },
+                    ));
+                    break;
+                }
+            }
+        }
+        Ok(response)
+    }
+
     /// POST `base_url + path` with a JSON body, reading a bounded JSON response. One attempt
     /// only: the login exchange code is single-use, so a retry after an ambiguous failure
     /// could never succeed and would hide the first error. Returns the body for 2xx;
@@ -890,7 +1054,7 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body.into_bytes()),
             sent: Arc::default(),
-            get_deadline: None,
+            deadline: None,
         };
         let deadline = Instant::now() + GET_TIMEOUT;
         let agent = self
@@ -990,7 +1154,7 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body),
             sent: Arc::clone(sent),
-            get_deadline: None,
+            deadline: None,
         })
     }
 }

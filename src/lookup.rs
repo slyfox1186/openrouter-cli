@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::auth::percent_encode;
 use crate::config::Config;
 use crate::error::{Exit, Result, fail};
 use crate::http::{Auth, GetOptions, Http};
@@ -14,6 +15,26 @@ use crate::models::{
 use crate::term::{diagnostic, display_metadata, write_stderr};
 
 const SECONDS_PER_HOUR: u64 = 3600;
+
+/// The endpoint API takes exactly two path segments. A catalog id is remote data and cannot
+/// supply URL delimiters or dot segments.
+pub(crate) fn endpoint_path(model_id: &str) -> Result<String> {
+    let valid = |value: &str| !matches!(value, "" | "." | "..") && !value.contains('/');
+    let Some((author, slug)) = model_id
+        .split_once('/')
+        .filter(|(author, slug)| valid(author) && valid(slug))
+    else {
+        return fail(
+            Exit::Api,
+            "the model id does not contain valid author and slug segments",
+        );
+    };
+    Ok(format!(
+        "/models/{}/{}/endpoints",
+        percent_encode(author),
+        percent_encode(slug)
+    ))
+}
 
 /// The catalog from the cache, refetched when it is older than the configured age. A cache
 /// used because the refetch failed is announced.

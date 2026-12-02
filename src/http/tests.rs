@@ -1017,7 +1017,7 @@ fn get_for_worker_test(http: &Http<'_>, deadline: Instant) -> Outgoing {
         headers: HeaderMap::new(),
         body: None,
         sent: Arc::default(),
-        get_deadline: Some(deadline),
+        deadline: Some(deadline),
     }
 }
 
@@ -1087,4 +1087,104 @@ fn a_reply_that_is_not_utf8_is_kept_as_received_and_refused_where_text_is_needed
         .expect_err("not text");
     assert_eq!(error.code, Exit::Api);
     assert_eq!(error.message, "GET /models: the response is not UTF-8 text");
+}
+
+#[test]
+fn health_get_is_public_and_does_not_retry_a_503() {
+    let server = Server::new(vec![Reply::now(response(
+        503,
+        "application/json",
+        b"private upstream message",
+        "Retry-After: 60\r\n",
+    ))]);
+    let config = server.config();
+    let response = client(&config)
+        .health_get("/models", Instant::now() + LOOKUP_WINDOW)
+        .unwrap();
+    assert_eq!(response.status, 503);
+    assert_eq!(response.body, b"private upstream message");
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(!has_field(&requests[0], "authorization"));
+}
+
+#[test]
+fn health_post_preserves_headers_on_a_broken_response_and_sends_once() {
+    let mut wire = response(
+        429,
+        "application/json",
+        b"partial!",
+        "Retry-After: 7\r\nX-Generation-Id: gen-probe\r\nX-OpenRouter-Cache-Status: HiT\r\n",
+    );
+    wire.pop();
+    let server = Server::new(vec![Reply::now(wire)]);
+    let config = server.config();
+    let response = client(&config)
+        .health_post("{}".to_owned(), Instant::now() + LOOKUP_WINDOW)
+        .unwrap();
+    assert_eq!(response.status, Some(429));
+    assert_eq!(response.retry_after, Some(7));
+    assert_eq!(response.generation_id.as_deref(), Some("gen-probe"));
+    assert_eq!(response.cache_status.as_deref(), Some("HIT"));
+    assert!(!response.timed_out);
+    assert_eq!(
+        response.error.unwrap().message,
+        "provider health transfer failed"
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].starts_with("POST /chat/completions "));
+    assert!(requests[0].contains("authorization: Bearer test-key\r\n"));
+    assert!(requests[0].contains("x-openrouter-metadata: enabled\r\n"));
+    assert!(requests[0].contains("accept: application/json\r\n"));
+    assert!(requests[0].contains("x-openrouter-cache: false\r\n"));
+}
+
+#[test]
+fn health_deadline_ends_a_wait_and_prevents_later_requests() {
+    let (listener, port) = listen();
+    let config = config_for(port);
+    let http = client(&config);
+    let server = std::thread::spawn(move || {
+        let mut stream = accept_with_deadline(&listener);
+        receive_request(&mut stream);
+        time_until_closed(&mut stream, LOOKUP_LIMIT)
+    });
+    let deadline = Instant::now() + Duration::from_millis(400);
+    let response = http
+        .health_post("{}".to_owned(), deadline)
+        .expect("started");
+    assert!(response.timed_out, "{response:?}");
+    assert!(response.error.is_some());
+    assert!(
+        server
+            .join()
+            .unwrap()
+            .is_some_and(|elapsed| elapsed < LOOKUP_WINDOW)
+    );
+
+    let server = Server::new(Vec::new());
+    let config = server.config();
+    let http = client(&config);
+    assert!(http.health_get("/models", deadline).is_err());
+    assert!(http.health_post("{}".to_owned(), deadline).is_err());
+    set_interrupt_for_test(true);
+    let result = http.health_post("{}".to_owned(), Instant::now() + LOOKUP_LIMIT);
+    set_interrupt_for_test(false);
+    assert_eq!(result.unwrap_err().code, Exit::Interrupted);
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn hit_only_headers_prevent_false_live_results() {
+    for key in ["x-openrouter-cache-age", "x-openrouter-cache-source-id"] {
+        let mut headers = HeaderMap::new();
+        headers.insert(key, HeaderValue::from_static("1"));
+        assert_eq!(response_cache_status(&headers).as_deref(), Some("HIT"));
+        headers.insert(
+            "x-openrouter-cache-status",
+            HeaderValue::from_static("MISS"),
+        );
+        assert_eq!(response_cache_status(&headers).as_deref(), Some("HIT"));
+    }
 }

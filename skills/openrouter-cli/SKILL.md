@@ -99,6 +99,19 @@ works.
 - If OpenRouter finds no endpoint for the request, the call exits `5` with a hint. Under the
   default `zdr` privacy the pinned provider may lack a ZDR endpoint; see Privacy below.
 
+## Checking a route
+
+Use `health MODEL --json` for inference-free recent endpoint metrics. Copy the actual route
+tag from the output. A passive listing can succeed even when all routes look unhealthy.
+For a single question, `--preflight` checks fresh metadata before sending the question,
+history or files. A metadata outage produces a warning and preserves routing. Add
+`--preflight-strict` to require healthy evidence. Groups do not accept these flags.
+
+Only use `health MODEL -p TAG --probe` when the user explicitly requests the paid test.
+The billing rules apply. It sends a fixed message with up to 64 output tokens and retains
+the effective privacy setting. A timeout may incur a charge. Inspect `spend` and use
+`spend --resolve` for unknown charges with a generation ID. Never automatically replay a probe.
+
 ## Sending a question
 
 Options come first and the query comes last. After the billing checks, choose the command that

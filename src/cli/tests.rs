@@ -42,14 +42,13 @@ macro_rules! help_page {
 
 /// Unchanged pages at widths 40, 60, 80 and 100, then in color at 80.
 /// The refreshed overview and default descriptions have their own CLI assertions.
-const HELP_PAGES: [(&str, [&str; 5]); 24] = [
+const HELP_PAGES: [(&str, [&str; 5]); 23] = [
     help_page!("root_find"),
     help_page!("root_save"),
     help_page!("root_remove"),
     help_page!("root_list"),
     help_page!("root_pin"),
     help_page!("root_unpin"),
-    help_page!("root_models"),
     help_page!("root_models_find"),
     help_page!("root_models_save"),
     help_page!("root_models_remove"),
@@ -299,6 +298,8 @@ fn question_with_every_option() {
         "--provider",
         "together",
         "--any-provider",
+        "--preflight",
+        "--preflight-strict",
         "--privacy",
         "no-training",
         "--expect-model-id",
@@ -320,6 +321,8 @@ fn question_with_every_option() {
             privacy: "no-training".to_owned(),
             providers: words(&["deepinfra", "together"]),
             any_provider: true,
+            preflight: true,
+            preflight_strict: true,
             group: String::new(),
             expect_model_id: "openai/gpt-4o".to_owned(),
             session: "s1".to_owned(),

@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.15](https://img.shields.io/badge/version-0.1.15-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.17](https://img.shields.io/badge/version-0.1.17-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.15`.
+You should see `openrouter-cli 0.1.17`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -142,7 +142,7 @@ openrouter-cli status
 
 After the first line, paste the key and press <kbd>Enter</kbd>. It lasts until you close that terminal. `status` shows `API key: from OPENROUTER_API_KEY`.
 
-A saved key is used first, so run `openrouter-cli logout` if you want the variable to take over. Only questions, `status`, `account balance` and `spend --resolve` use it; the Management key commands still need a saved Management key.
+A saved key is used first, so run `openrouter-cli logout` if you want the variable to take over. Questions, explicit health probes, `status`, `account balance` and `spend --resolve` use it; the Management key commands still need a saved Management key.
 
 **An environment variable is not encrypted.** Other programs you run can read it, so use `login` where it works. Never put a key on a command line or in the settings file; the program refuses a key it finds there.
 
@@ -309,11 +309,56 @@ If some members fail, the others' answers are still shown. **Never run the whole
 openrouter-cli -m reviewer -- "--force: is this flag safe?"
 ```
 
+## Check provider health
+
+```bash
+openrouter-cli health MODEL --json
+openrouter-cli models health MODEL -p TAG
+openrouter-cli health MODEL -p TAG --probe --timeout 15
+openrouter-cli -m MODEL:TAG --preflight "Your question"
+openrouter-cli -m MODEL --preflight --preflight-strict "Your question"
+```
+
+`health MODEL` reads fresh public metadata without sending inference or requiring a key.
+Copy a route tag from the listing. The retrieval time tells you when the CLI fetched the
+report. OpenRouter's uptime, latency (seconds to first token), and throughput (tokens per
+second) describe recent traffic. Public ZDR membership and these measurements cannot
+establish eligibility under your account settings.
+
+Five-minute uptime below 80% is unhealthy. From 80% to below 98% it is degraded. A nonzero
+status also counts as degraded unless uptime already shows unhealthy. Healthy requires at
+least 98% and status zero. Insufficient evidence is unknown. A passive listing can therefore
+exit successfully even when every route is unhealthy.
+
+`--preflight` checks the routes eligible under your single question's privacy and provider
+settings before sending it. It skips known unhealthy routes when the restriction can be
+expressed precisely and stops if all eligible routes are unhealthy. Metadata lookups share
+a five-second deadline. If the lookup fails, ordinary preflight warns and proceeds with
+your original routing. Adding `--preflight-strict` requires a successful lookup and a
+route with healthy evidence. For a regional or service-tier route, name its full tag explicitly
+when strict filtering would otherwise opt into that route. Groups do not support preflight. Neither mode runs a probe.
+
+`--probe` sends a potentially **paid** nonstreaming completion using a fixed test message
+and up to 64 output tokens. It requires one explicit, unambiguous endpoint tag. Use
+`--privacy zdr|no-training` to override the configured policy. The probe deadline is 15
+seconds by default and accepts 1 to 120 seconds, subject to shorter configured timeouts.
+A timeout can still incur a charge. `spend` includes probes, and `spend --resolve` can
+look up an unknown charge when a generation ID is available. A probe saves no answer or
+session. A responsive result applies to the tested routing scope and small request.
+It cannot predict how a large or streaming question will perform.
+
+Health uses exit 2 for usage, 4 for model resolution, 5 for unavailable metadata, blocked
+routing or failed checks, 7 for configuration and 8 for interruption. A truncated response
+can exit 6. Exit 9 means probe accounting could not be saved after a potentially paid call.
+Do not automatically retry.
+
 ## What costs money?
 
 | What you run | Cost |
 | --- | --- |
 | A question: `openrouter-cli -m MODEL "..."` | ![Usually paid](https://img.shields.io/badge/Usually%20paid-cf222e?style=flat-square) |
+| `health MODEL` and the metadata step of `--preflight` | Free |
+| `health MODEL -p TAG --probe` | One potentially billed completion |
 | Each follow-up round in a `--session` | ![Usually paid](https://img.shields.io/badge/Usually%20paid-cf222e?style=flat-square) |
 | A group question: `openrouter-cli -g NAME "..."` | ![Usually paid](https://img.shields.io/badge/Usually%20paid-cf222e?style=flat-square), once per member |
 | `find`, `show`, `save`, `remove`, `list`, `pin`, `unpin`, `group add`, `group remove`, `group list` | ![Free](https://img.shields.io/badge/Free-1a7f37?style=flat-square) |
@@ -387,7 +432,7 @@ Run this from the cloned folder:
 
 It builds and installs the program as usual, then creates two links:
 
-- `~/.agents/skills/openrouter-cli` points to the `skills/openrouter-cli` folder in your clone. Codex looks for skills here.
+- `~/.codex/skills/openrouter-cli` points to the `skills/openrouter-cli` folder in your clone. Codex looks for skills here.
 - `~/.claude/skills/openrouter-cli` points to the link above. Claude Code looks for skills here.
 
 Because they are links and not copies, `git pull` updates the skill as well. *Keep the cloned folder where it is*, because the links point into it. The script never replaces a real file or folder that already has one of those names; it stops and tells you instead.
@@ -477,6 +522,7 @@ Everything below is optional detail. Click a heading to open it.
 | --- | --- |
 | `openrouter-cli [OPTIONS] QUERY` | Ask a question. `-` as the query reads it from standard input. |
 | `find [--refresh] WORDS` | List models matching the words. `--refresh` downloads a fresh model list first. |
+| `health MODEL [-p TAG] [--privacy MODE] [--json] [--probe [--timeout N]]` | List recent public endpoint measurements. Add `--probe` with one full tag for a paid test. |
 | `show MODEL [--zdr on\|off] [-q FORMAT]` | Filter provider rows by ZDR compatibility, quantization, or both. Prices, context and output limits, the default output budget, reasoning efforts and provider tags. |
 | `save ALIAS MODEL_ID` | Save a nickname for an exact model ID. A model has one nickname, so a new one replaces the old. |
 | `remove ALIAS` | Delete a saved nickname. |
@@ -496,7 +542,7 @@ Everything below is optional detail. Click a heading to open it.
 | `account credits` | Credits bought and used (Management key). |
 | `account activity [--days N]` | Usage per day, model and provider (Management key). |
 
-`find`, `show`, `save`, `remove`, `list`, `pin` and `unpin` also work with `models` in front, for example `openrouter-cli models save ALIAS MODEL_ID`.
+`find`, `show`, `health`, `save`, `remove`, `list`, `pin` and `unpin` also work with `models` in front, for example `openrouter-cli models save ALIAS MODEL_ID`.
 
 `login` and `auth set` never overwrite a stored key unless you add `--replace`. Keys are checked with OpenRouter before they are stored. Deleting a key from this computer does not delete it at OpenRouter.
 
@@ -519,6 +565,8 @@ Everything below is optional detail. Click a heading to open it.
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |
 | `--max-output-tokens N` | Most tokens the model may write, thinking included, up to the model's own limit. Leave it out to use the default (`OPENROUTER_CLI_MAX_OUTPUT_TOKENS`); a smaller number can cut the answer off while its thinking is still billed. Write the number in plain digits; one with a leading zero, such as `010`, is refused. |
 | `-p`, `--provider TAG` | Use only this provider for this question, replacing a saved one. Copy tags from `show`. Repeat for more. Not combined with `:TAG`. |
+| `--preflight` | Inspect recent public health before sending a single question. |
+| `--preflight-strict` | With `--preflight`, require a successful lookup and healthy evidence. |
 | `--any-provider` | Ignore the saved provider for this question and let OpenRouter choose. Your privacy setting still applies. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
 | `--session NAME` | Keep the conversation under this name for follow-ups. |

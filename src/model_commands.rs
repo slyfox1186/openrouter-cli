@@ -5,7 +5,7 @@ use crate::cli::ShowFilters;
 use crate::config::Config;
 use crate::error::{Exit, Result, fail};
 use crate::http::{Auth, GetOptions, Http};
-use crate::lookup::{catalog_for, resolve_or_report};
+use crate::lookup::{catalog_for, endpoint_path, resolve_or_report};
 use crate::models::{
     Resolution, check_provider_tag, filter_endpoints_by_zdr, format_candidates, format_endpoints,
     format_model, load_aliases, normalize_alias, parse_endpoints, remove_alias, resolve,
@@ -47,8 +47,7 @@ pub fn show(config: &Config, http: &Http<'_>, name: &str, filters: &ShowFilters)
         pinned,
     ));
     let public = GetOptions::with_auth(Auth::None);
-    let mut endpoints =
-        parse_endpoints(&http.get(&format!("/models/{}/endpoints", model.id), public)?)?;
+    let mut endpoints = parse_endpoints(&http.get(&endpoint_path(&model.id)?, public)?)?;
     if !filters.zdr.is_empty() {
         let compatible = filters.zdr == "on";
         let listed = http.get("/endpoints/zdr", public)?;

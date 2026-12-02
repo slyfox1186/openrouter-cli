@@ -142,10 +142,15 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     let server = MockServer::new();
     let sandbox = Sandbox::new(server.port());
 
-    let pages: [(&[&str], &str); 31] = [
+    let pages: [(&[&str], &str); 33] = [
         (
             &[],
             "  openrouter-cli [OPTIONS] QUERY\n  openrouter-cli COMMAND\n",
+        ),
+        (&["health"], "  openrouter-cli health [OPTIONS] MODEL\n"),
+        (
+            &["models", "health"],
+            "  openrouter-cli models health [OPTIONS] MODEL\n",
         ),
         (&["find"], "  openrouter-cli find [OPTIONS] NAME\n"),
         (&["show"], "  openrouter-cli show [OPTIONS] MODEL\n"),
@@ -322,6 +327,7 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     check!(!root.contains("models save"), "{root}");
     let models_page = sandbox.run(["models", "--help"]).out;
     for row in [
+        "  health [OPTIONS] MODEL ",
         "  find [OPTIONS] NAME ",
         "  show [OPTIONS] MODEL ",
         "  save ALIAS MODEL_ID ",

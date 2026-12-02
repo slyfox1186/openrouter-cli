@@ -203,7 +203,7 @@ fn record_error(error: &Value, outcome: &mut StreamOutcome) {
     }
 }
 
-fn record_usage(usage: &Value, totals: &mut Usage) {
+pub(crate) fn record_usage(usage: &Value, totals: &mut Usage) {
     let prompt_details = member(usage, "prompt_tokens_details");
     let completion_details = member(usage, "completion_tokens_details");
     record_known(

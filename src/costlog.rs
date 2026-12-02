@@ -131,6 +131,15 @@ pub fn pending_record(info: &PendingInfo) -> Value {
     Value::Object(record)
 }
 
+pub(crate) fn probe_pending_record(call_id: &str, model: &str, tag: &str, privacy: &str) -> Value {
+    let mut record = record_header("pending", call_id, &utc_now_iso());
+    put(&mut record, "purpose", "health_probe");
+    put(&mut record, "model_id", model);
+    put(&mut record, "requested_provider", tag);
+    put(&mut record, "privacy", privacy);
+    Value::Object(record)
+}
+
 #[must_use]
 pub fn generation_record(info: &GenerationInfo<'_>) -> Value {
     let mut record = record_header("generation", info.call_id, &utc_now_iso());

@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::error::{Exit, Result, fail};
-use crate::models::{EffortSupport, ModelInfo, capped_output_tokens};
+use crate::models::{EffortSupport, Endpoint, ModelInfo, capped_output_tokens};
 use crate::types::{Message, Privacy, Usage};
 
 const EFFORT_NAMES: [&str; 7] = ["max", "xhigh", "high", "medium", "low", "minimal", "none"];
@@ -171,20 +171,20 @@ fn messages_json(messages: &[Message]) -> Value {
         .collect()
 }
 
-fn provider_json(input: &RequestInput<'_>) -> Value {
+fn provider_json<'a>(privacy: Privacy, providers: impl Iterator<Item = &'a str>) -> Value {
     let mut provider = Map::new();
     provider.insert("data_collection".to_owned(), json!("deny"));
     provider.insert("require_parameters".to_owned(), json!(true));
-    if input.privacy == Privacy::Zdr {
+    if privacy == Privacy::Zdr {
         provider.insert("zdr".to_owned(), json!(true));
     }
-    if !input.providers.is_empty() {
-        let mut only: Vec<&str> = Vec::with_capacity(input.providers.len());
-        for slug in &input.providers {
-            if !only.contains(&slug.as_str()) {
-                only.push(slug);
-            }
+    let mut only = Vec::new();
+    for slug in providers {
+        if !only.contains(&slug) {
+            only.push(slug);
         }
+    }
+    if !only.is_empty() {
         provider.insert("only".to_owned(), json!(only));
     }
     Value::Object(provider)
@@ -221,7 +221,10 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
         }
         body.insert("reasoning".to_owned(), Value::Object(reasoning));
     }
-    body.insert("provider".to_owned(), provider_json(input));
+    body.insert(
+        "provider".to_owned(),
+        provider_json(input.privacy, input.providers.iter().map(String::as_str)),
+    );
     body.insert("plugins".to_owned(), plugins_json());
     if let Some(session_id) = &input.session_id {
         body.insert("session_id".to_owned(), json!(session_id));
@@ -231,6 +234,24 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
         effort_sent,
         max_tokens,
     })
+}
+
+pub(crate) fn probe_request(
+    model: &ModelInfo,
+    endpoint: &Endpoint,
+    privacy: Privacy,
+) -> Result<Value> {
+    let max_tokens = output_budget(model, endpoint.max_completion_tokens.unwrap_or(64).min(64))?;
+    let mut provider = provider_json(privacy, std::iter::once(endpoint.tag.as_str()));
+    provider["allow_fallbacks"] = false.into();
+    Ok(json!({
+        "model": model.id,
+        "messages": [{"role": "user", "content": "Reply with OK."}],
+        "stream": false,
+        "max_tokens": max_tokens,
+        "provider": provider,
+        "plugins": plugins_json()
+    }))
 }
 
 fn nonnegative(count: Option<i64>) -> Option<i64> {
