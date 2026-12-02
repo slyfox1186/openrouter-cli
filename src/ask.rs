@@ -851,7 +851,7 @@ fn record_outcome(
             outcome: verdict.outcome.to_owned(),
             served_model: run.outcome.served_model.clone(),
             provider: run.outcome.provider.clone(),
-            usage: run.outcome.usage.clone(),
+            usage: run.outcome.usage,
             finish_reason: run.outcome.finish_reason.clone(),
             error_type: run.outcome.error_type.clone(),
             latency_ms: run.latency_ms,

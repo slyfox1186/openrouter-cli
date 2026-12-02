@@ -1131,7 +1131,10 @@ pub fn load_catalog(
     let fetched =
         fetch(CATALOG_PATH).and_then(|text| parse_catalog(&text).map(|models| (text, models)));
     match fetched {
-        Ok((text, models)) => store_catalog(state_dir, &text, models),
+        // The cache wraps the body in an object, where a byte order mark would be invalid.
+        Ok((text, models)) => {
+            store_catalog(state_dir, text.strip_prefix('\u{feff}').unwrap_or(&text), models)
+        }
         Err(error) if force_refresh => Err(error),
         Err(error) => stale_or(cached, error),
     }

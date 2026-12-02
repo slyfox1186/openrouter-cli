@@ -87,6 +87,11 @@ FORCE=0
 check 'unrelated link protected' reject install_binary
 check 'unrelated link uninstall protected' reject uninstall
 rm -- "$BIN_DIR/openrouter-cli"
+for built in "$ROOT/target/x86_64-unknown-linux-gnu/release" "$ROOT/build/release-clang-23.1.5"; do
+    ln -s "$built/openrouter-cli" "$BIN_DIR/openrouter-cli"
+    check "link into ${built#"$ROOT"/} recognized" owned_binary "$BIN_DIR/openrouter-cli"
+    rm -- "$BIN_DIR/openrouter-cli"
+done
 ln -s /dev/null "$BIN_DIR/.openrouter-cli.sha256"
 FORCE=1
 check 'unsafe receipt refused' reject install_binary
@@ -150,8 +155,10 @@ source "$SOURCE_ROOT/build.sh"
 elf_header='Type: DYN (Position-Independent Executable file)'
 elf_dynamic='0x1e (FLAGS) BIND_NOW
 0x01 (NEEDED) Shared library: [libc.so.6]'
-elf_segments='GNU_RELRO 0x2ae140 R 0x1
-GNU_STACK 0x000000 RW 0'
+relro_line='  GNU_RELRO      0x2ae140 0x00000000002b0140 0x00000000002b0140 0x00cc60 0x00cec0 R   0x1'
+stack_line() { printf '  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 %s 0x10' "$1"; }
+elf_segments="$relro_line
+$(stack_line 'RW ')"
 readelf_status=0
 readelf() {
     case "$1" in
@@ -174,15 +181,20 @@ saved_binary="$BINARY"
 BINARY="$linked"
 linkage() { linkage_check > /dev/null; }
 check 'hardened binary passes the linkage check' linkage
-elf_segments='GNU_STACK 0x000000 RW 0'
+elf_segments="$(stack_line 'RW ')"
 check 'missing RELRO segment fails' reject linkage
-elf_segments='GNU_RELRO 0x2ae140 R 0x1'
+elf_segments="$relro_line"
 check 'missing stack marking fails' reject linkage
-elf_segments='GNU_RELRO 0x2ae140 R 0x1
-GNU_STACK 0x000000 RWE 0'
-check 'executable stack fails' reject linkage
-elf_segments='GNU_RELRO 0x2ae140 R 0x1
-GNU_STACK 0x000000 RW 0'
+for flags in 'RWE' 'R E' '  E'; do
+    elf_segments="$relro_line
+$(stack_line "$flags")"
+    check "executable stack ($flags) fails" reject linkage
+done
+elf_segments="$relro_line
+  GNU_STACK      unreadable"
+check 'unreadable stack flags fail' reject linkage
+elf_segments="$relro_line
+$(stack_line 'RW ')"
 readelf_status=1
 check 'unreadable segment table fails' reject linkage
 readelf_status=0
@@ -193,8 +205,17 @@ elf_dynamic='0x1e (FLAGS) BIND_NOW
 check 'unexpected shared library fails' reject linkage
 BINARY="$saved_binary"
 PATH="$saved_path"
-unset -f readelf linkage
+unset -f readelf linkage stack_line
 source "$SOURCE_ROOT/build.sh"
+
+# Every build step names the target, so a target set in a Cargo configuration file cannot move
+# the binary away from where the checks and the install read it.
+cargo() { printf '%s\n' "$*" >> "$steps"; }
+rm -f -- "$steps"
+JOBS=1 TARGET=test-triple
+lint_check; debug_tests; unit_tests; release_build; release_binary_tests
+check 'every build step names the target' test "$(grep -c -- '--target test-triple' "$steps")" = 5
+unset -f cargo
 
 # Exercise the production check-to-install boundary without invoking builds.
 install_marker="$SCRATCH/install-called"

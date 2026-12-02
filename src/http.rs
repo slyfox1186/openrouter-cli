@@ -364,8 +364,9 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
 enum Connection<'a> {
     /// The shared agent: the connection is kept for the next GET.
     Pooled(&'a Agent),
-    /// An agent of its own, shut down when the caller stops listening, so a request that may
-    /// be billed never keeps uploading or generating after the caller gave up on it.
+    /// An agent of its own, shut down when the caller stops listening. That closes this side's
+    /// connection, so a request that may be billed is not kept open after the caller gave up
+    /// on it; whether the provider then stops working on it is the provider's choice.
     Own(Agent),
 }
 

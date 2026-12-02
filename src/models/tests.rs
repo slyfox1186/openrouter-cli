@@ -475,6 +475,20 @@ fn load_catalog_fetches_once_and_serves_a_fresh_cache() {
 }
 
 #[test]
+fn a_reply_that_starts_with_a_byte_order_mark_still_leaves_a_readable_cache() {
+    let temp = TempState::new();
+    let marked = |_: &str| Ok(format!("\u{feff}{CATALOG_JSON}"));
+    let first = load_catalog(&temp.state(), DAY, &marked, false).expect("first");
+    assert_eq!(first.models.len(), CATALOG_SIZE);
+    // The cache alone answers the next lookup: the server is not reachable any more.
+    let calls = Cell::new(0);
+    let second = load_catalog(&temp.state(), DAY, &failing_fetch(&calls), false).expect("cached");
+    assert_eq!(calls.get(), 0);
+    assert!(!second.stale);
+    assert_eq!(second.models.len(), CATALOG_SIZE);
+}
+
+#[test]
 fn load_catalog_refetches_on_force_refresh() {
     let temp = TempState::new();
     let calls = Cell::new(0);

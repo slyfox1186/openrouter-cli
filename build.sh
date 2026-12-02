@@ -153,8 +153,11 @@ binary_digest() {
 owned_binary() {
     local path="$1" receipt="$BIN_DIR/.openrouter-cli.sha256" recorded actual target
     if [[ -L "$path" ]]; then
+        # A link someone made into this project's own build output is theirs to replace: the
+        # C++ layout of 0.1.14 and earlier, or Cargo's. The script itself installs a copy.
         target="$(readlink -m -- "$path")" || return 1
-        [[ "$target" == "$ROOT"/build/release-clang-*/openrouter-cli ]]
+        [[ "$target" == "$ROOT"/build/release-clang-*/openrouter-cli ||
+            "$target" == "$ROOT"/target/*/release/openrouter-cli ]]
         return
     fi
     [[ -f "$path" ]] || return 1
@@ -341,7 +344,11 @@ linkage_check() {
     stack="$(grep GNU_STACK <<< "$segments")" || {
         echo "the binary does not mark its stack as non-executable"; return 1;
     }
-    [[ "$stack" != *RWE* ]] || { echo "the binary has an executable stack"; return 1; }
+    # The flags are the three characters after the two sizes, such as "RW " or "R E".
+    [[ "$stack" =~ GNU_STACK([[:space:]]+0x[0-9a-f]+){5}[[:space:]]([R ][W ][E ]) ]] || {
+        echo "the stack flags of the binary could not be read"; return 1;
+    }
+    [[ "${BASH_REMATCH[2]}" != *E* ]] || { echo "the binary has an executable stack"; return 1; }
     # Ignore session loader overrides: the binary must work with the normal system loader.
     deps="$(env -u LD_LIBRARY_PATH -u LD_PRELOAD ldd "$BINARY" 2>&1)" || return 1
     printf '%s\n' "$deps"
@@ -353,15 +360,17 @@ linkage_check() {
 }
 
 format_check() { cargo fmt --check; }
-lint_check() { cargo clippy --locked --all-targets -j "$JOBS" -- -D warnings; }
+# Every build step names the target, which overrides a `build.target` in the caller's Cargo
+# configuration, so the binary is always written where the checks and the install read it.
+lint_check() { cargo clippy --locked --target "$TARGET" --all-targets -j "$JOBS" -- -D warnings; }
 # The whole suite on the debug build, which keeps overflow and debug assertions on.
-debug_tests() { cargo test --locked -j "$JOBS"; }
-unit_tests() { cargo test --locked -j "$JOBS" --lib; }
-release_build() { cargo build --locked --release -j "$JOBS"; }
+debug_tests() { cargo test --locked --target "$TARGET" -j "$JOBS"; }
+unit_tests() { cargo test --locked --target "$TARGET" -j "$JOBS" --lib; }
+release_build() { cargo build --locked --target "$TARGET" --release -j "$JOBS"; }
 # The integration suite again, this time driving the binary that will be installed.
 release_binary_tests() {
     local binary="$ROOT/$BINARY"
-    ORCLI_TEST_BINARY="$binary" cargo test --locked -j "$JOBS" --test cli
+    ORCLI_TEST_BINARY="$binary" cargo test --locked --target "$TARGET" -j "$JOBS" --test cli
 }
 
 run_checks() {
@@ -416,12 +425,13 @@ main() {
         return 1
     fi
     [[ -n "$JOBS" ]] || JOBS="$(nproc)"
-    BINARY="target/release/openrouter-cli"
-    # Every cargo step writes where the checks and the install read, whatever the caller's
-    # environment or Cargo configuration names, so they never judge an earlier build's binary.
+    TARGET="$(cargo -vV | sed -n 's/^host: //p')"
+    [[ -n "$TARGET" ]] || { echo "cargo did not report its host target" >&2; return 1; }
+    BINARY="target/$TARGET/release/openrouter-cli"
+    # Every cargo step writes under this directory, whatever the caller's environment or Cargo
+    # configuration names, so the checks never judge an earlier build's binary.
     CARGO_TARGET_DIR="$ROOT/target"
     export CARGO_TARGET_DIR
-    unset CARGO_BUILD_TARGET
     local log_dir="$ROOT/build/logs"
     mkdir -p -- "$log_dir" || return 1
     LOG="$(mktemp "$log_dir/build-$(date -u +%Y-%m-%dT%H%M%SZ)-XXXXXX.log")" || return 1

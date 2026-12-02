@@ -3,7 +3,7 @@
 
 use std::os::unix::ffi::OsStringExt;
 
-use zeroize::Zeroizing;
+use zeroize::Zeroize;
 
 use crate::config::Config;
 use crate::credentials::{KeyKind, find_creds_tool, key_stored, load_key};
@@ -25,15 +25,20 @@ pub fn uses_environment_key(config: &Config) -> Result<bool> {
     Ok(!stored && !environment_key().is_empty())
 }
 
-/// The key in the environment, empty when the variable is unset. The copy read from the
-/// environment is wiped; bytes that are not UTF-8 become U+FFFD, so a malformed key is
-/// refused as one instead of being ignored.
+/// The key in the environment, empty when the variable is unset. A value that is text keeps
+/// its one buffer. One that is not UTF-8 is wiped and stands as a single U+FFFD, so it is
+/// refused as a malformed key instead of being ignored, and no repaired copy of it is made.
 fn environment_key() -> SecretString {
     let Some(value) = std::env::var_os(API_KEY_VARIABLE) else {
         return SecretString::default();
     };
-    let bytes = Zeroizing::new(value.into_vec());
-    SecretString::new(String::from_utf8_lossy(&bytes).into_owned())
+    match String::from_utf8(value.into_vec()) {
+        Ok(text) => SecretString::new(text),
+        Err(error) => {
+            error.into_bytes().zeroize();
+            SecretString::new(char::REPLACEMENT_CHARACTER.to_string())
+        }
+    }
 }
 
 /// The stored API key, or the environment's when none is stored.
