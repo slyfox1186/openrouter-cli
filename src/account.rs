@@ -71,7 +71,11 @@ pub(crate) fn whole_count(value: &Value) -> Option<i64> {
 /// USD with 4 decimals, more for sub-cent amounts so a small charge never prints as $0.0000.
 #[must_use]
 pub fn format_usd(amount: f64) -> String {
-    if amount < 0.0 { format!("-{}", unsigned_money(-amount)) } else { unsigned_money(amount) }
+    if amount < 0.0 {
+        format!("-{}", unsigned_money(-amount))
+    } else {
+        unsigned_money(amount)
+    }
 }
 
 /// GET /key with the inference key: the calling key's own label, usage and limit.
@@ -151,7 +155,10 @@ pub struct ActivityRow {
 // Response text is never quoted: an error body can echo what was sent. `detail` names only
 // fields, JSON types and row numbers.
 fn malformed(path: &str, detail: &str) -> Error {
-    Error::new(Exit::Api, format!("unexpected response from GET {path}: {detail}"))
+    Error::new(
+        Exit::Api,
+        format!("unexpected response from GET {path}: {detail}"),
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -172,7 +179,11 @@ fn response_data(json_text: &[u8], shape: DataShape, path: &str) -> Result<Value
         DataShape::Array => data.is_array(),
     };
     if !matches {
-        let expected = if shape == DataShape::Array { "an array" } else { "an object" };
+        let expected = if shape == DataShape::Array {
+            "an array"
+        } else {
+            "an object"
+        };
         return Err(malformed(
             path,
             &format!("data is {}, expected {expected}", type_name(&data)),
@@ -192,7 +203,10 @@ struct FieldReader<'a> {
 
 impl<'a> FieldReader<'a> {
     const fn new(object: &'a Map<String, Value>) -> Self {
-        Self { object, problem: None }
+        Self {
+            object,
+            problem: None,
+        }
     }
 
     fn finish<T>(self, value: T) -> std::result::Result<T, String> {
@@ -275,7 +289,10 @@ impl<'a> FieldReader<'a> {
     }
 
     fn wrong_type<T>(&mut self, key: &str, value: &Value, expected: &str) -> Option<T> {
-        self.note(format!("field {key} is {}, expected {expected}", type_name(value)));
+        self.note(format!(
+            "field {key} is {}, expected {expected}",
+            type_name(value)
+        ));
         None
     }
 
@@ -294,7 +311,7 @@ pub(crate) fn with_commas(value: i64) -> String {
     let sign = usize::from(digits.starts_with('-'));
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.char_indices() {
-        if index > sign && (digits.len() - index) % 3 == 0 {
+        if index > sign && (digits.len() - index).is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(digit);
@@ -306,7 +323,11 @@ pub(crate) fn with_commas(value: i64) -> String {
 // bit is set.
 fn non_finite_text(amount: f64) -> Option<&'static str> {
     if amount.is_nan() {
-        return Some(if amount.is_sign_negative() { "-nan" } else { "nan" });
+        return Some(if amount.is_sign_negative() {
+            "-nan"
+        } else {
+            "nan"
+        });
     }
     if amount.is_infinite() {
         return Some(if amount < 0.0 { "-inf" } else { "inf" });
@@ -323,7 +344,11 @@ fn dollars(amount: f64, decimals: usize) -> String {
 }
 
 fn strip_fraction_zeros(text: &str) -> &str {
-    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text }
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text
+    }
 }
 
 /// printf's "%g": six significant digits, exponent form when the exponent is below -4 or at
@@ -412,13 +437,15 @@ fn render_table(rows: &[Vec<String>]) -> String {
 }
 
 fn render_fields(fields: &[(&str, String)]) -> String {
-    fields.iter().fold(String::new(), |mut text, (label, value)| {
-        let label = format!("{label}:");
-        text.push_str(&format!("{label:<LABEL_WIDTH$}"));
-        text.push_str(&display_metadata(value));
-        text.push('\n');
-        text
-    })
+    fields
+        .iter()
+        .fold(String::new(), |mut text, (label, value)| {
+            let label = format!("{label}:");
+            text.push_str(&format!("{label:<LABEL_WIDTH$}"));
+            text.push_str(&display_metadata(value));
+            text.push('\n');
+            text
+        })
 }
 
 // -------------------------------------------------------------------------------------------
@@ -429,7 +456,11 @@ fn render_fields(fields: &[(&str, String)]) -> String {
 fn matches_pattern(text: &str, pattern: &str) -> bool {
     text.len() == pattern.len()
         && text.bytes().zip(pattern.bytes()).all(|(got, want)| {
-            if want == b'9' { got.is_ascii_digit() } else { got == want }
+            if want == b'9' {
+                got.is_ascii_digit()
+            } else {
+                got == want
+            }
         })
 }
 
@@ -547,7 +578,9 @@ fn clamp_days(days: i32) -> i32 {
 fn add_into(total: &mut ActivityRow, row: &ActivityRow) {
     total.requests = total.requests.saturating_add(row.requests);
     total.prompt_tokens = total.prompt_tokens.saturating_add(row.prompt_tokens);
-    total.completion_tokens = total.completion_tokens.saturating_add(row.completion_tokens);
+    total.completion_tokens = total
+        .completion_tokens
+        .saturating_add(row.completion_tokens);
     total.reasoning_tokens = total.reasoning_tokens.saturating_add(row.reasoning_tokens);
     total.usage += row.usage;
 }
@@ -613,14 +646,19 @@ pub fn parse_key_status(json_text: impl AsRef<[u8]>) -> Result<KeyStatus> {
         workspace_id: fields.optional_text("workspace_id"),
         is_management_key: fields.flag("is_management_key"),
     };
-    fields.finish(status).map_err(|problem| malformed(KEY_PATH, &problem))
+    fields
+        .finish(status)
+        .map_err(|problem| malformed(KEY_PATH, &problem))
 }
 
 #[must_use]
 pub fn format_key_status(status: &KeyStatus) -> String {
     let fields = [
         ("Key", status.label.clone()),
-        ("Free tier", if status.is_free_tier { "yes" } else { "no" }.to_owned()),
+        (
+            "Free tier",
+            if status.is_free_tier { "yes" } else { "no" }.to_owned(),
+        ),
         ("Used today (UTC)", money_text(status.usage_daily)),
         ("Used this week", money_text(status.usage_weekly)),
         ("Used this month", money_text(status.usage_monthly)),
@@ -648,8 +686,17 @@ pub fn format_keys(keys: &[KeyEntry]) -> String {
         return format!("{text}No API keys.\n");
     }
     let header = [
-        "NAME", "LABEL", "STATUS", "CREATED", "EXPIRES", "TODAY", "WEEK", "MONTH", "TOTAL",
-        "LIMIT", "REMAINING",
+        "NAME",
+        "LABEL",
+        "STATUS",
+        "CREATED",
+        "EXPIRES",
+        "TODAY",
+        "WEEK",
+        "MONTH",
+        "TOTAL",
+        "LIMIT",
+        "REMAINING",
     ];
     let mut rows = vec![header.map(str::to_owned).to_vec()];
     rows.extend(keys.iter().map(|key| {
@@ -683,7 +730,9 @@ pub fn parse_credits(json_text: impl AsRef<[u8]>) -> Result<Credits> {
         total_credits: fields.number("total_credits"),
         total_usage: fields.number("total_usage"),
     };
-    fields.finish(credits).map_err(|problem| malformed(CREDITS_PATH, &problem))
+    fields
+        .finish(credits)
+        .map_err(|problem| malformed(CREDITS_PATH, &problem))
 }
 
 /// Credits bought minus used, with floating-point cancellation noise near zero removed.
@@ -695,7 +744,11 @@ pub fn remaining_credit(credits: &Credits) -> f64 {
     const ULPS: f64 = 8.0;
     let tolerance =
         ULPS * f64::EPSILON * credits.total_credits.abs().max(credits.total_usage.abs());
-    if difference.abs() <= tolerance { 0.0 } else { difference }
+    if difference.abs() <= tolerance {
+        0.0
+    } else {
+        difference
+    }
 }
 
 /// Purchased, used and remaining.
@@ -748,7 +801,14 @@ pub fn format_activity(rows: &[ActivityRow], days: i32, today_utc: &str) -> Stri
         text.push_str("No activity in this range.\n");
     } else {
         let header = [
-            "DATE", "MODEL", "PROVIDER", "REQUESTS", "PROMPT", "COMPLETION", "REASONING", "COST",
+            "DATE",
+            "MODEL",
+            "PROVIDER",
+            "REQUESTS",
+            "PROMPT",
+            "COMPLETION",
+            "REASONING",
+            "COST",
         ];
         let mut table = vec![header.map(str::to_owned).to_vec()];
         for row in &summary {

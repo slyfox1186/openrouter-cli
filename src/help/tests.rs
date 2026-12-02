@@ -24,7 +24,11 @@ fn fixture() -> Command {
                 .positional(Positional::new("model_id", "Exact model id").required()),
         );
     let legacy = Command::new("legacy", "Old spelling kept working", "OPTIONS")
-        .command(Command::new("leaf", "Reached only through the old spelling", "OPTIONS"))
+        .command(Command::new(
+            "leaf",
+            "Reached only through the old spelling",
+            "OPTIONS",
+        ))
         .unlisted();
     Command::new("prog", "A test program.", "GENERAL")
         .option(Opt::value("-m,--model", "Model alias").group(group))
@@ -72,12 +76,18 @@ fn root_page(style: HelpStyle) -> String {
 }
 
 fn child<'a>(command: &'a Command, name: &str) -> &'a Command {
-    command.commands.iter().find(|child| child.name == name).expect("fixture command")
+    command
+        .commands
+        .iter()
+        .find(|child| child.name == name)
+        .expect("fixture command")
 }
 
 /// The first line that starts with `prefix`; empty when there is none.
 fn line_starting<'a>(page: &'a str, prefix: &str) -> &'a str {
-    page.lines().find(|line| line.starts_with(prefix)).unwrap_or_default()
+    page.lines()
+        .find(|line| line.starts_with(prefix))
+        .unwrap_or_default()
 }
 
 fn strip_escapes(text: &str) -> String {
@@ -142,11 +152,25 @@ fn top_level_page_lists_usage_aligned_sections_leaf_commands_and_examples() {
     }
 
     // Every description on the page starts in one column.
-    let column = line_starting(&page, "  QUERY").find("The question").expect("query row");
-    assert_eq!(line_starting(&page, "  -m, --model").find("Model alias"), Some(column));
-    assert_eq!(line_starting(&page, "      --effort").find("Reasoning effort"), Some(column));
-    assert_eq!(line_starting(&page, "  models find").find("List models"), Some(column));
-    assert_eq!(line_starting(&page, "  -h, --help").find("Show this help"), Some(column));
+    let column = line_starting(&page, "  QUERY")
+        .find("The question")
+        .expect("query row");
+    assert_eq!(
+        line_starting(&page, "  -m, --model").find("Model alias"),
+        Some(column)
+    );
+    assert_eq!(
+        line_starting(&page, "      --effort").find("Reasoning effort"),
+        Some(column)
+    );
+    assert_eq!(
+        line_starting(&page, "  models find").find("List models"),
+        Some(column)
+    );
+    assert_eq!(
+        line_starting(&page, "  -h, --help").find("Show this help"),
+        Some(column)
+    );
 
     // A wrapped description continues in the same column.
     let lines: Vec<&str> = page.lines().collect();
@@ -162,7 +186,10 @@ fn top_level_page_lists_usage_aligned_sections_leaf_commands_and_examples() {
     // A left cell wider than the column cap puts its description on the next line.
     assert!(page.contains("\n  a-very-long-command-name-that-overflows\n"));
     let overflow = format!("{}Overflowing row", " ".repeat(column));
-    assert_eq!(line_starting(&page, &overflow).len(), column + "Overflowing row".len());
+    assert_eq!(
+        line_starting(&page, &overflow).len(),
+        column + "Overflowing row".len()
+    );
 }
 
 #[test]
@@ -183,7 +210,12 @@ fn color_wraps_finished_pieces_and_leaves_the_plain_layout_unchanged() {
 fn leaf_page_shows_its_own_usage_arguments_and_options() {
     let root = fixture();
     let models = child(&root, "models");
-    let page = render_help(child(models, "find"), "prog models find", None, style(false, WIDE));
+    let page = render_help(
+        child(models, "find"),
+        "prog models find",
+        None,
+        style(false, WIDE),
+    );
 
     assert!(page.starts_with(
         "prog models find\nList models matching words\n\nUSAGE\n  prog models find [OPTIONS] NAME\n"
@@ -205,7 +237,12 @@ fn leaf_page_shows_its_own_usage_arguments_and_options() {
 #[test]
 fn command_group_page_lists_its_leaves_relative_to_itself() {
     let root = fixture();
-    let page = render_help(child(&root, "models"), "prog models", None, style(false, WIDE));
+    let page = render_help(
+        child(&root, "models"),
+        "prog models",
+        None,
+        style(false, WIDE),
+    );
 
     assert!(page.starts_with("prog models\nModel commands\n\nUSAGE\n  prog models COMMAND\n\n"));
     assert!(page.contains("\nCOMMANDS\n  find [OPTIONS] NAME "));
@@ -240,7 +277,12 @@ fn unlisted_command_is_left_off_the_page_with_its_children() {
 fn positional_display_text_replaces_its_name_in_usage_and_arguments() {
     let pin = Command::new("pin", "Save a provider", "OPTIONS")
         .positional(Positional::new("model", "The model").required())
-        .positional(Positional::new("tags", "Tags").required().many().display("TAG..."));
+        .positional(
+            Positional::new("tags", "Tags")
+                .required()
+                .many()
+                .display("TAG..."),
+        );
     let remove = Command::new("remove", "Remove members", "OPTIONS")
         .positional(Positional::new("models", "Members").display("[MODELS]"));
 
@@ -254,7 +296,12 @@ fn positional_display_text_replaces_its_name_in_usage_and_arguments() {
 
 #[test]
 fn empty_content_title_falls_back_to_the_path() {
-    let page = render_help(&fixture(), "prog", Some(&HelpContent::default()), style(false, WIDE));
+    let page = render_help(
+        &fixture(),
+        "prog",
+        Some(&HelpContent::default()),
+        style(false, WIDE),
+    );
     assert!(page.starts_with("prog\nA test program.\n"));
     assert!(!page.contains("EXAMPLES"));
 }

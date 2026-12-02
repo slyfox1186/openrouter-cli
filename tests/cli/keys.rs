@@ -23,7 +23,10 @@ fn auth_set_stores_the_key_encrypted_and_asks_use_it() {
     check_eq!(stored.code, EXIT_OK, "{}", stored.err);
     assert!(file_exists(&sandbox.api_credential()));
     let ciphertext = read_text(&sandbox.api_credential());
-    check!(ciphertext.starts_with("FAKECRED:openrouter-cli-api-key:"), "{ciphertext}");
+    check!(
+        ciphertext.starts_with("FAKECRED:openrouter-cli-api-key:"),
+        "{ciphertext}"
+    );
     check!(!ciphertext.contains(&inference_key()));
     check!(!stored.all().contains(&inference_key()));
     let lookups = server.requests_to("/key");
@@ -95,7 +98,10 @@ fn auth_set_stores_an_api_key_only_when_key_says_is_management_key_is_false() {
                     fields.insert("is_management_key".to_owned(), value.clone());
                 }
             }
-            Reply { status, body: json!({"data": data}).to_string() }
+            Reply {
+                status,
+                body: json!({"data": data}).to_string(),
+            }
         });
         let sandbox = Sandbox::new(server.port());
 
@@ -108,7 +114,11 @@ fn auth_set_stores_an_api_key_only_when_key_says_is_management_key_is_false() {
             "is_management_key {name}: {}",
             result.err
         );
-        check_eq!(file_exists(&sandbox.api_credential()), should_store, "is_management_key {name}");
+        check_eq!(
+            file_exists(&sandbox.api_credential()),
+            should_store,
+            "is_management_key {name}"
+        );
         if name == "true" {
             check!(
                 result.err.contains("auth set --management"),
@@ -147,8 +157,16 @@ fn auth_set_management_refuses_an_api_key_and_keeps_the_stored_management_key() 
     let refused = sandbox.auth_set(&inference_key(), &["--management", "--replace"]);
 
     check_eq!(refused.code, EXIT_USAGE, "{}", refused.err);
-    check!(refused.err.contains("not a Management key"), "{}", refused.err);
-    check!(refused.err.contains("openrouter-cli auth set"), "{}", refused.err);
+    check!(
+        refused.err.contains("not a Management key"),
+        "{}",
+        refused.err
+    );
+    check!(
+        refused.err.contains("openrouter-cli auth set"),
+        "{}",
+        refused.err
+    );
     check_eq!(read_text(&sandbox.management_credential()), original);
     check!(!file_exists(&sandbox.api_credential()));
 }
@@ -179,14 +197,26 @@ fn auth_set_management_shows_openrouters_reason_and_follows_the_real_http_status
 
         let result = sandbox.auth_set(&management_key(), &["--management"]);
 
-        check_eq!(result.code, EXIT_API, "HTTP {status} body {body}: {}", result.err);
-        check!(result.err.contains(shown), "HTTP {status} body {body}: {}", result.err);
+        check_eq!(
+            result.code,
+            EXIT_API,
+            "HTTP {status} body {body}: {}",
+            result.err
+        );
+        check!(
+            result.err.contains(shown),
+            "HTTP {status} body {body}: {}",
+            result.err
+        );
         check!(
             result.err.contains("nothing was stored"),
             "HTTP {status} body {body}: {}",
             result.err
         );
-        check!(!file_exists(&sandbox.management_credential()), "HTTP {status} body {body}");
+        check!(
+            !file_exists(&sandbox.management_credential()),
+            "HTTP {status} body {body}"
+        );
     }
 }
 
@@ -207,7 +237,11 @@ fn login_exchanges_the_pasted_code_without_an_authorization_header() {
     assert_eq!(exchanges.len(), 1, "{}", login.err);
     let exchange = &exchanges[0];
     check_eq!(exchange.method, "POST");
-    check!(exchange.authorization.is_empty(), "{}", exchange.authorization);
+    check!(
+        exchange.authorization.is_empty(),
+        "{}",
+        exchange.authorization
+    );
     let body: Value = serde_json::from_str(&exchange.body).unwrap_or(Value::Null);
     assert!(body.is_object(), "{}", exchange.body);
     check_eq!(text_at(&body, "code"), "mock-code");
@@ -216,17 +250,36 @@ fn login_exchanges_the_pasted_code_without_an_authorization_header() {
     check_eq!(verifier.len(), VERIFIER_LENGTH);
 
     let challenge = orcli::auth::pkce_challenge(&verifier).expect("a challenge for the verifier");
-    check!(login.out.contains("https://openrouter.ai/auth?"), "{}", login.out);
-    check!(login.out.contains(&format!("code_challenge={challenge}")), "{}", login.out);
-    check!(login.out.contains("code_challenge_method=S256"), "{}", login.out);
-    check!(login.out.contains("key_label=openrouter-cli-on-"), "{}", login.out);
+    check!(
+        login.out.contains("https://openrouter.ai/auth?"),
+        "{}",
+        login.out
+    );
+    check!(
+        login.out.contains(&format!("code_challenge={challenge}")),
+        "{}",
+        login.out
+    );
+    check!(
+        login.out.contains("code_challenge_method=S256"),
+        "{}",
+        login.out
+    );
+    check!(
+        login.out.contains("key_label=openrouter-cli-on-"),
+        "{}",
+        login.out
+    );
     check!(!login.out.contains("%20"), "{}", login.out);
     check!(!login.out.contains("callback_url"), "{}", login.out);
     check!(!login.all().contains(&mock::login_key()));
     check!(!login.all().contains("mock-code"));
     check!(!login.out.contains("Paste the code here"), "{}", login.out);
     let find = |text: &str| {
-        login.err.find(text).unwrap_or_else(|| panic!("no {text:?} in:\n{}", login.err))
+        login
+            .err
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text:?} in:\n{}", login.err))
     };
     let instructions = find("3. Copy the code");
     let prompt = find("Paste the code here, then press Enter: ");
@@ -236,18 +289,27 @@ fn login_exchanges_the_pasted_code_without_an_authorization_header() {
     check!(prompt < progress);
     check!(progress < success);
     let name_row = find("\n  Name  openrouter-cli-on-");
-    let file_row = find(&format!("\n  File  {}\n", sandbox.api_credential().display()));
+    let file_row = find(&format!(
+        "\n  File  {}\n",
+        sandbox.api_credential().display()
+    ));
     let next_step = find("\nNext: openrouter-cli status\n");
     check!(success < name_row);
     check!(name_row < file_row);
     check!(file_row < next_step);
     check!(
-        login.err.starts_with("Sign in to OpenRouter\n\n  1. Open this link"),
+        login
+            .err
+            .starts_with("Sign in to OpenRouter\n\n  1. Open this link"),
         "{}",
         login.err
     );
     // Stdout carries the link alone, so a script can capture it.
-    check!(login.out.starts_with("https://openrouter.ai/auth?"), "{}", login.out);
+    check!(
+        login.out.starts_with("https://openrouter.ai/auth?"),
+        "{}",
+        login.out
+    );
     check!(login.out.ends_with('\n'), "{}", login.out);
     check_eq!(login.out.matches('\n').count(), 1, "{}", login.out);
     check!(!login.all().contains('\x1b'));
@@ -279,15 +341,36 @@ fn login_colors_its_text_only_when_asked_and_never_changes_the_wording() {
         ..Launch::default()
     });
     assert_eq!(forced.code, EXIT_OK, "{}", forced.err);
-    check!(forced.err.contains("\x1b[1mSign in to OpenRouter\x1b[0m"), "{:?}", forced.err);
     check!(
-        forced.err.contains("\x1b[1mPaste the code here, then press Enter:\x1b[0m "),
+        forced.err.contains("\x1b[1mSign in to OpenRouter\x1b[0m"),
         "{:?}",
         forced.err
     );
-    check!(forced.err.contains("\x1b[1;32mSigned in to OpenRouter.\x1b[0m"), "{:?}", forced.err);
-    check!(forced.out.starts_with("\x1b[1;36mhttps://openrouter.ai/auth?"), "{:?}", forced.out);
-    check_eq!(strip_escapes(&with_label_token(&forced)), with_label_token(&plain));
+    check!(
+        forced
+            .err
+            .contains("\x1b[1mPaste the code here, then press Enter:\x1b[0m "),
+        "{:?}",
+        forced.err
+    );
+    check!(
+        forced
+            .err
+            .contains("\x1b[1;32mSigned in to OpenRouter.\x1b[0m"),
+        "{:?}",
+        forced.err
+    );
+    check!(
+        forced
+            .out
+            .starts_with("\x1b[1;36mhttps://openrouter.ai/auth?"),
+        "{:?}",
+        forced.out
+    );
+    check_eq!(
+        strip_escapes(&with_label_token(&forced)),
+        with_label_token(&plain)
+    );
 
     let refused = sandbox.run_with(Launch {
         args: argv(["login", "--replace"]),
@@ -315,7 +398,11 @@ fn login_stops_before_signing_in_when_the_key_could_not_be_saved() {
 
     check_eq!(login.code, EXIT_CONFIG, "{}", login.err);
     check!(login.out.is_empty(), "{}", login.out);
-    check!(login.err.contains("set OPENROUTER_API_KEY instead"), "{}", login.err);
+    check!(
+        login.err.contains("set OPENROUTER_API_KEY instead"),
+        "{}",
+        login.err
+    );
     check!(server.requests().is_empty(), "{:?}", server.requests());
 }
 
@@ -336,11 +423,19 @@ fn login_shows_its_prompt_before_the_user_supplies_a_code() {
     const PROMPT: &str = "Paste the code here, then press Enter: ";
     wait_until(|| child.err().contains(PROMPT));
     assert!(child.err().ends_with(PROMPT), "{}", child.err());
-    check!(child.out().contains("https://openrouter.ai/auth?"), "{}", child.out());
+    check!(
+        child.out().contains("https://openrouter.ai/auth?"),
+        "{}",
+        child.out()
+    );
     check!(server.requests().is_empty(), "{:?}", server.requests());
     write_all_to(&input, "mock-code\n");
     check_eq!(child.wait(), EXIT_OK, "{}", child.err());
-    check!(child.err().contains("Signed in to OpenRouter."), "{}", child.err());
+    check!(
+        child.err().contains("Signed in to OpenRouter."),
+        "{}",
+        child.err()
+    );
 }
 
 #[test]
@@ -356,13 +451,27 @@ fn login_reports_blank_input_and_eof_beneath_the_prompt_without_sending() {
         });
         check_eq!(login.code, EXIT_USAGE, "{input:?}: {}", login.err);
         check!(
-            login.err.contains("Paste the code here, then press Enter: \nopenrouter-cli:"),
+            login
+                .err
+                .contains("Paste the code here, then press Enter: \nopenrouter-cli:"),
             "{input:?}: {}",
             login.err
         );
-        check!(login.err.contains("no code was pasted"), "{input:?}: {}", login.err);
-        check!(!login.err.contains("Completing sign-in"), "{input:?}: {}", login.err);
-        check!(server.requests().is_empty(), "{input:?}: {:?}", server.requests());
+        check!(
+            login.err.contains("no code was pasted"),
+            "{input:?}: {}",
+            login.err
+        );
+        check!(
+            !login.err.contains("Completing sign-in"),
+            "{input:?}: {}",
+            login.err
+        );
+        check!(
+            server.requests().is_empty(),
+            "{input:?}: {:?}",
+            server.requests()
+        );
         check!(!file_exists(&sandbox.api_credential()), "{input:?}");
     }
 }
@@ -392,8 +501,11 @@ fn a_plaintext_key_in_env_stops_every_command_except_login_logout_and_auth_set()
     ];
     for variant in &env_variants {
         let variable = variant.split('=').next().unwrap_or_default();
-        let duplicate =
-            if variant.ends_with("=\n") { " followed by an empty duplicate" } else { "" };
+        let duplicate = if variant.ends_with("=\n") {
+            " followed by an empty duplicate"
+        } else {
+            ""
+        };
         sandbox.write_env(variant);
         for args in &commands {
             let refused = sandbox.run(args.clone());
@@ -443,7 +555,11 @@ fn the_management_key_never_reaches_an_inference_endpoint() {
         if inference_paths.contains(&request.path.as_str()) {
             check_eq!(request.authorization, bearer(&inference_key()), "{context}");
         } else if management_paths.contains(&request.path.as_str()) {
-            check_eq!(request.authorization, bearer(&management_key()), "{context}");
+            check_eq!(
+                request.authorization,
+                bearer(&management_key()),
+                "{context}"
+            );
         } else {
             check!(request.authorization.is_empty(), "{context}");
         }
@@ -464,7 +580,11 @@ fn logout_removes_both_keys_and_logging_out_twice_is_fine() {
     let logout = sandbox.run(["logout"]);
 
     check_eq!(logout.code, EXIT_OK, "{}", logout.err);
-    check!(logout.all().contains("https://openrouter.ai/settings/keys"), "{}", logout.all());
+    check!(
+        logout.all().contains("https://openrouter.ai/settings/keys"),
+        "{}",
+        logout.all()
+    );
     check!(!file_exists(&sandbox.api_credential()));
     check!(!file_exists(&sandbox.management_credential()));
     check_eq!(server.requests().len(), requests_before);
@@ -480,7 +600,11 @@ fn logout_removes_both_keys_and_logging_out_twice_is_fine() {
 
     let again = sandbox.run(["logout"]);
     check_eq!(again.code, EXIT_OK, "{}", again.err);
-    check!(again.all().contains("already logged out"), "{}", again.all());
+    check!(
+        again.all().contains("already logged out"),
+        "{}",
+        again.all()
+    );
 }
 
 #[test]
@@ -509,13 +633,20 @@ fn logout_works_with_a_plaintext_env_line_no_credential_tool_or_a_corrupt_creden
     sandbox.write_env(&format!("OPENROUTER_API_KEY={}\n", mock::fake_key('7')));
     let with_plaintext = sandbox.run(["logout"]);
     check_eq!(with_plaintext.code, EXIT_OK, "{}", with_plaintext.err);
-    check!(with_plaintext.err.contains("line 4"), "{}", with_plaintext.err);
+    check!(
+        with_plaintext.err.contains("line 4"),
+        "{}",
+        with_plaintext.err
+    );
     check!(!file_exists(&sandbox.api_credential()));
     sandbox.write_env("");
 
     sandbox.store_api_key();
-    let without_tool =
-        sandbox.run_with(Launch { args: argv(["logout"]), creds_tool: false, ..Launch::default() });
+    let without_tool = sandbox.run_with(Launch {
+        args: argv(["logout"]),
+        creds_tool: false,
+        ..Launch::default()
+    });
     check_eq!(without_tool.code, EXIT_OK, "{}", without_tool.err);
     check!(!file_exists(&sandbox.api_credential()));
 
@@ -537,7 +668,11 @@ fn a_credential_that_fails_to_decrypt_is_named_and_exits_7() {
     write_text(&sandbox.management_credential(), "not a credential");
     let management = sandbox.run(["account", "credits"]);
     check_eq!(management.code, EXIT_CONFIG, "{}", management.err);
-    check!(management.err.contains("Management key"), "{}", management.err);
+    check!(
+        management.err.contains("Management key"),
+        "{}",
+        management.err
+    );
     check_eq!(sandbox.run(["status"]).code, EXIT_CONFIG);
 
     write_text(&sandbox.api_credential(), "not a credential");
@@ -558,7 +693,11 @@ fn status_without_a_stored_key_says_so_and_contacts_nobody() {
 
     check_eq!(status.code, EXIT_OK, "{}", status.err);
     check!(status.out.contains("logged in: no"), "{}", status.out);
-    check!(status.all().contains("openrouter-cli login`"), "{}", status.all());
+    check!(
+        status.all().contains("openrouter-cli login`"),
+        "{}",
+        status.all()
+    );
     check!(server.requests().is_empty(), "{:?}", server.requests());
 }
 
@@ -577,7 +716,12 @@ fn openrouter_api_key_answers_a_question_without_systemd_creds_and_is_never_save
 
     check_eq!(asked.code, EXIT_OK, "{}", asked.err);
     check_eq!(server.post_count(), 1, "{}", asked.err);
-    check_eq!(server.last_authorization(), bearer(&inference_key()), "{}", asked.err);
+    check_eq!(
+        server.last_authorization(),
+        bearer(&inference_key()),
+        "{}",
+        asked.err
+    );
     check!(!asked.all().contains(&inference_key()));
     check!(!file_exists(&sandbox.api_credential()), "{}", asked.err);
 }
@@ -596,7 +740,12 @@ fn a_stored_key_is_used_before_openrouter_api_key() {
     });
 
     check_eq!(asked.code, EXIT_OK, "{}", asked.err);
-    check_eq!(server.last_authorization(), bearer(&inference_key()), "{}", asked.err);
+    check_eq!(
+        server.last_authorization(),
+        bearer(&inference_key()),
+        "{}",
+        asked.err
+    );
 }
 
 #[test]
@@ -614,7 +763,9 @@ fn a_malformed_openrouter_api_key_is_refused_unshown_and_an_empty_one_counts_as_
         });
         check_eq!(asked.code, EXIT_CONFIG, "{value}: {}", asked.err);
         check!(
-            asked.err.contains("OPENROUTER_API_KEY is not an OpenRouter key"),
+            asked
+                .err
+                .contains("OPENROUTER_API_KEY is not an OpenRouter key"),
             "{value}: {}",
             asked.err
         );

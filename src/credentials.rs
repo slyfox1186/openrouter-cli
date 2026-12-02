@@ -113,7 +113,10 @@ pub fn find_creds_tool() -> Result<CredsTool> {
             candidate.metadata().is_ok_and(|info| info.is_file())
                 && nix::unistd::access(candidate, AccessFlags::X_OK).is_ok()
         })
-        .map(|program| CredsTool { program, timeout: DEFAULT_CREDS_TIMEOUT })
+        .map(|program| CredsTool {
+            program,
+            timeout: DEFAULT_CREDS_TIMEOUT,
+        })
         .ok_or_else(|| {
             Error::new(
                 Exit::Config,
@@ -136,7 +139,10 @@ impl Run<'_> {
         if interrupt_requested() {
             return fail(
                 Exit::Interrupted,
-                format!("interrupted while systemd-creds {} was running", self.action),
+                format!(
+                    "interrupted while systemd-creds {} was running",
+                    self.action
+                ),
             );
         }
         if Instant::now() >= self.deadline {
@@ -209,9 +215,10 @@ fn feed(to_child: &mut ChildStdin, ready: PollFlags, pending: &mut &[u8]) -> Res
         }
         Err(error) if error.kind() == ErrorKind::Interrupted => Ok(true),
         Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(false),
-        Err(error) => {
-            fail(Exit::Config, format!("cannot write to systemd-creds: {}", os_message(&error)))
-        }
+        Err(error) => fail(
+            Exit::Config,
+            format!("cannot write to systemd-creds: {}", os_message(&error)),
+        ),
     }
 }
 
@@ -271,7 +278,8 @@ fn communicate(
                 }
             }
             let ready = |slot: Option<&PollFd<'_>>| {
-                slot.and_then(PollFd::revents).unwrap_or_else(PollFlags::empty)
+                slot.and_then(PollFd::revents)
+                    .unwrap_or_else(PollFlags::empty)
             };
             (ready(slots.first()), ready(slots.get(1)))
         };
@@ -306,24 +314,36 @@ fn run_tool(
         .map_err(|error| {
             Error::new(
                 Exit::Config,
-                format!("cannot start {}: {}", tool.program.display(), os_message(&error)),
+                format!(
+                    "cannot start {}: {}",
+                    tool.program.display(),
+                    os_message(&error)
+                ),
             )
         })?;
     let to_child = child.stdin.take();
     let from_child = child.stdout.take();
-    let mut child = ChildGuard { child, reaped: false };
+    let mut child = ChildGuard {
+        child,
+        reaped: false,
+    };
     let Some(from_child) = from_child else {
         return fail(Exit::Config, "cannot prepare to start systemd-creds");
     };
-    let run = Run { action, timeout: tool.timeout, deadline: Instant::now() + tool.timeout };
+    let run = Run {
+        action,
+        timeout: tool.timeout,
+        deadline: Instant::now() + tool.timeout,
+    };
     let mut output = Zeroizing::new(Vec::with_capacity(MAX_OUTPUT_BYTES + READ_CHUNK_BYTES));
     communicate(&run, to_child, from_child, input, &mut output)?;
     let status = child.wait(&run)?;
     match (status.code(), status.signal()) {
         (Some(0), _) => Ok(output),
-        (Some(code), _) => {
-            fail(Exit::Config, format!("systemd-creds {action} failed (exit {code})"))
-        }
+        (Some(code), _) => fail(
+            Exit::Config,
+            format!("systemd-creds {action} failed (exit {code})"),
+        ),
         (None, signal) => fail(
             Exit::Config,
             format!(
@@ -339,15 +359,29 @@ fn run_tool(
 /// output; messages are our own text plus the exit status.
 pub fn encrypt_key(tool: &CredsTool, kind: KeyKind, key: &SecretString) -> Result<Vec<u8>> {
     let name_option = format!("--name={}", credential_name(kind));
-    let args = ["--user", "--no-ask-password", &name_option, "encrypt", "-", "-"];
+    let args = [
+        "--user",
+        "--no-ask-password",
+        &name_option,
+        "encrypt",
+        "-",
+        "-",
+    ];
     let mut ciphertext = run_tool(tool, "encrypt", &args, key.expose().as_bytes())?;
     Ok(std::mem::take(&mut *ciphertext))
 }
 
 fn decrypt_bytes(tool: &CredsTool, kind: KeyKind, ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let name_option = format!("--name={}", credential_name(kind));
-    let args =
-        ["--user", "--no-ask-password", "--newline=no", &name_option, "decrypt", "-", "-"];
+    let args = [
+        "--user",
+        "--no-ask-password",
+        "--newline=no",
+        &name_option,
+        "decrypt",
+        "-",
+        "-",
+    ];
     run_tool(tool, "decrypt", &args, ciphertext)
 }
 
@@ -365,7 +399,10 @@ fn into_secret(mut plaintext: Zeroizing<Vec<u8>>) -> Option<SecretString> {
 /// `systemd-creds --user --no-ask-password --newline=no --name=N decrypt - -`.
 pub fn decrypt_key(tool: &CredsTool, kind: KeyKind, ciphertext: &[u8]) -> Result<SecretString> {
     into_secret(decrypt_bytes(tool, kind, ciphertext)?).ok_or_else(|| {
-        Error::new(Exit::Config, format!("the decrypted {} is not text", kind.noun()))
+        Error::new(
+            Exit::Config,
+            format!("the decrypted {} is not text", kind.noun()),
+        )
     })
 }
 
@@ -377,7 +414,10 @@ pub fn key_stored(state_dir: &Path, kind: KeyKind) -> Result<bool> {
     let file = credential_file(state_dir, kind);
     match std::fs::symlink_metadata(&file) {
         Ok(info) if info.is_file() => Ok(true),
-        Ok(_) => fail(Exit::Config, format!("{} is not a regular file", file.display())),
+        Ok(_) => fail(
+            Exit::Config,
+            format!("{} is not a regular file", file.display()),
+        ),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(error) => fail(
             Exit::Config,
@@ -417,17 +457,19 @@ pub fn load_key(tool: &CredsTool, state_dir: &Path, kind: KeyKind) -> Result<Sec
             ),
         )
     })?;
-    into_secret(plaintext).filter(|key| valid_key_text(key.expose())).ok_or_else(|| {
-        Error::new(
-            Exit::Config,
-            format!(
-                "the stored {} ({}) is malformed; replace it with `{}`",
-                kind.noun(),
-                file.display(),
-                replace_command(kind)
-            ),
-        )
-    })
+    into_secret(plaintext)
+        .filter(|key| valid_key_text(key.expose()))
+        .ok_or_else(|| {
+            Error::new(
+                Exit::Config,
+                format!(
+                    "the stored {} ({}) is malformed; replace it with `{}`",
+                    kind.noun(),
+                    file.display(),
+                    replace_command(kind)
+                ),
+            )
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,7 +480,11 @@ pub struct StoreOutcome {
 }
 
 fn lock_credentials(state_dir: &Path) -> Result<FileLock> {
-    FileLock::acquire(&state_dir.join(LOCKS_DIR_NAME).join(LOCK_FILE_NAME), true, None)
+    FileLock::acquire(
+        &state_dir.join(LOCKS_DIR_NAME).join(LOCK_FILE_NAME),
+        true,
+        None,
+    )
 }
 
 /// Under `state_dir/locks/credentials.lock`: `Exit::Refused` when a key of this kind is stored
@@ -453,27 +499,37 @@ pub fn store_key(
     replace: bool,
     verify: &dyn Fn(&SecretString) -> Result<()>,
 ) -> Result<StoreOutcome> {
-    for dir in
-        [state_dir.to_owned(), state_dir.join(CREDENTIALS_DIR_NAME), state_dir.join(LOCKS_DIR_NAME)]
-    {
+    for dir in [
+        state_dir.to_owned(),
+        state_dir.join(CREDENTIALS_DIR_NAME),
+        state_dir.join(LOCKS_DIR_NAME),
+    ] {
         ensure_private_dir(&dir)?;
     }
     let _lock = lock_credentials(state_dir)?;
     if key_stored(state_dir, kind)? && !replace {
         return fail(
             Exit::Refused,
-            format!("{} is already stored; pass --replace to change it", kind.with_article()),
+            format!(
+                "{} is already stored; pass --replace to change it",
+                kind.with_article()
+            ),
         );
     }
     let ciphertext = encrypt_key(tool, kind, key)?;
     let round_trip = decrypt_bytes(tool, kind, &ciphertext)?;
     if round_trip.as_slice() != key.expose().as_bytes() {
-        return fail(Exit::Config, "encryption round-trip check failed; the key was not stored");
+        return fail(
+            Exit::Config,
+            "encryption round-trip check failed; the key was not stored",
+        );
     }
     drop(round_trip);
     verify(key)?;
     let replaced = atomic_replace(&credential_file(state_dir, kind), &ciphertext)?;
-    Ok(StoreOutcome { durable: replaced.durable })
+    Ok(StoreOutcome {
+        durable: replaced.durable,
+    })
 }
 
 /// Deletes the Management key and, when `include_inference` is true, the API key, all under
@@ -495,7 +551,11 @@ pub fn remove_keys(state_dir: &Path, include_inference: bool) -> Result<Vec<KeyK
         Err(error) => {
             return fail(
                 Exit::Config,
-                format!("cannot inspect {}: {}", credentials_dir.display(), os_message(&error)),
+                format!(
+                    "cannot inspect {}: {}",
+                    credentials_dir.display(),
+                    os_message(&error)
+                ),
             );
         }
     }
@@ -518,7 +578,11 @@ pub fn remove_keys(state_dir: &Path, include_inference: bool) -> Result<Vec<KeyK
                 });
                 return fail(
                     Exit::Config,
-                    format!("cannot remove {}: {}{already}", file.display(), os_message(&error)),
+                    format!(
+                        "cannot remove {}: {}{already}",
+                        file.display(),
+                        os_message(&error)
+                    ),
                 );
             }
         }

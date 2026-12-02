@@ -83,7 +83,10 @@ fn owned_string_at(object: &Map<String, Value>, key: &str) -> Option<String> {
 
 // A charge is a finite amount of at least zero; anything else is unknown.
 fn number_at(object: &Map<String, Value>, key: &str) -> Option<f64> {
-    object.get(key).and_then(Value::as_f64).filter(|value| value.is_finite() && *value >= 0.0)
+    object
+        .get(key)
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite() && *value >= 0.0)
 }
 
 fn integer_at(object: &Map<String, Value>, key: &str) -> Option<i64> {
@@ -115,7 +118,11 @@ fn put_tokens(record: &mut Map<String, Value>, usage: &Usage) {
 pub fn pending_record(info: &PendingInfo) -> Value {
     let mut record = record_header("pending", &info.call_id, &info.time);
     put(&mut record, "cwd", info.cwd.as_str());
-    put(&mut record, "requested_model", info.requested_model.as_str());
+    put(
+        &mut record,
+        "requested_model",
+        info.requested_model.as_str(),
+    );
     put(&mut record, "model_id", info.model_id.as_str());
     put(&mut record, "privacy", info.privacy.as_str());
     put(&mut record, "effort", info.effort.as_deref());
@@ -160,10 +167,16 @@ pub fn resolved_record(call_id: &str, stats: &GenerationStats) -> Value {
 /// data.model, data.native_tokens_prompt/completion/cached/reasoning, data.finish_reason).
 pub fn parse_generation(json_text: impl AsRef<[u8]>) -> Result<GenerationStats> {
     let Some(Value::Object(root)) = parse_json(json_text.as_ref()) else {
-        return fail(Exit::Api, "the generation lookup returned a body that is not a JSON object");
+        return fail(
+            Exit::Api,
+            "the generation lookup returned a body that is not a JSON object",
+        );
     };
     let Some(Value::Object(data)) = root.get("data") else {
-        return fail(Exit::Api, "the generation lookup response has no data object");
+        return fail(
+            Exit::Api,
+            "the generation lookup response has no data object",
+        );
     };
     Ok(GenerationStats {
         total_cost: number_at(data, "total_cost"),
@@ -231,8 +244,11 @@ impl CostLog {
         ensure_private_dir(directory_of(&self.file))?;
         let mut line = record.to_string();
         line.push('\n');
-        let paths =
-            AppendPaths { file: self.file.clone(), lock_file: self.lock_file.clone(), wait };
+        let paths = AppendPaths {
+            file: self.file.clone(),
+            lock_file: self.lock_file.clone(),
+            wait,
+        };
         append_record(&paths, line.as_bytes(), deadline)
     }
 }
@@ -294,7 +310,9 @@ fn nonempty_string(record: &Map<String, Value>, key: &str) -> bool {
 }
 
 fn optional_string(record: &Map<String, Value>, key: &str) -> bool {
-    record.get(key).is_none_or(|value| value.is_null() || value.is_string())
+    record
+        .get(key)
+        .is_none_or(|value| value.is_null() || value.is_string())
 }
 
 fn optional_cost(record: &Map<String, Value>, key: &str) -> bool {
@@ -305,7 +323,10 @@ fn valid_record_fields(record: &Map<String, Value>, kind: &str) -> bool {
     if string_at(record, "time").and_then(parse_iso_utc).is_none() {
         return false;
     }
-    if !["served_model", "provider", "model"].iter().all(|key| optional_string(record, key)) {
+    if !["served_model", "provider", "model"]
+        .iter()
+        .all(|key| optional_string(record, key))
+    {
         return false;
     }
     match kind {
@@ -392,7 +413,10 @@ impl CallRecords {
         CallSummary {
             call_id: self.call_id,
             time: self.pending_time.unwrap_or(self.earliest_time),
-            model: self.model_id.or(self.served_model).unwrap_or_else(|| "unknown".to_owned()),
+            model: self
+                .model_id
+                .or(self.served_model)
+                .unwrap_or_else(|| "unknown".to_owned()),
             provider: self.result_provider.or(self.resolved_provider),
             generation_id: self.generation_id,
             // The stream's cost and the looked-up charge describe the same call; never add both.
@@ -433,7 +457,10 @@ pub fn fold_log(query: &SpendQuery<'_>) -> SpendReport {
         };
         let call_id = string_at(&record, "call_id").unwrap_or_default();
         let position = *index_by_id.entry(call_id.to_owned()).or_insert_with(|| {
-            calls.push(CallRecords { call_id: call_id.to_owned(), ..CallRecords::default() });
+            calls.push(CallRecords {
+                call_id: call_id.to_owned(),
+                ..CallRecords::default()
+            });
             calls.len() - 1
         });
         if let Some(call) = calls.get_mut(position) {
@@ -461,13 +488,21 @@ pub fn format_spend(report: &SpendReport) -> String {
     if !report.cost_by_day.is_empty() {
         text.push_str("\nBy day:\n");
         for (day, cost) in &report.cost_by_day {
-            text.push_str(&format!("  {}  {}\n", display_metadata(day), format_usd(*cost)));
+            text.push_str(&format!(
+                "  {}  {}\n",
+                display_metadata(day),
+                format_usd(*cost)
+            ));
         }
     }
     if !report.cost_by_model.is_empty() {
         text.push_str("\nBy model:\n");
         for (model, cost) in &report.cost_by_model {
-            text.push_str(&format!("  {}  {}\n", display_metadata(model), format_usd(*cost)));
+            text.push_str(&format!(
+                "  {}  {}\n",
+                display_metadata(model),
+                format_usd(*cost)
+            ));
         }
     }
     if !report.unresolved.is_empty() {
@@ -498,9 +533,11 @@ fn count_text(count: Option<i64>) -> String {
 
 // " (LABEL N)" for a count above zero; a zero or unknown breakdown tells the reader nothing.
 fn detail_text(label: &str, count: Option<i64>) -> String {
-    count.filter(|count| *count > 0).map_or_else(String::new, |count| {
-        format!(" ({label} {})", with_commas(count))
-    })
+    count
+        .filter(|count| *count > 0)
+        .map_or_else(String::new, |count| {
+            format!(" ({label} {})", with_commas(count))
+        })
 }
 
 /// The final stderr line, for example "cost $0.0412 | google/gemini-4-argon via Google Vertex

@@ -43,7 +43,11 @@ fn a_pattern_with_many_stars_does_not_retry_the_earlier_ones() {
 fn a_caret_in_a_bracket_is_an_ordinary_member_under_posixly_correct() {
     // Expected values from glibc fnmatch(3) with POSIXLY_CORRECT set.
     let posix = |name: &[u8]| {
-        Matcher { pattern: b"[^a].txt", caret_negates: false }.matches(0, name, true)
+        Matcher {
+            pattern: b"[^a].txt",
+            caret_negates: false,
+        }
+        .matches(0, name, true)
             == Outcome::Match
     };
     assert!(posix(b"a.txt"));
@@ -268,7 +272,11 @@ fn fnmatch_agrees_with_the_c_library() {
         (b"[!*-\\[.\x80.]-z", b"\x80", false),
         (b"[z]-\x7f]?[[.z.]-z[.c.]z][][]?\\", b"z\tz[A", false),
         (b"[[=b=] ?*", b" ^", false),
-        (b"[\x01]-\x01\xff][!a]b[^[.\x7f.]-][a-^[=\x80=]", b"\x01ab=-", false),
+        (
+            b"[\x01]-\x01\xff][!a]b[^[.\x7f.]-][a-^[=\x80=]",
+            b"\x01ab=-",
+            false,
+        ),
         (b".?b[]]\\", b".*b]", false),
         (b"[[.A.]-z ][\xff\\:--\x7f]*1", b"z\xffa", false),
         (b"[::-][!c].[[:punct:]]*", b":A.\xff", false),
@@ -319,8 +327,14 @@ fn pack_files_right_aligns_line_numbers_to_the_widest_number() {
 
 #[test]
 fn pack_files_handles_empty_files_and_a_missing_final_newline() {
-    assert_eq!(packed(&[snapshot("empty.txt", b"")]), "File: empty.txt\n```\n```\n");
-    assert_eq!(packed(&[snapshot("f.txt", b"a\nb")]), "File: f.txt\n```\n1 | a\n2 | b\n```\n");
+    assert_eq!(
+        packed(&[snapshot("empty.txt", b"")]),
+        "File: empty.txt\n```\n```\n"
+    );
+    assert_eq!(
+        packed(&[snapshot("f.txt", b"a\nb")]),
+        "File: f.txt\n```\n1 | a\n2 | b\n```\n"
+    );
     assert_eq!(
         packed(&[snapshot("blank.txt", b"\n\n")]),
         "File: blank.txt\n```\n1 | \n2 | \n```\n"
@@ -394,17 +408,24 @@ fn file_patterns_match_existing_literal_suffixes_and_report_directory_scan_failu
     fs::create_dir(&readable).unwrap();
     write_file(&readable.join("notes.txt"), b"text");
     write_file(&dir.path().join("regular"), b"not a directory");
-    write_file(&dir.path().join("*"), b"literal wildcard, also not a directory");
+    write_file(
+        &dir.path().join("*"),
+        b"literal wildcard, also not a directory",
+    );
     let result = expand_file_arguments(&[text(&dir.path().join("*/notes.txt"))]).unwrap();
     assert_eq!(result, [readable.join("notes.txt")]);
-    fs::set_permissions(&private_dir, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&private_dir, fs::Permissions::from_mode(0o000)).unwrap();
     let probe = fs::read_dir(&private_dir);
     let selection = expand_file_arguments(&[text(&dir.path().join("*/*.txt"))]);
     fs::set_permissions(&private_dir, fs::Permissions::from_mode(0o700)).unwrap();
     if probe.is_err_and(|error| error.kind() == ErrorKind::PermissionDenied) {
         let error = selection.unwrap_err();
         assert_eq!(error.code, Exit::Usage);
-        assert!(error.message.contains(&text(&private_dir)), "{}", error.message);
+        assert!(
+            error.message.contains(&text(&private_dir)),
+            "{}",
+            error.message
+        );
     } else {
         assert_eq!(selection.unwrap(), result);
     }
@@ -417,8 +438,11 @@ fn file_patterns_prefer_literal_names_including_dangling_symlinks() {
         write_file(&dir.path().join(name), b"x");
     }
     symlink(dir.path().join("absent"), dir.path().join("b[1]")).unwrap();
-    let literals =
-        [text(&dir.path().join("a[1]")), text(&dir.path().join("b[1]")), text(dir.path())];
+    let literals = [
+        text(&dir.path().join("a[1]")),
+        text(&dir.path().join("b[1]")),
+        text(dir.path()),
+    ];
     let expected: Vec<PathBuf> = literals.iter().map(PathBuf::from).collect();
     assert_eq!(expand_file_arguments(&literals).unwrap(), expected);
     assert!(read_snapshot(Path::new(&literals[1]), LIMIT).is_err());
@@ -431,7 +455,11 @@ fn file_patterns_selecting_only_directories_or_nothing_report_usage_errors() {
     for pattern in ["*", "*.missing", "*/"] {
         let error = expand_file_arguments(&[text(&dir.path().join(pattern))]).unwrap_err();
         assert_eq!(error.code, Exit::Usage);
-        assert!(error.message.contains("no files match"), "{}", error.message);
+        assert!(
+            error.message.contains("no files match"),
+            "{}",
+            error.message
+        );
     }
 }
 
@@ -442,7 +470,10 @@ fn file_patterns_keep_the_spelling_of_relative_and_doubled_separators() {
     write_file(&dir.path().join("sub/a.txt"), b"a");
     let doubled = format!("{}//sub/./*.txt", text(dir.path()));
     let expected = format!("{}/sub/./a.txt", text(dir.path()));
-    assert_eq!(expand_file_arguments(&[doubled]).unwrap(), [PathBuf::from(expected)]);
+    assert_eq!(
+        expand_file_arguments(&[doubled]).unwrap(),
+        [PathBuf::from(expected)]
+    );
     assert_eq!(relative_pieces(b"a//b/"), [&b"a"[..], b"b", b""]);
 }
 
@@ -454,7 +485,10 @@ fn read_snapshot_keeps_the_display_path_as_given() {
     let given = dir.path().join("sub").join("..").join("a.txt");
     let snap = read_snapshot(&given, LIMIT).unwrap();
     assert_eq!(snap.display_path, text(&given));
-    assert_eq!(snap.resolved, fs::canonicalize(dir.path().join("a.txt")).unwrap());
+    assert_eq!(
+        snap.resolved,
+        fs::canonicalize(dir.path().join("a.txt")).unwrap()
+    );
     assert_eq!(snap.content, b"hello\n");
 }
 
@@ -468,7 +502,10 @@ fn read_snapshot_refuses_binary_files_without_echoing_content() {
     assert!(!error.message.contains("SENTINEL"));
     assert_eq!(
         error.message,
-        format!("{} looks binary (NUL byte in its first 8192 bytes)", text(&file))
+        format!(
+            "{} looks binary (NUL byte in its first 8192 bytes)",
+            text(&file)
+        )
     );
 }
 
@@ -505,7 +542,10 @@ fn read_snapshot_enforces_the_size_limit() {
     assert_eq!(error.code, Exit::Refused);
     assert!(error.message.contains(&text(&file)));
     assert!(error.message.contains("9-byte limit"));
-    assert_eq!(error.message, format!("{} is 10 bytes, over the 9-byte limit", text(&file)));
+    assert_eq!(
+        error.message,
+        format!("{} is 10 bytes, over the 9-byte limit", text(&file))
+    );
 }
 
 #[test]
@@ -513,13 +553,19 @@ fn read_snapshot_refuses_directories_and_missing_files() {
     let dir = tempfile::tempdir().unwrap();
     let directory = read_snapshot(dir.path(), LIMIT).unwrap_err();
     assert_eq!(directory.code, Exit::Refused);
-    assert_eq!(directory.message, format!("{} is not a regular file", text(dir.path())));
+    assert_eq!(
+        directory.message,
+        format!("{} is not a regular file", text(dir.path()))
+    );
     let missing_path = dir.path().join("missing.txt");
     let missing = read_snapshot(&missing_path, LIMIT).unwrap_err();
     assert_eq!(missing.code, Exit::Usage);
     assert_eq!(
         missing.message,
-        format!("cannot read {}: No such file or directory", text(&missing_path))
+        format!(
+            "cannot read {}: No such file or directory",
+            text(&missing_path)
+        )
     );
 }
 
@@ -529,8 +575,18 @@ fn read_snapshot_reads_credential_named_files_like_any_other_file() {
     let content = b"OPENROUTER_API_KEY=SENTINEL\n";
     write_file(&dir.path().join(".env"), content);
     symlink(dir.path().join(".env"), dir.path().join("notes.txt")).unwrap();
-    assert_eq!(read_snapshot(&dir.path().join("notes.txt"), LIMIT).unwrap().content, content);
-    assert_eq!(read_snapshot(&dir.path().join(".env"), LIMIT).unwrap().content, content);
+    assert_eq!(
+        read_snapshot(&dir.path().join("notes.txt"), LIMIT)
+            .unwrap()
+            .content,
+        content
+    );
+    assert_eq!(
+        read_snapshot(&dir.path().join(".env"), LIMIT)
+            .unwrap()
+            .content,
+        content
+    );
     fs::create_dir(dir.path().join(".ssh")).unwrap();
     write_file(&dir.path().join(".ssh/id_ed25519"), content);
     assert!(read_snapshot(&dir.path().join(".ssh/id_ed25519"), LIMIT).is_ok());
@@ -543,7 +599,10 @@ fn bounded_packing_counts_framing_and_line_number_overhead() {
     assert_eq!(pack_files(&files, expected.len()).unwrap(), expected);
     let error = pack_files(&files, expected.len() - 1).unwrap_err();
     assert_eq!(error.code, Exit::Refused);
-    assert_eq!(error.message, "packed file context exceeds the aggregate input limit");
+    assert_eq!(
+        error.message,
+        "packed file context exceeds the aggregate input limit"
+    );
     assert!(pack_files(&files, files[0].content.len()).is_err());
 
     let two = [snapshot("a.txt", b"one\n"), snapshot("b.txt", b"x")];

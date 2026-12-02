@@ -12,8 +12,7 @@ use crate::fsutil::atomic_write;
 use crate::secret::looks_like_openrouter_key;
 use crate::signals::set_interrupt_for_test;
 
-const FAKE_CREDS_TOOL: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_systemd_creds.sh");
+const FAKE_CREDS_TOOL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_systemd_creds.sh");
 const SHORT_TIMEOUT: Duration = Duration::from_secs(2);
 /// Generous next to `SHORT_TIMEOUT`: the check is that a hung tool is abandoned, not how
 /// quickly.
@@ -64,11 +63,18 @@ fn set_mode(path: &Path, mode: u32) {
 }
 
 fn mode_of(path: &Path) -> u32 {
-    fs::symlink_metadata(path).expect("inspect").permissions().mode() & 0o7777
+    fs::symlink_metadata(path)
+        .expect("inspect")
+        .permissions()
+        .mode()
+        & 0o7777
 }
 
 fn fake_tool() -> CredsTool {
-    CredsTool { program: PathBuf::from(FAKE_CREDS_TOOL), timeout: SHORT_TIMEOUT }
+    CredsTool {
+        program: PathBuf::from(FAKE_CREDS_TOOL),
+        timeout: SHORT_TIMEOUT,
+    }
 }
 
 /// A wrapper that turns on one FAKE_CREDS_* switch for the fake tool only, so tests never
@@ -80,12 +86,20 @@ fn fake_tool_with(temp: &Temp, setting: &str) -> CredsTool {
     let script =
         format!("#!/bin/sh\n{setting}=1\nexport {setting}\nexec '{FAKE_CREDS_TOOL}' \"$@\"\n");
     let status = Command::new("/bin/sh")
-        .args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod 700 \"$2\"", "sh", &script])
+        .args([
+            "-c",
+            "printf '%s' \"$1\" > \"$2\" && chmod 700 \"$2\"",
+            "sh",
+            &script,
+        ])
         .arg(&wrapper)
         .status()
         .expect("run /bin/sh");
     assert!(status.success());
-    CredsTool { program: wrapper, timeout: SHORT_TIMEOUT }
+    CredsTool {
+        program: wrapper,
+        timeout: SHORT_TIMEOUT,
+    }
 }
 
 fn secret(text: &str) -> SecretString {
@@ -102,7 +116,9 @@ fn stored_state_is(state: &Path, kind: KeyKind, expected: bool) -> bool {
 }
 
 fn contains(haystack: &[u8], needle: &str) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle.as_bytes())
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
 }
 
 fn store(tool: &CredsTool, state: &Path, kind: KeyKind, key: &str, replace: bool) {
@@ -111,8 +127,8 @@ fn store(tool: &CredsTool, state: &Path, kind: KeyKind, key: &str, replace: bool
 
 #[test]
 fn encrypt_and_decrypt_round_trip_through_the_credential_tool() {
-    let ciphertext = encrypt_key(&fake_tool(), KeyKind::Inference, &secret(FIRST_KEY))
-        .expect("encrypt");
+    let ciphertext =
+        encrypt_key(&fake_tool(), KeyKind::Inference, &secret(FIRST_KEY)).expect("encrypt");
     assert!(ciphertext.starts_with(b"FAKECRED:openrouter-cli-api-key:"));
     assert!(!contains(&ciphertext, FIRST_KEY));
 
@@ -122,8 +138,8 @@ fn encrypt_and_decrypt_round_trip_through_the_credential_tool() {
 
 #[test]
 fn a_credential_for_one_kind_does_not_decrypt_as_the_other() {
-    let ciphertext = encrypt_key(&fake_tool(), KeyKind::Inference, &secret(FIRST_KEY))
-        .expect("encrypt");
+    let ciphertext =
+        encrypt_key(&fake_tool(), KeyKind::Inference, &secret(FIRST_KEY)).expect("encrypt");
     let error = decrypt_key(&fake_tool(), KeyKind::Management, &ciphertext).expect_err("refused");
     assert_eq!(error.code, Exit::Config);
     assert_eq!(error.message, "systemd-creds decrypt failed (exit 1)");
@@ -144,7 +160,11 @@ fn oversized_credential_tool_output_is_refused() {
     let tool = fake_tool_with(&temp, "FAKE_CREDS_HUGE");
     let error = encrypt_key(&tool, KeyKind::Inference, &secret(FIRST_KEY)).expect_err("refused");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.contains("more than 64 KiB"), "{}", error.message);
+    assert!(
+        error.message.contains("more than 64 KiB"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
@@ -155,7 +175,10 @@ fn a_hung_credential_tool_is_killed_at_the_timeout() {
     let error = encrypt_key(&tool, KeyKind::Inference, &secret(FIRST_KEY)).expect_err("timeout");
     let elapsed = started.elapsed();
     assert_eq!(error.code, Exit::Config);
-    assert_eq!(error.message, "systemd-creds encrypt did not finish within 2 s");
+    assert_eq!(
+        error.message,
+        "systemd-creds encrypt did not finish within 2 s"
+    );
     assert!(elapsed >= SHORT_TIMEOUT, "{elapsed:?}");
     assert!(elapsed < HANG_LIMIT, "{elapsed:?}");
 }
@@ -163,7 +186,10 @@ fn a_hung_credential_tool_is_killed_at_the_timeout() {
 #[test]
 fn a_missing_credential_tool_is_a_configuration_error() {
     let temp = Temp::new();
-    let missing = CredsTool { program: temp.path().join("no-such-tool"), timeout: SHORT_TIMEOUT };
+    let missing = CredsTool {
+        program: temp.path().join("no-such-tool"),
+        timeout: SHORT_TIMEOUT,
+    };
     let error = encrypt_key(&missing, KeyKind::Inference, &secret(FIRST_KEY)).expect_err("fails");
     assert_eq!(error.code, Exit::Config);
 }
@@ -177,8 +203,15 @@ fn store_key_writes_a_private_credential_file_that_load_key_decrypts() {
         Ok(())
     };
     let key = secret(FIRST_KEY);
-    let stored = store_key(&fake_tool(), &temp.state(), KeyKind::Inference, &key, false, &verify)
-        .expect("store");
+    let stored = store_key(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        &key,
+        false,
+        &verify,
+    )
+    .expect("store");
     assert!(stored.durable);
     assert!(verified.get());
 
@@ -199,9 +232,18 @@ fn store_key_writes_a_private_credential_file_that_load_key_decrypts() {
 #[test]
 fn store_key_refuses_to_replace_a_stored_key_unless_asked() {
     let temp = Temp::new();
-    store(&fake_tool(), &temp.state(), KeyKind::Management, FIRST_KEY, false);
+    store(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Management,
+        FIRST_KEY,
+        false,
+    );
     let file = credential_file(&temp.state(), KeyKind::Management);
-    assert_eq!(file.file_name().and_then(|name| name.to_str()), Some("management-key.cred"));
+    assert_eq!(
+        file.file_name().and_then(|name| name.to_str()),
+        Some("management-key.cred")
+    );
     let before = fs::read(&file).expect("read");
 
     let refused = store_key(
@@ -214,10 +256,19 @@ fn store_key_refuses_to_replace_a_stored_key_unless_asked() {
     )
     .expect_err("refused");
     assert_eq!(refused.code, Exit::Refused);
-    assert_eq!(refused.message, "a Management key is already stored; pass --replace to change it");
+    assert_eq!(
+        refused.message,
+        "a Management key is already stored; pass --replace to change it"
+    );
     assert_eq!(fs::read(&file).expect("read"), before);
 
-    store(&fake_tool(), &temp.state(), KeyKind::Management, SECOND_KEY, true);
+    store(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Management,
+        SECOND_KEY,
+        true,
+    );
     let loaded = load_key(&fake_tool(), &temp.state(), KeyKind::Management).expect("load");
     assert_eq!(loaded.expose(), SECOND_KEY);
 }
@@ -225,14 +276,27 @@ fn store_key_refuses_to_replace_a_stored_key_unless_asked() {
 #[test]
 fn a_verification_failure_leaves_the_stored_key_untouched() {
     let temp = Temp::new();
-    store(&fake_tool(), &temp.state(), KeyKind::Inference, FIRST_KEY, false);
+    store(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        FIRST_KEY,
+        false,
+    );
     let file = credential_file(&temp.state(), KeyKind::Inference);
     let before = fs::read(&file).expect("read");
 
     let reject = |_key: &SecretString| -> Result<()> { fail(Exit::Api, "the key was rejected") };
     let key = secret(SECOND_KEY);
-    let error = store_key(&fake_tool(), &temp.state(), KeyKind::Inference, &key, true, &reject)
-        .expect_err("rejected");
+    let error = store_key(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        &key,
+        true,
+        &reject,
+    )
+    .expect_err("rejected");
     assert_eq!(error.code, Exit::Api);
     assert_eq!(error.message, "the key was rejected");
     assert_eq!(fs::read(&file).expect("read"), before);
@@ -241,7 +305,13 @@ fn a_verification_failure_leaves_the_stored_key_untouched() {
 #[test]
 fn a_failed_round_trip_leaves_the_stored_key_untouched_and_skips_verification() {
     let temp = Temp::new();
-    store(&fake_tool(), &temp.state(), KeyKind::Inference, FIRST_KEY, false);
+    store(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        FIRST_KEY,
+        false,
+    );
     let file = credential_file(&temp.state(), KeyKind::Inference);
     let before = fs::read(&file).expect("read");
 
@@ -251,9 +321,15 @@ fn a_failed_round_trip_leaves_the_stored_key_untouched_and_skips_verification() 
         Ok(())
     };
     let corrupt = fake_tool_with(&temp, "FAKE_CREDS_CORRUPT");
-    let error =
-        store_key(&corrupt, &temp.state(), KeyKind::Inference, &secret(SECOND_KEY), true, &verify)
-            .expect_err("round trip fails");
+    let error = store_key(
+        &corrupt,
+        &temp.state(),
+        KeyKind::Inference,
+        &secret(SECOND_KEY),
+        true,
+        &verify,
+    )
+    .expect_err("round trip fails");
     assert_eq!(error.code, Exit::Config);
     assert!(error.message.contains("round-trip"), "{}", error.message);
     assert!(!verify_called.get());
@@ -266,13 +342,19 @@ fn load_key_without_a_stored_key_names_the_command_that_stores_one() {
     let inference =
         load_key(&fake_tool(), &temp.state(), KeyKind::Inference).expect_err("nothing stored");
     assert_eq!(inference.code, Exit::Config);
-    assert!(inference.message.contains("openrouter-cli login"), "{}", inference.message);
+    assert!(
+        inference.message.contains("openrouter-cli login"),
+        "{}",
+        inference.message
+    );
 
     let management =
         load_key(&fake_tool(), &temp.state(), KeyKind::Management).expect_err("nothing stored");
     assert_eq!(management.code, Exit::Config);
     assert!(
-        management.message.contains("openrouter-cli auth set --management"),
+        management
+            .message
+            .contains("openrouter-cli auth set --management"),
         "{}",
         management.message
     );
@@ -287,9 +369,23 @@ fn load_key_reports_a_credential_file_that_does_not_decrypt() {
     let error =
         load_key(&fake_tool(), &temp.state(), KeyKind::Inference).expect_err("undecryptable");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.starts_with("could not decrypt the stored API key"), "{}", error.message);
-    assert!(error.message.contains("openrouter-cli status"), "{}", error.message);
-    assert!(error.message.contains("openrouter-cli login --replace"), "{}", error.message);
+    assert!(
+        error
+            .message
+            .starts_with("could not decrypt the stored API key"),
+        "{}",
+        error.message
+    );
+    assert!(
+        error.message.contains("openrouter-cli status"),
+        "{}",
+        error.message
+    );
+    assert!(
+        error.message.contains("openrouter-cli login --replace"),
+        "{}",
+        error.message
+    );
     // logout deletes both keys, so a possibly temporary failure must never advise it.
     assert!(!error.message.contains("logout"), "{}", error.message);
 }
@@ -297,13 +393,23 @@ fn load_key_reports_a_credential_file_that_does_not_decrypt() {
 #[test]
 fn load_key_passes_an_interrupt_through_unchanged() {
     let temp = Temp::new();
-    store(&fake_tool(), &temp.state(), KeyKind::Inference, FIRST_KEY, false);
+    store(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        FIRST_KEY,
+        false,
+    );
     set_interrupt_for_test(true);
     let result = load_key(&fake_tool(), &temp.state(), KeyKind::Inference);
     set_interrupt_for_test(false);
     let error = result.expect_err("interrupted");
     assert_eq!(error.code, Exit::Interrupted);
-    assert!(!error.message.contains("could not decrypt"), "{}", error.message);
+    assert!(
+        !error.message.contains("could not decrypt"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
@@ -351,11 +457,17 @@ fn remove_keys_removes_the_requested_keys_once() {
     for kind in BOTH_KINDS {
         store(&fake_tool(), &temp.state(), kind, FIRST_KEY, false);
     }
-    assert_eq!(remove_keys(&temp.state(), false), Ok(vec![KeyKind::Management]));
+    assert_eq!(
+        remove_keys(&temp.state(), false),
+        Ok(vec![KeyKind::Management])
+    );
     assert!(stored_state_is(&temp.state(), KeyKind::Management, false));
     assert!(stored_state_is(&temp.state(), KeyKind::Inference, true));
 
-    assert_eq!(remove_keys(&temp.state(), true), Ok(vec![KeyKind::Inference]));
+    assert_eq!(
+        remove_keys(&temp.state(), true),
+        Ok(vec![KeyKind::Inference])
+    );
     assert_eq!(remove_keys(&temp.state(), true), Ok(Vec::new()));
 }
 
@@ -381,16 +493,27 @@ fn an_inaccessible_credentials_directory_is_an_error_not_an_absent_key() {
     ensure_private_dir(&dir).expect("credentials directory");
     atomic_write(&dir.join("api-key.cred"), b"garbage").expect("write");
     {
-        let _restore = RestoreMode { dir: &dir, mode: PRIVATE_DIR };
+        let _restore = RestoreMode {
+            dir: &dir,
+            mode: PRIVATE_DIR,
+        };
         set_mode(&dir, NO_ACCESS);
 
         let stored = key_stored(&temp.state(), KeyKind::Inference).expect_err("inaccessible");
         assert_eq!(stored.code, Exit::Config);
-        assert!(stored.message.starts_with("cannot inspect"), "{}", stored.message);
+        assert!(
+            stored.message.starts_with("cannot inspect"),
+            "{}",
+            stored.message
+        );
 
         let removed = remove_keys(&temp.state(), true).expect_err("inaccessible");
         assert_eq!(removed.code, Exit::Config);
-        assert!(removed.message.starts_with("cannot remove"), "{}", removed.message);
+        assert!(
+            removed.message.starts_with("cannot remove"),
+            "{}",
+            removed.message
+        );
     }
     assert!(dir.join("api-key.cred").exists());
 }
@@ -406,15 +529,25 @@ fn a_credential_path_that_is_not_a_regular_file_is_an_error() {
     for kind in BOTH_KINDS {
         let stored = key_stored(&temp.state(), kind).expect_err("not regular");
         assert_eq!(stored.code, Exit::Config);
-        assert!(stored.message.ends_with("is not a regular file"), "{}", stored.message);
+        assert!(
+            stored.message.ends_with("is not a regular file"),
+            "{}",
+            stored.message
+        );
         let loaded = load_key(&fake_tool(), &temp.state(), kind).expect_err("not regular");
         assert_eq!(loaded.code, Exit::Config);
     }
 
     let key = secret(FIRST_KEY);
-    let refused =
-        store_key(&fake_tool(), &temp.state(), KeyKind::Inference, &key, true, &accept_key)
-            .expect_err("not regular");
+    let refused = store_key(
+        &fake_tool(),
+        &temp.state(),
+        KeyKind::Inference,
+        &key,
+        true,
+        &accept_key,
+    )
+    .expect_err("not regular");
     assert_eq!(refused.code, Exit::Config);
     assert!(dir.join("api-key.cred").join("inner").is_dir());
 }
@@ -427,7 +560,11 @@ fn a_failed_removal_names_the_key_already_removed() {
     atomic_write(&dir.join("management-key.cred"), b"garbage").expect("write");
     let error = remove_keys(&temp.state(), true).expect_err("cannot remove a directory");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.ends_with("; the Management key was removed"), "{}", error.message);
+    assert!(
+        error.message.ends_with("; the Management key was removed"),
+        "{}",
+        error.message
+    );
     assert!(!dir.join("management-key.cred").exists());
 }
 
@@ -438,7 +575,11 @@ fn a_credentials_path_that_is_not_a_directory_is_an_error() {
     atomic_write(&temp.state().join("credentials"), b"x").expect("write");
     let error = remove_keys(&temp.state(), true).expect_err("not a directory");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.ends_with("is not a directory"), "{}", error.message);
+    assert!(
+        error.message.ends_with("is not a directory"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
@@ -459,8 +600,14 @@ fn secret_string_take_leaves_the_source_empty_and_duplicate_copies() {
 
 #[test]
 fn credential_names_differ_per_kind() {
-    assert_eq!(credential_name(KeyKind::Inference), "openrouter-cli-api-key");
-    assert_eq!(credential_name(KeyKind::Management), "openrouter-cli-management-key");
+    assert_eq!(
+        credential_name(KeyKind::Inference),
+        "openrouter-cli-api-key"
+    );
+    assert_eq!(
+        credential_name(KeyKind::Management),
+        "openrouter-cli-management-key"
+    );
 }
 
 #[test]

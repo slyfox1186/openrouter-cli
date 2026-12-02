@@ -33,13 +33,23 @@ fn set_mode(path: &Path, mode: u32) {
 }
 
 fn mode_of(path: &Path) -> u32 {
-    fs::symlink_metadata(path).expect("inspect").permissions().mode() & 0o7777
+    fs::symlink_metadata(path)
+        .expect("inspect")
+        .permissions()
+        .mode()
+        & 0o7777
 }
 
 fn entry_names(dir: &Path) -> BTreeSet<String> {
     fs::read_dir(dir)
         .expect("list directory")
-        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect()
 }
 
@@ -48,7 +58,11 @@ fn contents(file: &Path) -> Vec<u8> {
 }
 
 fn paths(dir: &Path) -> AppendPaths {
-    AppendPaths { file: dir.join("costs.jsonl"), lock_file: dir.join("costs.lock"), wait: true }
+    AppendPaths {
+        file: dir.join("costs.jsonl"),
+        lock_file: dir.join("costs.lock"),
+        wait: true,
+    }
 }
 
 /// Restores a directory's mode so the temporary directory can be removed even when a check
@@ -121,14 +135,20 @@ fn ensure_private_dir_rejects_a_symlink_and_a_regular_file() {
     assert_eq!(through_link.code, Exit::Config);
     assert_eq!(
         through_link.message,
-        format!("{} is a symlink; it must be a real directory", link.display())
+        format!(
+            "{} is a symlink; it must be a real directory",
+            link.display()
+        )
     );
 
     let file = temp.path().join("file");
     atomic_write(&file, b"x").expect("write");
     let on_file = ensure_private_dir(&file).expect_err("regular file");
     assert_eq!(on_file.code, Exit::Config);
-    assert_eq!(on_file.message, format!("{} exists but is not a directory", file.display()));
+    assert_eq!(
+        on_file.message,
+        format!("{} exists but is not a directory", file.display())
+    );
 }
 
 #[test]
@@ -150,7 +170,10 @@ fn check_private_file_accepts_missing_and_private_files_only() {
     std::os::unix::fs::symlink(&file, &link).expect("symlink");
     let linked = check_private_file(&link).expect_err("symlink");
     assert_eq!(linked.code, Exit::Config);
-    assert_eq!(linked.message, format!("{} is not a regular file", link.display()));
+    assert_eq!(
+        linked.message,
+        format!("{} is not a regular file", link.display())
+    );
 }
 
 #[test]
@@ -161,7 +184,10 @@ fn a_non_blocking_lock_is_refused_while_another_file_lock_holds_it() {
         let _holder = FileLock::acquire(&lock_file, false, None).expect("first holder");
         let contender = FileLock::acquire(&lock_file, false, None).expect_err("held");
         assert_eq!(contender.code, Exit::Refused);
-        assert_eq!(contender.message, format!("{} is busy", lock_file.display()));
+        assert_eq!(
+            contender.message,
+            format!("{} is busy", lock_file.display())
+        );
     }
     FileLock::acquire(&lock_file, false, None).expect("released");
     assert!(lock_file.exists());
@@ -208,7 +234,10 @@ fn a_blocking_lock_waits_for_the_holder_to_release_it() {
     thread::sleep(Duration::from_millis(100));
     let released = Instant::now();
     drop(holder);
-    let acquired = contender.join().expect("contender thread").expect("acquired after release");
+    let acquired = contender
+        .join()
+        .expect("contender thread")
+        .expect("acquired after release");
     assert!(acquired >= released);
 }
 
@@ -284,14 +313,22 @@ fn atomic_write_replaces_content_and_leaves_no_temporary_files() {
     atomic_write(&target, b"second").expect("second");
     assert_eq!(contents(&target), b"second");
     assert_eq!(mode_of(&target), PRIVATE_FILE);
-    assert_eq!(entry_names(temp.path()), BTreeSet::from(["registry.json".to_owned()]));
+    assert_eq!(
+        entry_names(temp.path()),
+        BTreeSet::from(["registry.json".to_owned()])
+    );
 }
 
 #[test]
 fn random_hex_returns_two_lowercase_hex_characters_per_byte() {
     let first = random_hex(SAMPLE_HEX_BYTES);
     assert_eq!(first.len(), SAMPLE_HEX_BYTES * 2);
-    assert!(first.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')), "{first}");
+    assert!(
+        first
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+        "{first}"
+    );
     assert_ne!(first, random_hex(SAMPLE_HEX_BYTES));
     assert!(random_hex(0).is_empty());
 }
@@ -304,7 +341,10 @@ fn atomic_replace_reports_a_durable_replacement() {
     assert!(atomic_replace(&target, b"second").expect("replace").durable);
     assert_eq!(contents(&target), b"second");
     assert_eq!(mode_of(&target), PRIVATE_FILE);
-    assert_eq!(entry_names(temp.path()), BTreeSet::from(["catalog.json".to_owned()]));
+    assert_eq!(
+        entry_names(temp.path()),
+        BTreeSet::from(["catalog.json".to_owned()])
+    );
 }
 
 #[test]
@@ -314,15 +354,29 @@ fn atomic_replace_that_fails_before_the_rename_leaves_the_target_untouched() {
     ensure_private_dir(&dir).expect("create");
     let target = dir.join("registry.json");
     atomic_write(&target, b"old").expect("old");
-    let _restore = RestoreMode { dir: &dir, mode: PRIVATE_DIR };
+    let _restore = RestoreMode {
+        dir: &dir,
+        mode: PRIVATE_DIR,
+    };
     set_mode(&dir, READ_ONLY_DIR);
 
     let replaced = atomic_replace(&target, b"new").expect_err("read-only directory");
     assert_eq!(replaced.code, Exit::Config);
-    assert!(replaced.message.starts_with("cannot open "), "{}", replaced.message);
-    assert!(replaced.message.ends_with(": Permission denied"), "{}", replaced.message);
+    assert!(
+        replaced.message.starts_with("cannot open "),
+        "{}",
+        replaced.message
+    );
+    assert!(
+        replaced.message.ends_with(": Permission denied"),
+        "{}",
+        replaced.message
+    );
     assert_eq!(contents(&target), b"old");
-    assert_eq!(entry_names(&dir), BTreeSet::from(["registry.json".to_owned()]));
+    assert_eq!(
+        entry_names(&dir),
+        BTreeSet::from(["registry.json".to_owned()])
+    );
 
     assert!(atomic_write(&target, b"new").is_err());
     assert_eq!(contents(&target), b"old");
@@ -338,11 +392,16 @@ fn atomic_replace_removes_its_temporary_file_when_the_rename_fails() {
     let error = atomic_replace(&target, b"new").expect_err("rename over a directory");
     assert_eq!(error.code, Exit::Config);
     assert!(
-        error.message.starts_with(&format!("cannot rename into place {}: ", target.display())),
+        error
+            .message
+            .starts_with(&format!("cannot rename into place {}: ", target.display())),
         "{}",
         error.message
     );
-    assert_eq!(entry_names(temp.path()), BTreeSet::from(["occupied".to_owned()]));
+    assert_eq!(
+        entry_names(temp.path()),
+        BTreeSet::from(["occupied".to_owned()])
+    );
     assert_eq!(contents(&target.join("inside")), b"keep");
 }
 
@@ -368,7 +427,10 @@ fn create_exclusive_creates_a_private_file_and_refuses_an_existing_one() {
 
     let again = create_exclusive(&file).expect_err("exists");
     assert_eq!(again.code, Exit::Config);
-    assert_eq!(again.message, format!("cannot open {}: File exists", file.display()));
+    assert_eq!(
+        again.message,
+        format!("cannot open {}: File exists", file.display())
+    );
 }
 
 #[test]
@@ -376,7 +438,10 @@ fn create_exclusive_refuses_a_dangling_symlink() {
     let temp = temp_dir();
     let link = temp.path().join("link");
     std::os::unix::fs::symlink(temp.path().join("absent"), &link).expect("symlink");
-    assert_eq!(create_exclusive(&link).expect_err("symlink").code, Exit::Config);
+    assert_eq!(
+        create_exclusive(&link).expect_err("symlink").code,
+        Exit::Config
+    );
     assert!(!temp.path().join("absent").exists());
 }
 
@@ -450,7 +515,10 @@ fn append_record_refuses_a_symlinked_log_file() {
 #[test]
 fn append_record_without_waiting_is_refused_while_the_lock_is_held() {
     let temp = temp_dir();
-    let paths = AppendPaths { wait: false, ..paths(temp.path()) };
+    let paths = AppendPaths {
+        wait: false,
+        ..paths(temp.path())
+    };
     let _held = FileLock::acquire(&paths.lock_file, false, None).expect("holder");
     let error = append_record(&paths, b"record\n", None).expect_err("busy");
     assert_eq!(error.code, Exit::Refused);
@@ -484,7 +552,10 @@ fn concurrent_append_record_calls_keep_every_line_intact() {
                 })
             })
             .collect();
-        workers.into_iter().map(|worker| worker.join().expect("writer thread")).sum()
+        workers
+            .into_iter()
+            .map(|worker| worker.join().expect("writer thread"))
+            .sum()
     });
     assert_eq!(failures, 0);
     let text = String::from_utf8(contents(&paths.file)).expect("UTF-8");
@@ -513,11 +584,21 @@ fn regular_reads_enforce_bounds_and_do_not_treat_inspection_errors_as_absence() 
     assert_eq!(read_regular_file(&file, 4, false).expect("exact"), b"abcd");
     let over = read_regular_file(&file, 3, false).expect_err("over the limit");
     assert_eq!(over.code, Exit::Refused);
-    assert_eq!(over.message, format!("{} exceeds the 3-byte limit", file.display()));
+    assert_eq!(
+        over.message,
+        format!("{} exceeds the 3-byte limit", file.display())
+    );
     assert!(read_regular_file(&file.join("child"), 4, true).is_err());
     let directory = read_regular_file(temp.path(), 4, true).expect_err("directory");
-    assert_eq!(directory.message, format!("{} is not a regular file", temp.path().display()));
-    assert!(read_regular_file(&temp.path().join("absent"), 4, true).expect("absent").is_empty());
+    assert_eq!(
+        directory.message,
+        format!("{} is not a regular file", temp.path().display())
+    );
+    assert!(
+        read_regular_file(&temp.path().join("absent"), 4, true)
+            .expect("absent")
+            .is_empty()
+    );
     assert!(read_regular_file(&temp.path().join("absent"), 4, false).is_err());
 }
 
@@ -549,11 +630,17 @@ fn private_reads_refuse_shared_modes_and_symlinks() {
     let temp = temp_dir();
     let file = temp.path().join("settings");
     atomic_write(&file, b"value").expect("write");
-    assert_eq!(read_private_regular_file(&file, 16, false).expect("private"), b"value");
+    assert_eq!(
+        read_private_regular_file(&file, 16, false).expect("private"),
+        b"value"
+    );
     assert_eq!(read_private_file(&file).expect("private"), b"value");
 
     set_mode(&file, 0o640);
-    assert_eq!(read_regular_file(&file, 16, false).expect("any mode"), b"value");
+    assert_eq!(
+        read_regular_file(&file, 16, false).expect("any mode"),
+        b"value"
+    );
     let shared = read_private_regular_file(&file, 16, false).expect_err("group bits");
     assert_eq!(shared.code, Exit::Config);
     assert_eq!(
@@ -587,7 +674,10 @@ fn file_present_sees_broken_symlinks_and_reports_inspection_errors() {
     assert!(file_present(&file).expect("file"));
     let error = file_present(&file.join("child")).expect_err("not a directory");
     let child = file.join("child");
-    assert_eq!(error.message, format!("cannot inspect {}: Not a directory", child.display()));
+    assert_eq!(
+        error.message,
+        format!("cannot inspect {}: Not a directory", child.display())
+    );
 }
 
 #[test]
@@ -612,5 +702,10 @@ fn a_symlinked_lock_file_is_refused() {
     atomic_write(&real, b"").expect("write");
     let link = temp.path().join("link.lock");
     std::os::unix::fs::symlink(&real, &link).expect("symlink");
-    assert_eq!(FileLock::acquire(&link, false, None).expect_err("symlink").code, Exit::Config);
+    assert_eq!(
+        FileLock::acquire(&link, false, None)
+            .expect_err("symlink")
+            .code,
+        Exit::Config
+    );
 }

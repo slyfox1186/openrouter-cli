@@ -148,7 +148,12 @@ fn spend_reads_empty_logs_and_records_across_read_buffer_boundaries() {
     assert!(baseline.out.contains(&call_id), "{}", baseline.out);
 
     const CHUNK_BYTES: usize = 65536;
-    for bytes in [CHUNK_BYTES - 1, CHUNK_BYTES, CHUNK_BYTES + 1, CHUNK_BYTES * 2] {
+    for bytes in [
+        CHUNK_BYTES - 1,
+        CHUNK_BYTES,
+        CHUNK_BYTES + 1,
+        CHUNK_BYTES * 2,
+    ] {
         assert!(records.len() < bytes, "{bytes}");
         let contents = format!("{}{records}", "\n".repeat(bytes - records.len()));
         write_text(&sandbox.cost_log(), &contents);

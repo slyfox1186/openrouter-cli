@@ -63,7 +63,11 @@ fn unquote(value: &str) -> &str {
     let quoted = bytes.len() >= 2
         && bytes[0] == bytes[bytes.len() - 1]
         && (bytes[0] == b'"' || bytes[0] == b'\'');
-    if quoted { &value[1..value.len() - 1] } else { value }
+    if quoted {
+        &value[1..value.len() - 1]
+    } else {
+        value
+    }
 }
 
 fn is_valid_key(key: &str) -> bool {
@@ -91,7 +95,10 @@ fn classify_line(raw: &str) -> EnvLine<'_> {
     if !is_valid_key(key) {
         return EnvLine::BadKey;
     }
-    EnvLine::Assignment { key, value: unquote(value.trim_matches(BLANK_CHARS)) }
+    EnvLine::Assignment {
+        key,
+        value: unquote(value.trim_matches(BLANK_CHARS)),
+    }
 }
 
 /// Parses `KEY=VALUE` lines. Blank lines and lines starting with `#` are ignored; one pair of
@@ -103,7 +110,10 @@ pub fn parse_env(text: &str) -> Result<EnvMap> {
         match classify_line(raw) {
             EnvLine::Skip => {}
             EnvLine::MissingEquals => {
-                return fail(Exit::Config, format!("line {}: expected KEY=VALUE", index + 1));
+                return fail(
+                    Exit::Config,
+                    format!("line {}: expected KEY=VALUE", index + 1),
+                );
             }
             EnvLine::BadKey => {
                 return fail(
@@ -132,7 +142,10 @@ pub fn find_plaintext_keys(env_text: &str) -> Vec<PlaintextKey> {
             EnvLine::Assignment { key, value }
                 if !value.is_empty() && PLAINTEXT_KEY_NAMES.contains(&key) =>
             {
-                Some(PlaintextKey { name: key.to_owned(), line: index + 1 })
+                Some(PlaintextKey {
+                    name: key.to_owned(),
+                    line: index + 1,
+                })
             }
             _ => None,
         })
@@ -159,7 +172,10 @@ where
     let digits_only = text.bytes().all(|byte| byte.is_ascii_digit());
     match text.parse::<T>() {
         Ok(value) if digits_only && value >= T::from(1) => Ok(value),
-        _ => fail(Exit::Config, format!("{key} must be a positive whole number")),
+        _ => fail(
+            Exit::Config,
+            format!("{key} must be a positive whole number"),
+        ),
     }
 }
 
@@ -186,7 +202,9 @@ fn split_authority(authority: &str) -> Option<(&str, Option<&str>)> {
 /// A label that URL parsers read as part of a number: decimal digits, or hexadecimal after
 /// "0x".
 fn numeric_label(label: &str) -> bool {
-    let hex = label.strip_prefix("0x").or_else(|| label.strip_prefix("0X"));
+    let hex = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"));
     match hex {
         Some(digits) => digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
         None => !label.is_empty() && label.bytes().all(|byte| byte.is_ascii_digit()),
@@ -197,7 +215,10 @@ fn numeric_label(label: &str) -> bool {
 /// address must be dotted decimal, and an IPv6 address takes its RFC 5952 form. `None` for a
 /// host this client does not accept.
 fn canonical_host(host: &str) -> Option<String> {
-    if let Some(inner) = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+    if let Some(inner) = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
         let address = inner.parse::<Ipv6Addr>().ok()?;
         // Libraries disagree on how to spell a deprecated IPv4-compatible address (::a.b.c.d),
         // so no stored form of one is certain to match what other tools print.
@@ -214,7 +235,11 @@ fn canonical_host(host: &str) -> Option<String> {
         |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~');
     // URL parsers read a name ending in a numeric label as an IPv4 address in one of its
     // short or hexadecimal spellings (127.1, 0x7f.1) and disagree on the result.
-    let last_label = host.trim_end_matches('.').rsplit('.').next().unwrap_or_default();
+    let last_label = host
+        .trim_end_matches('.')
+        .rsplit('.')
+        .next()
+        .unwrap_or_default();
     let usable = !host.is_empty() && host.bytes().all(plain) && !numeric_label(last_label);
     usable.then(|| host.to_owned())
 }
@@ -225,9 +250,9 @@ fn stable_path(path: &str) -> bool {
     let bytes = path.as_bytes();
     let escapes_complete = bytes.iter().enumerate().all(|(index, byte)| {
         *byte != b'%'
-            || bytes.get(index + 1..index + 3).is_some_and(|pair| {
-                pair.iter().all(u8::is_ascii_hexdigit)
-            })
+            || bytes
+                .get(index + 1..index + 3)
+                .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
     });
     let dot_segment = |segment: &str| {
         let plain = segment.to_ascii_lowercase().replace("%2e", ".");
@@ -291,19 +316,28 @@ fn parse_privacy(value: &str) -> Result<Privacy> {
     match value {
         "zdr" => Ok(Privacy::Zdr),
         "no-training" => Ok(Privacy::NoTraining),
-        _ => fail(Exit::Config, format!(r#"{PRIVACY_KEY} must be "zdr" or "no-training""#)),
+        _ => fail(
+            Exit::Config,
+            format!(r#"{PRIVACY_KEY} must be "zdr" or "no-training""#),
+        ),
     }
 }
 
 fn config_from_env(env: &EnvMap) -> Result<Config> {
-    let base_url =
-        parse_base_url(&text_setting(env, BASE_URL_KEY, "https://openrouter.ai/api/v1"))?;
+    let base_url = parse_base_url(&text_setting(
+        env,
+        BASE_URL_KEY,
+        "https://openrouter.ai/api/v1",
+    ))?;
     let privacy = parse_privacy(&text_setting(env, PRIVACY_KEY, "zdr"))?;
     let app_referer = text_setting(env, "OPENROUTER_CLI_APP_REFERER", "");
     let app_title = text_setting(env, "OPENROUTER_CLI_APP_TITLE", "openrouter-cli");
     let app_categories = text_setting(env, "OPENROUTER_CLI_APP_CATEGORIES", "cli-agent");
     if has_control(&app_referer) || has_control(&app_title) || has_control(&app_categories) {
-        return fail(Exit::Config, "configured HTTP headers must not contain control characters");
+        return fail(
+            Exit::Config,
+            "configured HTTP headers must not contain control characters",
+        );
     }
     Ok(Config {
         base_url,
@@ -346,7 +380,10 @@ fn read_settings_file(path: &Path) -> Result<String> {
         Ok(info) => info,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(String::new()),
         Err(error) => {
-            return fail(Exit::Config, format!("cannot inspect {shown}: {}", os_message(&error)));
+            return fail(
+                Exit::Config,
+                format!("cannot inspect {shown}: {}", os_message(&error)),
+            );
         }
     };
     if info.file_type().is_symlink() {
@@ -380,7 +417,9 @@ fn read_settings_file(path: &Path) -> Result<String> {
 /// The OPENROUTER_CLI_HOME override, or `None` for XDG defaults.
 #[must_use]
 pub fn default_home() -> Option<PathBuf> {
-    std::env::var_os("OPENROUTER_CLI_HOME").filter(|value| !value.is_empty()).map(PathBuf::from)
+    std::env::var_os("OPENROUTER_CLI_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Loads the XDG `config.env`, or `home/.env` for the legacy override. Missing settings use
@@ -421,9 +460,14 @@ pub fn load_config(
         None => config_root.join("openrouter-cli").join("config.env"),
     };
     let text = read_settings_file(&env_file)?;
-    let mut config = parse_env(&text).and_then(|env| config_from_env(&env)).map_err(|error| {
-        Error::new(error.code, format!("{}: {}", env_file.display(), error.message))
-    })?;
+    let mut config = parse_env(&text)
+        .and_then(|env| config_from_env(&env))
+        .map_err(|error| {
+            Error::new(
+                error.code,
+                format!("{}: {}", env_file.display(), error.message),
+            )
+        })?;
     config.state_dir = match home {
         Some(home) => home.join("state"),
         None => state_root.join("openrouter-cli"),

@@ -33,7 +33,9 @@ impl SecretString {
 
     #[must_use]
     pub fn duplicate(&self) -> Self {
-        Self { value: self.value.clone() }
+        Self {
+            value: self.value.clone(),
+        }
     }
 }
 

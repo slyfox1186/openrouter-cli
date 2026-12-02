@@ -17,7 +17,10 @@ fn sanitize_for_display_leaves_credential_shaped_text_unchanged() {
 
 #[test]
 fn sanitize_for_display_replaces_control_characters() {
-    assert_eq!(sanitize_for_display("a\x1b[31mb\rc\nd\te\x7f", usize::MAX), "a [31mb c\nd\te ");
+    assert_eq!(
+        sanitize_for_display("a\x1b[31mb\rc\nd\te\x7f", usize::MAX),
+        "a [31mb c\nd\te "
+    );
 }
 
 #[test]
@@ -33,7 +36,10 @@ fn sanitize_for_display_truncates_without_splitting_utf8() {
 
 #[test]
 fn sanitize_keeps_newlines_and_tabs_and_cuts_on_a_character_boundary() {
-    assert_eq!(sanitize_for_display("a\x1b[31mb\nc\td\x7f", 100), "a [31mb\nc\td ");
+    assert_eq!(
+        sanitize_for_display("a\x1b[31mb\nc\td\x7f", 100),
+        "a [31mb\nc\td "
+    );
     assert_eq!(sanitize_for_display("abcdef", 3), "abc...");
     assert_eq!(sanitize_for_display("ab\u{e9}cd", 3), "ab...");
     assert_eq!(sanitize_for_display("abc", 3), "abc");
@@ -56,7 +62,10 @@ fn display_metadata_rejects_overlong_control_encodings() {
 #[test]
 fn metadata_loses_every_control_and_keeps_unicode() {
     assert_eq!(display_metadata("a\nb\tc\x1bd\x7fe"), "a b c d e");
-    assert_eq!(display_metadata("caf\u{e9} \u{65e5}\u{672c}"), "caf\u{e9} \u{65e5}\u{672c}");
+    assert_eq!(
+        display_metadata("caf\u{e9} \u{65e5}\u{672c}"),
+        "caf\u{e9} \u{65e5}\u{672c}"
+    );
     assert_eq!(display_metadata("a\u{9b}31mb\u{85}c"), "a 31mb c");
     assert_eq!(display_metadata_bytes(b"ok\xff\xfe\x1b!"), "ok   !");
 }
@@ -64,13 +73,24 @@ fn metadata_loses_every_control_and_keeps_unicode() {
 #[test]
 fn metadata_bytes_replace_each_byte_of_a_broken_sequence() {
     assert_eq!(display_metadata_bytes(b"a\xe2\x82b"), "a  b");
-    assert_eq!(display_metadata_bytes(b"\xc0\xaf\xf5\xed\xa0\x80"), "      ");
-    assert_eq!(display_metadata_bytes("\u{1f600}x".as_bytes()), "\u{1f600}x");
+    assert_eq!(
+        display_metadata_bytes(b"\xc0\xaf\xf5\xed\xa0\x80"),
+        "      "
+    );
+    assert_eq!(
+        display_metadata_bytes("\u{1f600}x".as_bytes()),
+        "\u{1f600}x"
+    );
 }
 
 #[test]
 fn color_follows_no_color_clicolor_force_the_terminal_and_term() {
-    let inputs = |no_color, force, term, terminal| ColorInputs { no_color, force, term, terminal };
+    let inputs = |no_color, force, term, terminal| ColorInputs {
+        no_color,
+        force,
+        term,
+        terminal,
+    };
     assert!(color_enabled(&inputs("", "", "xterm", true)));
     assert!(!color_enabled(&inputs("1", "", "xterm", true)));
     assert!(!color_enabled(&inputs("1", "1", "xterm", true)));
@@ -83,16 +103,42 @@ fn color_follows_no_color_clicolor_force_the_terminal_and_term() {
 
 #[test]
 fn color_follows_no_color_then_force_then_the_terminal() {
-    let terminal = ColorInputs { term: "xterm", terminal: true, ..ColorInputs::default() };
+    let terminal = ColorInputs {
+        term: "xterm",
+        terminal: true,
+        ..ColorInputs::default()
+    };
     assert!(color_enabled(&terminal));
-    assert!(!color_enabled(&ColorInputs { no_color: "1", ..terminal }));
-    assert!(!color_enabled(&ColorInputs { no_color: "1", force: "1", ..terminal }));
-    assert!(!color_enabled(&ColorInputs { term: "dumb", ..terminal }));
-    assert!(!color_enabled(&ColorInputs { term: "", ..terminal }));
-    assert!(!color_enabled(&ColorInputs { terminal: false, ..terminal }));
+    assert!(!color_enabled(&ColorInputs {
+        no_color: "1",
+        ..terminal
+    }));
+    assert!(!color_enabled(&ColorInputs {
+        no_color: "1",
+        force: "1",
+        ..terminal
+    }));
+    assert!(!color_enabled(&ColorInputs {
+        term: "dumb",
+        ..terminal
+    }));
+    assert!(!color_enabled(&ColorInputs {
+        term: "",
+        ..terminal
+    }));
+    assert!(!color_enabled(&ColorInputs {
+        terminal: false,
+        ..terminal
+    }));
     let piped = ColorInputs::default();
-    assert!(color_enabled(&ColorInputs { force: "1", ..piped }));
-    assert!(!color_enabled(&ColorInputs { force: "0", ..piped }));
+    assert!(color_enabled(&ColorInputs {
+        force: "1",
+        ..piped
+    }));
+    assert!(!color_enabled(&ColorInputs {
+        force: "0",
+        ..piped
+    }));
     assert!(!color_enabled(&piped));
 }
 
@@ -130,7 +176,10 @@ fn same_destination_tells_a_pipe_from_a_file() {
 #[test]
 fn environment_is_empty_only_when_unset() {
     assert_eq!(environment("ORCLI_TEST_VARIABLE_THAT_IS_NEVER_SET"), "");
-    assert_eq!(environment("PATH"), std::env::var("PATH").unwrap_or_default());
+    assert_eq!(
+        environment("PATH"),
+        std::env::var("PATH").unwrap_or_default()
+    );
 }
 
 #[test]

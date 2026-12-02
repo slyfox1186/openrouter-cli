@@ -10,7 +10,10 @@ pub enum ProxyChoice {
     Direct,
     /// The proxy text and the variable it came from. The text can hold a password, so only
     /// the variable name is ever shown.
-    Use { variable: &'static str, value: String },
+    Use {
+        variable: &'static str,
+        value: String,
+    },
 }
 
 /// The variables that apply to a URL scheme, most specific first. Plain HTTP reads only the
@@ -44,7 +47,10 @@ fn entries(list: &str) -> impl Iterator<Item = &str> {
 /// of 0 means the whole address, as a missing count does.
 fn leading_bits(text: &str, width: u32) -> Option<u32> {
     let digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    let bits = text.parse::<u32>().ok().filter(|&bits| digits && bits <= width)?;
+    let bits = text
+        .parse::<u32>()
+        .ok()
+        .filter(|&bits| digits && bits <= width)?;
     Some(if bits == 0 { width } else { bits })
 }
 
@@ -58,11 +64,14 @@ fn in_range(address: IpAddr, entry: &str) -> bool {
     };
     match address {
         IpAddr::V4(address) => network.parse::<Ipv4Addr>().is_ok_and(|network| {
-            same_start(u128::from(u32::from(address) ^ u32::from(network)), u32::BITS)
+            same_start(
+                u128::from(u32::from(address) ^ u32::from(network)),
+                u32::BITS,
+            )
         }),
-        IpAddr::V6(address) => network.parse::<Ipv6Addr>().is_ok_and(|network| {
-            same_start(u128::from(address) ^ u128::from(network), u128::BITS)
-        }),
+        IpAddr::V6(address) => network
+            .parse::<Ipv6Addr>()
+            .is_ok_and(|network| same_start(u128::from(address) ^ u128::from(network), u128::BITS)),
     }
 }
 
@@ -88,7 +97,9 @@ fn bypassed(list: &str, host: &str) -> bool {
     if list == "*" {
         return true;
     }
-    let bracketed = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']'));
+    let bracketed = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'));
     let address = match bracketed {
         Some(inner) => inner.parse::<Ipv6Addr>().ok().map(IpAddr::V6),
         None => host.parse::<Ipv4Addr>().ok().map(IpAddr::V4),
@@ -108,8 +119,9 @@ pub fn proxy_choice(
     lookup: impl Fn(&str) -> Option<String>,
 ) -> ProxyChoice {
     let set = |name: &str| lookup(name).filter(|value| !value.is_empty());
-    let Some((variable, value)) =
-        variables(scheme).iter().find_map(|&name| set(name).map(|value| (name, value)))
+    let Some((variable, value)) = variables(scheme)
+        .iter()
+        .find_map(|&name| set(name).map(|value| (name, value)))
     else {
         return ProxyChoice::Direct;
     };

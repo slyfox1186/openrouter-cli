@@ -14,7 +14,10 @@ fn grammar() -> Command {
         .option(Opt::value("--mode", "Mode").check(Check::OneOf(MODES)))
         .option(Opt::value("--kind", "Kind").check(Check::OneOfAnyCase(KINDS)))
         .option(Opt::value("-n,--count", "Count").check(Check::WholeNumber { min: 1, max: 10 }))
-        .option(Opt::value("--limit", "Limit").check(Check::WholeNumber { min: 1, max: i64::MAX }))
+        .option(Opt::value("--limit", "Limit").check(Check::WholeNumber {
+            min: 1,
+            max: i64::MAX,
+        }))
         .option(Opt::flag("-x,--verbose", "Verbose"))
         .option(Opt::flag("-a", "All"))
         .positional(Positional::new("query", "The question"))
@@ -101,7 +104,10 @@ fn command_name_wins_over_the_root_positional() {
         assert_eq!(matches.leaf().value("name"), "n");
     });
     // Inside a command, the name of a command it does not have is an ordinary word.
-    assert_eq!(refusal(&["run", "t", "run"]), "run: The following argument was not expected: run");
+    assert_eq!(
+        refusal(&["run", "t", "run"]),
+        "run: The following argument was not expected: run"
+    );
 }
 
 #[test]
@@ -114,7 +120,9 @@ fn option_value_is_the_next_argument_even_when_it_starts_with_a_dash() {
         assert_eq!(matches.value("model"), "-x");
         assert!(!matches.flag("verbose"));
     });
-    with_run(&["--model", "-h", "q"], |matches| assert_eq!(matches.value("model"), "-h"));
+    with_run(&["--model", "-h", "q"], |matches| {
+        assert_eq!(matches.value("model"), "-h")
+    });
     with_run(&["--model", "--", "q"], |matches| {
         assert_eq!(matches.value("model"), "--");
         assert_eq!(matches.value("query"), "q");
@@ -123,12 +131,22 @@ fn option_value_is_the_next_argument_even_when_it_starts_with_a_dash() {
 
 #[test]
 fn inline_and_attached_values() {
-    with_run(&["--model=a", "q"], |matches| assert_eq!(matches.value("model"), "a"));
-    with_run(&["--model=a=b", "q"], |matches| assert_eq!(matches.value("model"), "a=b"));
-    with_run(&["-mVALUE", "q"], |matches| assert_eq!(matches.value("model"), "VALUE"));
-    with_run(&["-m", "VALUE", "q"], |matches| assert_eq!(matches.value("model"), "VALUE"));
+    with_run(&["--model=a", "q"], |matches| {
+        assert_eq!(matches.value("model"), "a")
+    });
+    with_run(&["--model=a=b", "q"], |matches| {
+        assert_eq!(matches.value("model"), "a=b")
+    });
+    with_run(&["-mVALUE", "q"], |matches| {
+        assert_eq!(matches.value("model"), "VALUE")
+    });
+    with_run(&["-m", "VALUE", "q"], |matches| {
+        assert_eq!(matches.value("model"), "VALUE")
+    });
     // A short name keeps everything after the letter, an equals sign included.
-    with_run(&["-m=VALUE", "q"], |matches| assert_eq!(matches.value("model"), "=VALUE"));
+    with_run(&["-m=VALUE", "q"], |matches| {
+        assert_eq!(matches.value("model"), "=VALUE")
+    });
     // An empty inline value falls through to the next argument.
     with_run(&["--model=", "x", "q"], |matches| {
         assert_eq!(matches.value("model"), "x");
@@ -140,21 +158,34 @@ fn inline_and_attached_values() {
 #[test]
 fn flags_accept_written_values() {
     with_run(&["--verbose"], |matches| assert!(matches.flag("verbose")));
-    with_run(&["--verbose=true"], |matches| assert!(matches.flag("verbose")));
+    with_run(&["--verbose=true"], |matches| {
+        assert!(matches.flag("verbose"))
+    });
     with_run(&["--verbose=false"], |matches| {
         assert!(!matches.flag("verbose"));
         assert_eq!(matches.given_count("verbose"), 1);
     });
-    with_run(&["--verbose=YES"], |matches| assert!(matches.flag("verbose")));
-    with_run(&["--verbose=off"], |matches| assert!(!matches.flag("verbose")));
+    with_run(&["--verbose=YES"], |matches| {
+        assert!(matches.flag("verbose"))
+    });
+    with_run(&["--verbose=off"], |matches| {
+        assert!(!matches.flag("verbose"))
+    });
     with_run(&["--verbose=3"], |matches| assert!(matches.flag("verbose")));
-    with_run(&["--verbose=0"], |matches| assert!(!matches.flag("verbose")));
-    with_run(&["--verbose=-1"], |matches| assert!(!matches.flag("verbose")));
+    with_run(&["--verbose=0"], |matches| {
+        assert!(!matches.flag("verbose"))
+    });
+    with_run(&["--verbose=-1"], |matches| {
+        assert!(!matches.flag("verbose"))
+    });
     with_run(&[], |matches| {
         assert!(!matches.flag("verbose"));
         assert_eq!(matches.given_count("verbose"), 0);
     });
-    assert_eq!(refusal(&["--verbose=maybe"]), "Could not convert: --verbose = maybe");
+    assert_eq!(
+        refusal(&["--verbose=maybe"]),
+        "Could not convert: --verbose = maybe"
+    );
 }
 
 #[test]
@@ -177,37 +208,71 @@ fn repeatable_options_collect_and_others_refuse_a_second_value() {
         assert_eq!(matches.values("file"), ["a", "b", "c"]);
         assert_eq!(matches.given_count("file"), 3);
     });
-    assert_eq!(refusal(&["-m", "a", "-m", "b", "q"]), "--model: At most 1 required but received 2");
+    assert_eq!(
+        refusal(&["-m", "a", "-m", "b", "q"]),
+        "--model: At most 1 required but received 2"
+    );
     assert_eq!(
         refusal(&["--mode", "fast", "--mode=slow", "--mode", "fast"]),
         "--mode: At most 1 required but received 3"
     );
     // A flag given twice is not an error.
-    with_run(&["-x", "--verbose"], |matches| assert!(matches.flag("verbose")));
+    with_run(&["-x", "--verbose"], |matches| {
+        assert!(matches.flag("verbose"))
+    });
 }
 
 #[test]
 fn listed_values_are_matched_exactly() {
-    with_run(&["--mode", "fast"], |matches| assert_eq!(matches.value("mode"), "fast"));
-    assert_eq!(refusal(&["--mode", "quick"]), "--mode: quick not in {fast,slow}");
-    assert_eq!(refusal(&["--mode", "FAST"]), "--mode: FAST not in {fast,slow}");
+    with_run(&["--mode", "fast"], |matches| {
+        assert_eq!(matches.value("mode"), "fast")
+    });
+    assert_eq!(
+        refusal(&["--mode", "quick"]),
+        "--mode: quick not in {fast,slow}"
+    );
+    assert_eq!(
+        refusal(&["--mode", "FAST"]),
+        "--mode: FAST not in {fast,slow}"
+    );
 }
 
 #[test]
 fn listed_values_in_any_case_are_stored_as_listed() {
-    with_run(&["--kind", "alpha"], |matches| assert_eq!(matches.value("kind"), "Alpha"));
-    with_run(&["--kind=BETA"], |matches| assert_eq!(matches.value("kind"), "Beta"));
-    assert_eq!(refusal(&["--kind", "gamma"]), "--kind: gamma not in {Alpha,Beta}");
+    with_run(&["--kind", "alpha"], |matches| {
+        assert_eq!(matches.value("kind"), "Alpha")
+    });
+    with_run(&["--kind=BETA"], |matches| {
+        assert_eq!(matches.value("kind"), "Beta")
+    });
+    assert_eq!(
+        refusal(&["--kind", "gamma"]),
+        "--kind: gamma not in {Alpha,Beta}"
+    );
 }
 
 #[test]
 fn whole_numbers_are_checked_against_their_range() {
-    with_run(&["-n", "1"], |matches| assert_eq!(matches.value("count"), "1"));
-    with_run(&["--count", "10"], |matches| assert_eq!(matches.value("count"), "10"));
+    with_run(&["-n", "1"], |matches| {
+        assert_eq!(matches.value("count"), "1")
+    });
+    with_run(&["--count", "10"], |matches| {
+        assert_eq!(matches.value("count"), "10")
+    });
     with_run(&["--limit", "9223372036854775807"], |matches| {
         assert_eq!(matches.value("limit"), "9223372036854775807");
     });
-    for bad in ["0", "11", "1.5", "30.0", "1e1", "x", "", "-1", "99999999999999999999"] {
+    for bad in [
+        "0",
+        "11",
+        "1.5",
+        "30.0",
+        "1e1",
+        "x",
+        "",
+        "-1",
+        "99999999999999999999",
+    ] {
         assert_eq!(
             refusal(&["--count", bad]),
             format!("--count: Value {bad} not in range [1 - 10]"),
@@ -222,7 +287,11 @@ fn whole_numbers_are_checked_against_their_range() {
 fn a_whole_number_is_plain_decimal_with_no_leading_zero() {
     for good in ["7", "+7", " 7 ", "10"] {
         with_run(&["--count", good], |matches| {
-            assert_eq!(matches.value("count"), good.trim().trim_start_matches('+'), "{good}");
+            assert_eq!(
+                matches.value("count"),
+                good.trim().trim_start_matches('+'),
+                "{good}"
+            );
         });
     }
     // Version 0.1.14 read `010` as octal 8; here it is refused, never read as ten.
@@ -239,10 +308,22 @@ fn a_whole_number_is_plain_decimal_with_no_leading_zero() {
 fn missing_value_at_the_end_names_the_value_type() {
     assert_eq!(refusal(&["-m"]), "--model: 1 required TEXT missing");
     assert_eq!(refusal(&["q", "--file"]), "--file: 1 required TEXT missing");
-    assert_eq!(refusal(&["--mode"]), "--mode: 1 required TEXT:{fast,slow} missing");
-    assert_eq!(refusal(&["--kind"]), "--kind: 1 required TEXT:{Alpha,Beta} missing");
-    assert_eq!(refusal(&["-n"]), "--count: 1 required INT:INT in [1 - 10] missing");
-    assert_eq!(refusal(&["--limit"]), "--limit: 1 required INT:POSITIVE missing");
+    assert_eq!(
+        refusal(&["--mode"]),
+        "--mode: 1 required TEXT:{fast,slow} missing"
+    );
+    assert_eq!(
+        refusal(&["--kind"]),
+        "--kind: 1 required TEXT:{Alpha,Beta} missing"
+    );
+    assert_eq!(
+        refusal(&["-n"]),
+        "--count: 1 required INT:INT in [1 - 10] missing"
+    );
+    assert_eq!(
+        refusal(&["--limit"]),
+        "--limit: 1 required INT:POSITIVE missing"
+    );
 }
 
 #[test]
@@ -263,19 +344,40 @@ fn required_positionals_and_commands() {
 
 #[test]
 fn value_errors_come_before_missing_positionals_and_those_before_extra_arguments() {
-    assert_eq!(refusal(&["--mode", "bad", "--bogus"]), "--mode: bad not in {fast,slow}");
-    assert_eq!(refusal(&["run", "--dry=maybe"]), "Could not convert: --dry = maybe");
+    assert_eq!(
+        refusal(&["--mode", "bad", "--bogus"]),
+        "--mode: bad not in {fast,slow}"
+    );
+    assert_eq!(
+        refusal(&["run", "--dry=maybe"]),
+        "Could not convert: --dry = maybe"
+    );
     assert_eq!(refusal(&["run", "--bogus"]), "target is required");
     // The root's options are checked before the command's.
-    assert_eq!(refusal(&["--mode", "bad", "run", "--dry=maybe"]), "--mode: bad not in {fast,slow}");
+    assert_eq!(
+        refusal(&["--mode", "bad", "run", "--dry=maybe"]),
+        "--mode: bad not in {fast,slow}"
+    );
 }
 
 #[test]
 fn unexpected_arguments_are_listed_under_the_command_that_got_them() {
-    assert_eq!(refusal(&["a", "b"]), "tool: The following argument was not expected: b");
-    assert_eq!(refusal(&["a", "b", "c"]), "tool: The following arguments were not expected: b c");
-    assert_eq!(refusal(&["--bogus"]), "tool: The following argument was not expected: --bogus");
-    assert_eq!(refusal(&["-z", "q"]), "tool: The following argument was not expected: -z");
+    assert_eq!(
+        refusal(&["a", "b"]),
+        "tool: The following argument was not expected: b"
+    );
+    assert_eq!(
+        refusal(&["a", "b", "c"]),
+        "tool: The following arguments were not expected: b c"
+    );
+    assert_eq!(
+        refusal(&["--bogus"]),
+        "tool: The following argument was not expected: --bogus"
+    );
+    assert_eq!(
+        refusal(&["-z", "q"]),
+        "tool: The following argument was not expected: -z"
+    );
     assert_eq!(
         refusal(&["run", "t", "--zz"]),
         "run: The following argument was not expected: --zz"
@@ -290,7 +392,9 @@ fn unexpected_arguments_are_listed_under_the_command_that_got_them() {
         "run: The following arguments were not expected: -m x"
     );
     // Text that cannot start an option name is a word.
-    with_run(&["---x"], |matches| assert_eq!(matches.value("query"), "---x"));
+    with_run(&["---x"], |matches| {
+        assert_eq!(matches.value("query"), "---x")
+    });
     with_run(&["-"], |matches| assert_eq!(matches.value("query"), "-"));
     with_run(&["-!"], |matches| assert_eq!(matches.value("query"), "-!"));
 }
@@ -310,12 +414,17 @@ fn double_dash_ends_options() {
         assert_eq!(matches.value("query"), "");
     });
     // The message shows where the -- stood.
-    assert_eq!(refusal(&["--", "a", "b"]), "tool: The following arguments were not expected: -- b");
+    assert_eq!(
+        refusal(&["--", "a", "b"]),
+        "tool: The following arguments were not expected: -- b"
+    );
     assert_eq!(
         refusal(&["run", "--", "a", "b"]),
         "run: The following arguments were not expected: -- b"
     );
-    with_run(&["run", "--", "-t"], |matches| assert_eq!(matches.leaf().value("target"), "-t"));
+    with_run(&["run", "--", "-t"], |matches| {
+        assert_eq!(matches.leaf().value("target"), "-t")
+    });
     // A command with every positional filled hands what follows back to its parent, which
     // reads it as usual.
     with_run(&["pair", "a", "b", "--", "q"], |matches| {
@@ -339,11 +448,20 @@ fn double_dash_ends_options() {
 #[test]
 fn negative_numbers_are_words() {
     with_run(&["-5"], |matches| assert_eq!(matches.value("query"), "-5"));
-    with_run(&["-1.5"], |matches| assert_eq!(matches.value("query"), "-1.5"));
-    with_run(&["-.5"], |matches| assert_eq!(matches.value("query"), "-.5"));
-    with_run(&["run", "-3"], |matches| assert_eq!(matches.leaf().value("target"), "-3"));
+    with_run(&["-1.5"], |matches| {
+        assert_eq!(matches.value("query"), "-1.5")
+    });
+    with_run(&["-.5"], |matches| {
+        assert_eq!(matches.value("query"), "-.5")
+    });
+    with_run(&["run", "-3"], |matches| {
+        assert_eq!(matches.leaf().value("target"), "-3")
+    });
     // A dot not followed by a digit is an option name.
-    assert_eq!(refusal(&["-.x"]), "tool: The following argument was not expected: -.x");
+    assert_eq!(
+        refusal(&["-.x"]),
+        "tool: The following argument was not expected: -.x"
+    );
 }
 
 #[test]
@@ -370,11 +488,19 @@ fn help_wins_over_every_later_error() {
     assert_eq!(help_path(&["a", "b", "c", "--help"]), "tool");
     assert_eq!(help_path(&["group", "-h"]), "tool group");
     assert_eq!(help_path(&["run", "-h"]), "tool run");
-    assert_eq!(help_path(&["run", "t", "extra", "--dry=maybe", "--help"]), "tool run");
+    assert_eq!(
+        help_path(&["run", "t", "extra", "--dry=maybe", "--help"]),
+        "tool run"
+    );
     // An error found while reading the arguments comes first.
-    assert_eq!(refusal(&["--help", "-m"]), "--model: 1 required TEXT missing");
+    assert_eq!(
+        refusal(&["--help", "-m"]),
+        "--model: 1 required TEXT missing"
+    );
     // A value option takes -h as its value.
-    with_run(&["-m", "-h", "q"], |matches| assert_eq!(matches.value("model"), "-h"));
+    with_run(&["-m", "-h", "q"], |matches| {
+        assert_eq!(matches.value("model"), "-h")
+    });
 }
 
 #[test]
@@ -398,12 +524,18 @@ fn version_comes_after_help() {
     assert_eq!(help_path(&["-v", "-h"]), "tool");
     assert_eq!(help_path(&["-h", "-v"]), "tool");
     // The version flag belongs to the root only.
-    assert_eq!(refusal(&["run", "t", "-v"]), "run: The following argument was not expected: -v");
+    assert_eq!(
+        refusal(&["run", "t", "-v"]),
+        "run: The following argument was not expected: -v"
+    );
 }
 
 #[test]
 fn option_name_prefers_the_first_long_name() {
-    assert_eq!(Opt::value("-q,--quant,--quantization", "").name(), "--quant");
+    assert_eq!(
+        Opt::value("-q,--quant,--quantization", "").name(),
+        "--quant"
+    );
     assert_eq!(Opt::flag("-a", "").name(), "-a");
     let option = Opt::value("-q,--quant,--quantization", "");
     assert_eq!(option.short, Some('q'));

@@ -35,14 +35,20 @@ fn result_line(call_id: &str, cost: Option<f64>) -> String {
         call_id: call_id.to_owned(),
         outcome: "complete".to_owned(),
         provider: Some("Provider A".to_owned()),
-        usage: Usage { cost, ..Usage::default() },
+        usage: Usage {
+            cost,
+            ..Usage::default()
+        },
         ..ResultInfo::default()
     };
     record_line(&result_record(&info))
 }
 
 fn generation_line(call_id: &str, generation_id: &str) -> String {
-    record_line(&generation_record(&GenerationInfo { call_id, generation_id }))
+    record_line(&generation_record(&GenerationInfo {
+        call_id,
+        generation_id,
+    }))
 }
 
 fn resolved_line(call_id: &str, cost: Option<f64>) -> String {
@@ -55,7 +61,10 @@ fn resolved_line(call_id: &str, cost: Option<f64>) -> String {
 }
 
 fn fold(contents: &str, since_iso: &str) -> SpendReport {
-    fold_log(&SpendQuery { contents: contents.as_bytes(), since_iso })
+    fold_log(&SpendQuery {
+        contents: contents.as_bytes(),
+        since_iso,
+    })
 }
 
 fn private_tempdir() -> tempfile::TempDir {
@@ -72,7 +81,11 @@ fn cost_log(dir: &Path) -> CostLog {
 fn new_call_id_is_32_lowercase_hex_characters_and_unique() {
     let first = new_call_id();
     assert_eq!(first.len(), 32);
-    assert!(first.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+    assert!(
+        first
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    );
     assert_ne!(first, new_call_id());
 }
 
@@ -121,11 +134,17 @@ fn record_builders_write_unknown_values_as_null_and_zero_as_zero() {
     assert!(zero["prompt_tokens"].is_i64());
     assert_eq!(zero["prompt_tokens"], 0);
 
-    let generation = generation_record(&GenerationInfo { call_id: "abc", generation_id: "gen-1" });
+    let generation = generation_record(&GenerationInfo {
+        call_id: "abc",
+        generation_id: "gen-1",
+    });
     assert_eq!(generation["type"], "generation");
     assert_eq!(generation["generation_id"], "gen-1");
 
-    let stats = GenerationStats { total_cost: Some(QUARTER), ..GenerationStats::default() };
+    let stats = GenerationStats {
+        total_cost: Some(QUARTER),
+        ..GenerationStats::default()
+    };
     let resolved = resolved_record("abc", &stats);
     assert_eq!(resolved["type"], "resolved");
     assert_eq!(resolved["total_cost"], QUARTER);
@@ -134,7 +153,11 @@ fn record_builders_write_unknown_values_as_null_and_zero_as_zero() {
 
 #[test]
 fn records_serialize_compactly_with_sorted_keys() {
-    let line = record_line(&pending_record(&pending_info("c1", "2026-11-09T10:00:00Z", "m")));
+    let line = record_line(&pending_record(&pending_info(
+        "c1",
+        "2026-11-09T10:00:00Z",
+        "m",
+    )));
     assert_eq!(
         line,
         "{\"answer_path\":\"/state/answers/c1.md\",\"call_id\":\"c1\",\"cwd\":\"/work\",\
@@ -145,13 +168,11 @@ fn records_serialize_compactly_with_sorted_keys() {
 
 #[test]
 fn parse_generation_maps_the_data_fields() {
-    let stats = parse_generation(
-        concat!(
-            r#"{"data":{"total_cost":0.25,"provider_name":"Google Vertex","model":"vendor/model","#,
-            r#""finish_reason":"stop","native_tokens_prompt":1200,"native_tokens_completion":300,"#,
-            r#""native_tokens_cached":64,"native_tokens_reasoning":null}}"#,
-        ),
-    )
+    let stats = parse_generation(concat!(
+        r#"{"data":{"total_cost":0.25,"provider_name":"Google Vertex","model":"vendor/model","#,
+        r#""finish_reason":"stop","native_tokens_prompt":1200,"native_tokens_completion":300,"#,
+        r#""native_tokens_cached":64,"native_tokens_reasoning":null}}"#,
+    ))
     .unwrap();
     assert_eq!(stats.total_cost, Some(QUARTER));
     assert_eq!(stats.provider.as_deref(), Some("Google Vertex"));
@@ -166,11 +187,19 @@ fn parse_generation_maps_the_data_fields() {
 
 #[test]
 fn parse_generation_keeps_a_null_cost_unknown_and_rejects_bodies_without_data() {
-    assert_eq!(parse_generation(r#"{"data":{"total_cost":null}}"#).unwrap().total_cost, None);
+    assert_eq!(
+        parse_generation(r#"{"data":{"total_cost":null}}"#)
+            .unwrap()
+            .total_cost,
+        None
+    );
 
     let no_data = parse_generation(r#"{"error":{"code":404}}"#).unwrap_err();
     assert_eq!(no_data.code, Exit::Api);
-    assert_eq!(no_data.message, "the generation lookup response has no data object");
+    assert_eq!(
+        no_data.message,
+        "the generation lookup response has no data object"
+    );
 
     let not_json = parse_generation("<html>").unwrap_err();
     assert_eq!(not_json.code, Exit::Api);
@@ -182,7 +211,10 @@ fn parse_generation_keeps_a_null_cost_unknown_and_rejects_bodies_without_data() 
 
 #[test]
 fn fold_log_leaves_a_call_with_only_a_pending_record_unresolved() {
-    let report = fold(&pending_line("c1", "2026-11-09T10:00:00Z", "vendor/model"), "");
+    let report = fold(
+        &pending_line("c1", "2026-11-09T10:00:00Z", "vendor/model"),
+        "",
+    );
     assert_eq!(report.calls.len(), 1);
     assert_eq!(report.calls[0].state, "pending");
     assert_eq!(report.calls[0].cost, None);
@@ -250,7 +282,10 @@ fn a_line_that_is_not_utf8_is_one_corrupt_line() {
     let mut log = pending_line("c1", "2026-11-09T10:00:00Z", "vendor/model").into_bytes();
     log.extend_from_slice(b"{\"v\":1,\"type\":\"pending\",\"call_id\":\"\xff\"}\n");
     log.extend_from_slice(result_line("c1", Some(QUARTER)).as_bytes());
-    let report = fold_log(&SpendQuery { contents: &log, since_iso: "" });
+    let report = fold_log(&SpendQuery {
+        contents: &log,
+        since_iso: "",
+    });
     assert_eq!(report.corrupt_lines, [2]);
     assert_eq!(report.known_total, QUARTER);
 }
@@ -409,15 +444,36 @@ fn cost_log_append_writes_one_private_json_line_per_record() {
     let temp = private_tempdir();
     let dir = temp.path().join("log");
     let log = cost_log(&dir);
-    log.append(&generation_record(&GenerationInfo { call_id: "c1", generation_id: "g1" }), None)
-        .unwrap();
-    log.append(&generation_record(&GenerationInfo { call_id: "c1", generation_id: "g2" }), None)
-        .unwrap();
-    let mode = |path: &Path| std::fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777;
+    log.append(
+        &generation_record(&GenerationInfo {
+            call_id: "c1",
+            generation_id: "g1",
+        }),
+        None,
+    )
+    .unwrap();
+    log.append(
+        &generation_record(&GenerationInfo {
+            call_id: "c1",
+            generation_id: "g2",
+        }),
+        None,
+    )
+    .unwrap();
+    let mode = |path: &Path| {
+        std::fs::symlink_metadata(path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777
+    };
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(log.file()), 0o600);
     let contents = std::fs::read(log.file()).unwrap();
-    let report = fold_log(&SpendQuery { contents: &contents, since_iso: "" });
+    let report = fold_log(&SpendQuery {
+        contents: &contents,
+        since_iso: "",
+    });
     assert!(report.corrupt_lines.is_empty());
     assert_eq!(report.calls.len(), 1);
     assert_eq!(report.calls[0].call_id, "c1");
@@ -433,7 +489,10 @@ fn cost_log_append_keeps_a_record_whose_text_was_repaired_from_invalid_utf8() {
     let record = pending_record(&info);
     log.append(&record, None).unwrap();
     let contents = std::fs::read(log.file()).unwrap();
-    let report = fold_log(&SpendQuery { contents: &contents, since_iso: "" });
+    let report = fold_log(&SpendQuery {
+        contents: &contents,
+        since_iso: "",
+    });
     assert!(report.corrupt_lines.is_empty());
     assert_eq!(report.calls.len(), 1);
     assert_eq!(report.calls[0].call_id, "c1");
@@ -524,7 +583,10 @@ fn ledger_snapshots_read_appended_data_and_distinguish_absence_from_invalid_file
     assert!(log.read_snapshot().unwrap().is_empty());
     let record = pending_record(&pending_info("a", "2026-11-09T10:00:00Z", "m"));
     log.append(&record, None).unwrap();
-    assert_eq!(log.read_snapshot().unwrap(), record_line(&record).into_bytes());
+    assert_eq!(
+        log.read_snapshot().unwrap(),
+        record_line(&record).into_bytes()
+    );
 
     let missing_dir = cost_log(&temp.path().join("absent"));
     assert!(missing_dir.read_snapshot().unwrap().is_empty());
@@ -535,9 +597,10 @@ fn ledger_snapshots_read_appended_data_and_distinguish_absence_from_invalid_file
 
 #[test]
 fn generation_token_counts_never_wrap_unsigned_input() {
-    let stats =
-        parse_generation(r#"{"data":{"total_cost":0,"native_tokens_prompt":18446744073709551615}}"#)
-            .unwrap();
+    let stats = parse_generation(
+        r#"{"data":{"total_cost":0,"native_tokens_prompt":18446744073709551615}}"#,
+    )
+    .unwrap();
     assert_eq!(stats.usage.prompt_tokens, None);
     assert_eq!(stats.total_cost, Some(0.0));
 }
@@ -550,9 +613,13 @@ fn accounting_records_share_one_absolute_cleanup_deadline() {
     {
         let _held = FileLock::acquire(&temp.path().join("costs.lock"), false, None).unwrap();
         let first = log
-            .append(&generation_record(&GenerationInfo { call_id: "a", generation_id: "g" }), Some(
-                deadline,
-            ))
+            .append(
+                &generation_record(&GenerationInfo {
+                    call_id: "a",
+                    generation_id: "g",
+                }),
+                Some(deadline),
+            )
             .unwrap_err();
         assert_eq!(first.code, Exit::Interrupted);
     }
@@ -562,7 +629,9 @@ fn accounting_records_share_one_absolute_cleanup_deadline() {
         outcome: "interrupted".to_owned(),
         ..ResultInfo::default()
     };
-    let second = log.append(&result_record(&result), Some(deadline)).unwrap_err();
+    let second = log
+        .append(&result_record(&result), Some(deadline))
+        .unwrap_err();
     assert_eq!(second.code, Exit::Interrupted);
     assert!(!log.file().exists());
 }
@@ -573,7 +642,10 @@ fn try_append_refuses_a_held_lock_instead_of_waiting() {
     let log = cost_log(temp.path());
     let _held = FileLock::acquire(&temp.path().join("costs.lock"), false, None).unwrap();
     let error = log
-        .try_append(&generation_record(&GenerationInfo { call_id: "a", generation_id: "g" }))
+        .try_append(&generation_record(&GenerationInfo {
+            call_id: "a",
+            generation_id: "g",
+        }))
         .unwrap_err();
     assert_eq!(error.code, Exit::Refused);
 }

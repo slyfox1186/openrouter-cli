@@ -77,7 +77,9 @@ impl Opt {
 
     #[must_use]
     pub fn help_flag(group: &'static str) -> Self {
-        Self::flag("-h,--help", "Show this help and exit").role(Role::Help).group(group)
+        Self::flag("-h,--help", "Show this help and exit")
+            .role(Role::Help)
+            .group(group)
     }
 
     #[must_use]
@@ -125,7 +127,10 @@ impl Opt {
         match self.check {
             Check::Text => "TEXT".to_owned(),
             Check::OneOf(set) | Check::OneOfAnyCase(set) => format!("TEXT:{}", braced(set)),
-            Check::WholeNumber { min: 1, max: i64::MAX } => "INT:POSITIVE".to_owned(),
+            Check::WholeNumber {
+                min: 1,
+                max: i64::MAX,
+            } => "INT:POSITIVE".to_owned(),
             Check::WholeNumber { min, max } => format!("INT:INT in [{min} - {max}]"),
         }
     }
@@ -149,7 +154,13 @@ pub struct Positional {
 impl Positional {
     #[must_use]
     pub const fn new(name: &'static str, help: &'static str) -> Self {
-        Self { name, display: None, help, required: false, many: false }
+        Self {
+            name,
+            display: None,
+            help,
+            required: false,
+            many: false,
+        }
     }
 
     #[must_use]
@@ -263,8 +274,14 @@ pub enum Parsed<'a> {
 
 enum Token<'t> {
     Mark,
-    Long { name: &'t str, value: Option<&'t str> },
-    Short { name: char, rest: &'t str },
+    Long {
+        name: &'t str,
+        value: Option<&'t str>,
+    },
+    Short {
+        name: char,
+        rest: &'t str,
+    },
     Word,
 }
 
@@ -293,8 +310,14 @@ impl<'a> Matches<'a> {
             && body.chars().next().is_some_and(starts_a_name)
         {
             return match body.split_once('=') {
-                Some((name, value)) => Token::Long { name, value: Some(value) },
-                None => Token::Long { name: body, value: None },
+                Some((name, value)) => Token::Long {
+                    name,
+                    value: Some(value),
+                },
+                None => Token::Long {
+                    name: body,
+                    value: None,
+                },
             };
         }
         if let Some(body) = token.strip_prefix('-')
@@ -305,7 +328,13 @@ impl<'a> Matches<'a> {
             // A negative number is text unless the command really has a digit option.
             let numeric = name.is_ascii_digit()
                 || (name == '.' && rest.starts_with(|next: char| next.is_ascii_digit()));
-            if numeric && !self.command.options.iter().any(|option| option.short == Some(name)) {
+            if numeric
+                && !self
+                    .command
+                    .options
+                    .iter()
+                    .any(|option| option.short == Some(name))
+            {
                 return Token::Word;
             }
             return Token::Short { name, rest };
@@ -321,7 +350,10 @@ impl<'a> Matches<'a> {
                 return;
             }
         }
-        self.extras.push(Extra { text: token, mark: false });
+        self.extras.push(Extra {
+            text: token,
+            mark: false,
+        });
     }
 
     /// An option that takes a value always takes the next argument, whatever it looks like,
@@ -338,7 +370,11 @@ impl<'a> Matches<'a> {
             (_, Some(value)) => value.to_owned(),
             (false, None) => "true".to_owned(),
             (true, None) => args.pop_front().ok_or_else(|| {
-                UsageError(format!("{}: 1 required {} missing", option.name(), option.type_label()))
+                UsageError(format!(
+                    "{}: 1 required {} missing",
+                    option.name(),
+                    option.type_label()
+                ))
             })?,
         };
         self.options[index].push(value);
@@ -365,7 +401,10 @@ impl<'a> Matches<'a> {
                     if !root && !matches.positionals.iter().any(Vec::is_empty) {
                         break;
                     }
-                    matches.extras.push(Extra { text: token, mark: true });
+                    matches.extras.push(Extra {
+                        text: token,
+                        mark: true,
+                    });
                 }
                 Token::Word => {
                     let named = command.commands.iter().find(|child| child.name == token);
@@ -379,13 +418,23 @@ impl<'a> Matches<'a> {
                     }
                 }
                 Token::Long { name, value } => {
-                    match command.options.iter().position(|option| option.long.contains(&name)) {
+                    match command
+                        .options
+                        .iter()
+                        .position(|option| option.long.contains(&name))
+                    {
                         Some(index) => matches.take_option(index, value, args)?,
-                        None => matches.extras.push(Extra { text: token, mark: false }),
+                        None => matches.extras.push(Extra {
+                            text: token,
+                            mark: false,
+                        }),
                     }
                 }
                 Token::Short { name, rest } => {
-                    let found = command.options.iter().position(|option| option.short == Some(name));
+                    let found = command
+                        .options
+                        .iter()
+                        .position(|option| option.short == Some(name));
                     match found {
                         Some(index) if command.options[index].takes_value => {
                             matches.take_option(index, Some(rest), args)?;
@@ -396,7 +445,10 @@ impl<'a> Matches<'a> {
                                 args.push_front(format!("-{rest}"));
                             }
                         }
-                        None => matches.extras.push(Extra { text: token, mark: false }),
+                        None => matches.extras.push(Extra {
+                            text: token,
+                            mark: false,
+                        }),
                     }
                 }
             }
@@ -416,11 +468,17 @@ impl<'a> Matches<'a> {
 
     fn given(&self, role: Role) -> bool {
         let options = self.command.options.iter().zip(&self.options);
-        options.into_iter().any(|(option, values)| option.role == role && !values.is_empty())
+        options
+            .into_iter()
+            .any(|(option, values)| option.role == role && !values.is_empty())
     }
 
     fn help_requested(&self) -> bool {
-        self.given(Role::Help) || self.child.as_ref().is_some_and(|child| child.help_requested())
+        self.given(Role::Help)
+            || self
+                .child
+                .as_ref()
+                .is_some_and(|child| child.help_requested())
     }
 
     /// Checks and normalizes every value given, this command's before its child's.
@@ -440,7 +498,9 @@ impl<'a> Matches<'a> {
             }
             if !option.repeatable && values.len() > 1 {
                 let count = values.len();
-                return Err(UsageError(format!("{name}: At most 1 required but received {count}")));
+                return Err(UsageError(format!(
+                    "{name}: At most 1 required but received {count}"
+                )));
             }
             for value in values {
                 check_value(&name, option.check, value)?;
@@ -470,13 +530,21 @@ impl<'a> Matches<'a> {
     fn check_extras(&self) -> Result<(), UsageError> {
         let unexpected = self.extras.iter().filter(|extra| !extra.mark).count();
         if unexpected > 0 {
-            let texts: Vec<&str> = self.extras.iter().map(|extra| extra.text.as_str()).collect();
+            let texts: Vec<&str> = self
+                .extras
+                .iter()
+                .map(|extra| extra.text.as_str())
+                .collect();
             let lead = if texts.len() > 1 {
                 "The following arguments were not expected"
             } else {
                 "The following argument was not expected"
             };
-            return Err(UsageError(format!("{}: {lead}: {}", self.command.name, texts.join(" "))));
+            return Err(UsageError(format!(
+                "{}: {lead}: {}",
+                self.command.name,
+                texts.join(" ")
+            )));
         }
         match &self.child {
             Some(child) => child.check_extras(),
@@ -519,7 +587,9 @@ impl<'a> Matches<'a> {
 
     #[must_use]
     pub fn flag(&self, name: &str) -> bool {
-        self.option_values(name).last().is_some_and(|value| value == "true")
+        self.option_values(name)
+            .last()
+            .is_some_and(|value| value == "true")
     }
 }
 
@@ -538,12 +608,18 @@ fn check_value(name: &str, check: Check, value: &mut String) -> Result<(), Usage
         Check::OneOf(set) if set.contains(&value.as_str()) => Ok(()),
         Check::OneOfAnyCase(set) => {
             let Some(listed) = set.iter().find(|listed| listed.eq_ignore_ascii_case(value)) else {
-                return Err(UsageError(format!("{name}: {value} not in {}", braced(set))));
+                return Err(UsageError(format!(
+                    "{name}: {value} not in {}",
+                    braced(set)
+                )));
             };
             *value = (*listed).to_owned();
             Ok(())
         }
-        Check::OneOf(set) => Err(UsageError(format!("{name}: {value} not in {}", braced(set)))),
+        Check::OneOf(set) => Err(UsageError(format!(
+            "{name}: {value} not in {}",
+            braced(set)
+        ))),
         Check::WholeNumber { min, max } => {
             // Decimal digits, with the padding and plus sign a shell variable can carry. The
             // stored value becomes the bare digits so every reader converts it the same way.

@@ -21,7 +21,10 @@ pub const STOP_SIGNALS: [Signal; 3] = [Signal::SIGINT, Signal::SIGTERM, Signal::
 /// fails with EFBIG instead.
 pub fn install() -> Result<()> {
     let failed = |error: std::io::Error| {
-        Error::new(Exit::Config, format!("cannot install signal handlers: {error}"))
+        Error::new(
+            Exit::Config,
+            format!("cannot install signal handlers: {error}"),
+        )
     };
     for signal in [SIGINT, SIGTERM, SIGHUP] {
         signal_hook::flag::register(signal, Arc::clone(&INTERRUPTED)).map_err(failed)?;

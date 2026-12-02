@@ -23,7 +23,9 @@ struct Dir {
 
 impl Dir {
     fn new() -> Self {
-        Self { temp: tempfile::tempdir().expect("temporary directory") }
+        Self {
+            temp: tempfile::tempdir().expect("temporary directory"),
+        }
     }
 
     fn path(&self) -> &Path {
@@ -45,7 +47,12 @@ fn write_file(file: &Path, text: &str, mode: u32) {
 }
 
 fn load_existing(dir: &Dir) -> Result<Config> {
-    load_config(Some(dir.path()), &dir.user_home(), Path::new(""), Path::new(""))
+    load_config(
+        Some(dir.path()),
+        &dir.user_home(),
+        Path::new(""),
+        Path::new(""),
+    )
 }
 
 fn load(dir: &Dir, env_text: &str) -> Result<Config> {
@@ -82,29 +89,56 @@ fn xdg_defaults_need_no_checkout_and_create_no_directories() {
     let state = dir.path().join("state");
     let config_home = dir.path().join("config");
     let config = load_config(None, Path::new(""), &state, &config_home).expect("XDG defaults");
-    assert_eq!(config.env_file, dir.path().join("config/openrouter-cli/config.env"));
+    assert_eq!(
+        config.env_file,
+        dir.path().join("config/openrouter-cli/config.env")
+    );
     assert_eq!(config.state_dir, dir.path().join("state/openrouter-cli"));
     assert_eq!(config.cost_log, config.state_dir.join("costs.jsonl"));
     assert_eq!(config.home, None);
     assert!(!state.exists());
     assert!(!config_home.exists());
     assert!(
-        load_config(Some(Path::new("relative")), dir.path(), Path::new(""), Path::new(""))
-            .is_err()
+        load_config(
+            Some(Path::new("relative")),
+            dir.path(),
+            Path::new(""),
+            Path::new("")
+        )
+        .is_err()
     );
-    let fallback =
-        load_config(None, dir.path(), Path::new("relative"), Path::new("relative")).expect("HOME");
-    assert_eq!(fallback.env_file, dir.path().join(".config/openrouter-cli/config.env"));
-    assert_eq!(fallback.state_dir, dir.path().join(".local/state/openrouter-cli"));
+    let fallback = load_config(
+        None,
+        dir.path(),
+        Path::new("relative"),
+        Path::new("relative"),
+    )
+    .expect("HOME");
+    assert_eq!(
+        fallback.env_file,
+        dir.path().join(".config/openrouter-cli/config.env")
+    );
+    assert_eq!(
+        fallback.state_dir,
+        dir.path().join(".local/state/openrouter-cli")
+    );
 }
 
 #[test]
 fn an_empty_home_override_means_xdg_storage() {
     let dir = Dir::new();
-    let config = load_config(Some(Path::new("")), dir.path(), Path::new(""), Path::new(""))
-        .expect("empty override");
+    let config = load_config(
+        Some(Path::new("")),
+        dir.path(),
+        Path::new(""),
+        Path::new(""),
+    )
+    .expect("empty override");
     assert_eq!(config.home, None);
-    assert_eq!(config.env_file, dir.path().join(".config/openrouter-cli/config.env"));
+    assert_eq!(
+        config.env_file,
+        dir.path().join(".config/openrouter-cli/config.env")
+    );
 }
 
 #[test]
@@ -121,7 +155,10 @@ fn parsed_urls_reject_authority_confusion_and_header_controls() {
         "http://127.1/api",
         "http://2130706433/api",
     ] {
-        assert!(load(&dir, &format!("OPENROUTER_CLI_BASE_URL={url}\n")).is_err(), "{url}");
+        assert!(
+            load(&dir, &format!("OPENROUTER_CLI_BASE_URL={url}\n")).is_err(),
+            "{url}"
+        );
     }
     assert!(load(&dir, "OPENROUTER_CLI_APP_TITLE=bad\tvalue\n").is_err());
     let valid = load_ok(&dir, "OPENROUTER_CLI_BASE_URL=https://example.com/api///\n");
@@ -165,7 +202,10 @@ fn parse_env_accepts_empty_input() {
 
 #[test]
 fn parse_env_later_duplicate_wins() {
-    assert_eq!(parse_env("KEY=first\nKEY=second\n").expect("duplicates")["KEY"], "second");
+    assert_eq!(
+        parse_env("KEY=first\nKEY=second\n").expect("duplicates")["KEY"],
+        "second"
+    );
 }
 
 #[test]
@@ -180,18 +220,33 @@ fn malformed_line_names_the_line_number_never_the_value() {
     let error = parse_env("GOOD=1\n\nsk-or-v1-leaked-secret\n").expect_err("malformed");
     assert_eq!(error.code, Exit::Config);
     assert!(error.message.contains("line 3"), "{}", error.message);
-    assert!(!error.message.contains("leaked-secret"), "{}", error.message);
+    assert!(
+        !error.message.contains("leaked-secret"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
 fn invalid_key_names_are_rejected_without_echoing_the_line() {
-    for line in
-        ["lower=hidden-value", "1START=hidden-value", "BAD-KEY=hidden-value", "=hidden-value"]
-    {
+    for line in [
+        "lower=hidden-value",
+        "1START=hidden-value",
+        "BAD-KEY=hidden-value",
+        "=hidden-value",
+    ] {
         let error = parse_env(&format!("OK=1\n{line}\n")).expect_err(line);
         assert_eq!(error.code, Exit::Config, "{line}");
-        assert!(error.message.contains("line 2"), "{line}: {}", error.message);
-        assert!(!error.message.contains("hidden-value"), "{line}: {}", error.message);
+        assert!(
+            error.message.contains("line 2"),
+            "{line}: {}",
+            error.message
+        );
+        assert!(
+            !error.message.contains("hidden-value"),
+            "{line}: {}",
+            error.message
+        );
     }
 }
 
@@ -214,7 +269,11 @@ fn defaults_with_an_empty_env_file() {
     assert_eq!(config.max_input_bytes, DEFAULT_MAX_INPUT_BYTES);
     assert_eq!(config.home.as_deref(), Some(dir.path()));
     assert_eq!(config.state_dir, dir.path().join("state"));
-    assert_eq!(config.cost_log, dir.user_home().join(".local/state/openrouter-cli/costs.jsonl"));
+    assert_eq!(
+        config.cost_log,
+        dir.user_home()
+            .join(".local/state/openrouter-cli/costs.jsonl")
+    );
     assert!(config.plaintext_keys.is_empty());
     assert!(!config.state_dir.exists());
 }
@@ -274,7 +333,13 @@ fn env_file_readable_by_group_or_others_is_rejected() {
     write_file(&dir.env_file(), SETTINGS_LINE, WORLD_READABLE);
     let error = load_existing(&dir).expect_err("shared settings");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.contains(&dir.env_file().display().to_string()), "{}", error.message);
+    assert!(
+        error
+            .message
+            .contains(&dir.env_file().display().to_string()),
+        "{}",
+        error.message
+    );
     assert!(error.message.contains("chmod 600"), "{}", error.message);
 }
 
@@ -286,7 +351,13 @@ fn symlinked_env_file_is_rejected() {
     std::os::unix::fs::symlink(&target, dir.env_file()).expect("symlink");
     let error = load_existing(&dir).expect_err("symlinked settings");
     assert_eq!(error.code, Exit::Config);
-    assert!(error.message.contains(&dir.env_file().display().to_string()), "{}", error.message);
+    assert!(
+        error
+            .message
+            .contains(&dir.env_file().display().to_string()),
+        "{}",
+        error.message
+    );
     assert!(error.message.contains("symlink"), "{}", error.message);
 }
 
@@ -300,7 +371,11 @@ fn missing_env_file_gives_every_default() {
     assert_eq!(config.max_input_bytes, DEFAULT_MAX_INPUT_BYTES);
     assert_eq!(config.home.as_deref(), Some(dir.path()));
     assert_eq!(config.state_dir, dir.path().join("state"));
-    assert_eq!(config.cost_log, dir.user_home().join(".local/state/openrouter-cli/costs.jsonl"));
+    assert_eq!(
+        config.cost_log,
+        dir.user_home()
+            .join(".local/state/openrouter-cli/costs.jsonl")
+    );
     assert!(config.plaintext_keys.is_empty());
 }
 
@@ -368,8 +443,16 @@ fn load_config_reports_plaintext_keys_without_failing_or_keeping_values() {
         ),
     );
     assert_eq!(config.plaintext_keys.len(), 2);
-    assert!(is_key_at(&config.plaintext_keys[0], "OPENROUTER_API_KEY", 2));
-    assert!(is_key_at(&config.plaintext_keys[1], "OPENROUTER_MANAGEMENT_KEY", 3));
+    assert!(is_key_at(
+        &config.plaintext_keys[0],
+        "OPENROUTER_API_KEY",
+        2
+    ));
+    assert!(is_key_at(
+        &config.plaintext_keys[1],
+        "OPENROUTER_MANAGEMENT_KEY",
+        3
+    ));
     for field in [
         &config.base_url,
         &config.app_referer,
@@ -385,26 +468,61 @@ fn load_config_reports_plaintext_keys_without_failing_or_keeping_values() {
 fn malformed_env_line_is_reported_with_the_path_and_line() {
     let dir = Dir::new();
     let error = load_error(&dir, &format!("{SETTINGS_LINE}not-a-setting\n"));
-    assert!(error.message.contains(&dir.env_file().display().to_string()), "{}", error.message);
+    assert!(
+        error
+            .message
+            .contains(&dir.env_file().display().to_string()),
+        "{}",
+        error.message
+    );
     assert!(error.message.contains("line 2"), "{}", error.message);
-    assert!(!error.message.contains("not-a-setting"), "{}", error.message);
+    assert!(
+        !error.message.contains("not-a-setting"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
 fn bad_numbers_name_the_key_never_the_value() {
     let dir = Dir::new();
-    for value in ["abc", "0", "-5", "12abc", "1.5", "+7", "99999999999999999999999"] {
-        let error =
-            load_error(&dir, &format!("{SETTINGS_LINE}OPENROUTER_CLI_MAX_OUTPUT_TOKENS={value}\n"));
-        assert!(error.message.contains("OPENROUTER_CLI_MAX_OUTPUT_TOKENS"), "{value}");
+    for value in [
+        "abc",
+        "0",
+        "-5",
+        "12abc",
+        "1.5",
+        "+7",
+        "99999999999999999999999",
+    ] {
+        let error = load_error(
+            &dir,
+            &format!("{SETTINGS_LINE}OPENROUTER_CLI_MAX_OUTPUT_TOKENS={value}\n"),
+        );
+        assert!(
+            error.message.contains("OPENROUTER_CLI_MAX_OUTPUT_TOKENS"),
+            "{value}"
+        );
         assert!(!error.message.contains(&format!("={value}")), "{value}");
     }
-    let overflow =
-        load_error(&dir, &format!("{SETTINGS_LINE}OPENROUTER_CLI_CATALOG_TTL_HOURS=4294967296\n"));
-    assert!(overflow.message.contains("OPENROUTER_CLI_CATALOG_TTL_HOURS"));
-    let negative_size =
-        load_error(&dir, &format!("{SETTINGS_LINE}OPENROUTER_CLI_MAX_FILE_BYTES=-1\n"));
-    assert!(negative_size.message.contains("OPENROUTER_CLI_MAX_FILE_BYTES"));
+    let overflow = load_error(
+        &dir,
+        &format!("{SETTINGS_LINE}OPENROUTER_CLI_CATALOG_TTL_HOURS=4294967296\n"),
+    );
+    assert!(
+        overflow
+            .message
+            .contains("OPENROUTER_CLI_CATALOG_TTL_HOURS")
+    );
+    let negative_size = load_error(
+        &dir,
+        &format!("{SETTINGS_LINE}OPENROUTER_CLI_MAX_FILE_BYTES=-1\n"),
+    );
+    assert!(
+        negative_size
+            .message
+            .contains("OPENROUTER_CLI_MAX_FILE_BYTES")
+    );
 }
 
 #[test]
@@ -432,17 +550,30 @@ fn privacy_values() {
     let dir = Dir::new();
     let privacy = |value: &str| format!("{SETTINGS_LINE}OPENROUTER_CLI_PRIVACY={value}\n");
     assert_eq!(load_ok(&dir, &privacy("zdr")).privacy, Privacy::Zdr);
-    assert_eq!(load_ok(&dir, &privacy("no-training")).privacy, Privacy::NoTraining);
+    assert_eq!(
+        load_ok(&dir, &privacy("no-training")).privacy,
+        Privacy::NoTraining
+    );
     let error = load_error(&dir, &privacy("off"));
-    assert!(error.message.contains("OPENROUTER_CLI_PRIVACY"), "{}", error.message);
+    assert!(
+        error.message.contains("OPENROUTER_CLI_PRIVACY"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
 fn base_url_validation() {
     let dir = Dir::new();
     let base_url = |url: &str| load_ok(&dir, &base_url_env(url)).base_url;
-    assert_eq!(base_url("https://openrouter.ai/api/v1//"), "https://openrouter.ai/api/v1");
-    assert_eq!(base_url("http://127.0.0.1:8080/api/v1/"), "http://127.0.0.1:8080/api/v1");
+    assert_eq!(
+        base_url("https://openrouter.ai/api/v1//"),
+        "https://openrouter.ai/api/v1"
+    );
+    assert_eq!(
+        base_url("http://127.0.0.1:8080/api/v1/"),
+        "http://127.0.0.1:8080/api/v1"
+    );
     assert_eq!(base_url("http://localhost:9000"), "http://localhost:9000");
     assert_eq!(base_url("http://localhost"), "http://localhost");
 
@@ -455,7 +586,11 @@ fn base_url_validation() {
         "openrouter.ai",
     ] {
         let error = load_error(&dir, &base_url_env(url));
-        assert!(error.message.contains("OPENROUTER_CLI_BASE_URL"), "{url}: {}", error.message);
+        assert!(
+            error.message.contains("OPENROUTER_CLI_BASE_URL"),
+            "{url}: {}",
+            error.message
+        );
     }
 }
 
@@ -466,13 +601,19 @@ fn base_url_keeps_what_was_written_apart_from_its_standard_spelling() {
         ("https://host:00443", "https://host:443"),
         ("http://localhost:80/api", "http://localhost:80/api"),
         ("http://127.0.0.1:/api", "http://127.0.0.1/api"),
-        ("https://HOST.Example.COM/API/", "https://HOST.Example.COM/API"),
+        (
+            "https://HOST.Example.COM/API/",
+            "https://HOST.Example.COM/API",
+        ),
         ("HTTPS://host/api", "https://host/api"),
         ("https://host/a%20b/%2Fc", "https://host/a%20b/%2Fc"),
         ("https://host/a|b[c]", "https://host/a|b[c]"),
         ("https://host_name./~user", "https://host_name./~user"),
         ("https://[0:0:0:0:0:0:0:1]/a", "https://[::1]/a"),
-        ("https://[2001:DB8::1]:8443/a", "https://[2001:db8::1]:8443/a"),
+        (
+            "https://[2001:DB8::1]:8443/a",
+            "https://[2001:db8::1]:8443/a",
+        ),
         ("https://[::FFFF:1.2.3.4]/a", "https://[::ffff:1.2.3.4]/a"),
         ("https://host//api", "https://host//api"),
     ] {
@@ -534,7 +675,9 @@ fn cost_log_follows_xdg_state_home_when_it_is_absolute() {
     let with_xdg = load_with(&dir.user_home(), &xdg).expect("absolute XDG_STATE_HOME");
     assert_eq!(with_xdg.cost_log, xdg.join("openrouter-cli/costs.jsonl"));
 
-    let fallback = dir.user_home().join(".local/state/openrouter-cli/costs.jsonl");
+    let fallback = dir
+        .user_home()
+        .join(".local/state/openrouter-cli/costs.jsonl");
     let without_xdg = load_with(&dir.user_home(), Path::new("")).expect("no XDG_STATE_HOME");
     assert_eq!(without_xdg.cost_log, fallback);
 
@@ -543,7 +686,10 @@ fn cost_log_follows_xdg_state_home_when_it_is_absolute() {
     assert_eq!(relative_xdg.cost_log, fallback);
 
     let relative_home = load_with(Path::new("relative-home"), Path::new(""));
-    assert_eq!(relative_home.map(|_| ()).map_err(|error| error.code), Err(Exit::Config));
+    assert_eq!(
+        relative_home.map(|_| ()).map_err(|error| error.code),
+        Err(Exit::Config)
+    );
 }
 
 #[test]

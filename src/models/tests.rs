@@ -70,7 +70,11 @@ fn test_catalog() -> Vec<ModelInfo> {
 }
 
 fn model_named(models: &[ModelInfo], model_id: &str) -> ModelInfo {
-    models.iter().find(|model| model.id == model_id).expect("the model is listed").clone()
+    models
+        .iter()
+        .find(|model| model.id == model_id)
+        .expect("the model is listed")
+        .clone()
 }
 
 fn ids_of(models: &[ModelInfo]) -> Vec<String> {
@@ -81,7 +85,10 @@ fn priced(prompt_price: &str) -> ModelInfo {
     ModelInfo {
         id: "acme/priced".to_owned(),
         name: "Acme: Priced".to_owned(),
-        pricing: Pricing { prompt: Some(prompt_price.to_owned()), ..Pricing::default() },
+        pricing: Pricing {
+            prompt: Some(prompt_price.to_owned()),
+            ..Pricing::default()
+        },
         ..ModelInfo::default()
     }
 }
@@ -96,7 +103,9 @@ struct TempState {
 
 impl TempState {
     fn new() -> Self {
-        Self { dir: tempfile::tempdir().expect("a temporary directory") }
+        Self {
+            dir: tempfile::tempdir().expect("a temporary directory"),
+        }
     }
 
     fn state(&self) -> PathBuf {
@@ -128,7 +137,10 @@ fn write_stale_cache(state_dir: &Path) {
 fn alias_to(alias: &str, model_id: &str) -> BTreeMap<String, AliasEntry> {
     BTreeMap::from([(
         alias.to_owned(),
-        AliasEntry { model_id: model_id.to_owned(), saved: STALE_TIME.to_owned() },
+        AliasEntry {
+            model_id: model_id.to_owned(),
+            saved: STALE_TIME.to_owned(),
+        },
     )])
 }
 
@@ -244,7 +256,9 @@ fn parse_catalog_refuses_a_data_array_without_usable_models() {
     assert_eq!(error.code, Exit::Api);
     assert_eq!(error.message, "the model catalog has no usable models");
     assert_eq!(
-        parse_catalog("{\"data\": [").expect_err("truncated").message,
+        parse_catalog("{\"data\": [")
+            .expect_err("truncated")
+            .message,
         "the model catalog response is not valid JSON"
     );
 }
@@ -286,7 +300,10 @@ fn normalize_alias_lowercases_and_joins_runs_with_single_dashes() {
 #[test]
 fn search_matches_whole_tokens_only() {
     let catalog = test_catalog();
-    assert_eq!(ids_of(&search("gpt 6", &catalog)), ["openai/gpt-6-luna", "openai/gpt-6-sol"]);
+    assert_eq!(
+        ids_of(&search("gpt 6", &catalog)),
+        ["openai/gpt-6-luna", "openai/gpt-6-sol"]
+    );
     assert_eq!(ids_of(&search("gpt 5.6", &catalog)), ["openai/gpt-5.6-sol"]);
     assert!(search("sol 7", &catalog).is_empty());
     assert!(search("--", &catalog).is_empty());
@@ -295,15 +312,27 @@ fn search_matches_whole_tokens_only() {
 #[test]
 fn search_splits_letter_and_digit_boundaries_in_the_query() {
     let catalog = test_catalog();
-    assert_eq!(ids_of(&search("gpt6", &catalog)), ids_of(&search("GPT 6", &catalog)));
-    assert_eq!(ids_of(&search("gpt5.6sol", &catalog)), ["openai/gpt-5.6-sol"]);
+    assert_eq!(
+        ids_of(&search("gpt6", &catalog)),
+        ids_of(&search("GPT 6", &catalog))
+    );
+    assert_eq!(
+        ids_of(&search("gpt5.6sol", &catalog)),
+        ["openai/gpt-5.6-sol"]
+    );
 }
 
 #[test]
 fn search_finds_a_unique_model_and_hides_every_latest_row_with_a_target() {
     let catalog = test_catalog();
-    assert_eq!(ids_of(&search("gemini 4 argon", &catalog)), ["google/gemini-4-argon"]);
-    assert_eq!(ids_of(&search("gemini", &catalog)), ["google/gemini-4-argon"]);
+    assert_eq!(
+        ids_of(&search("gemini 4 argon", &catalog)),
+        ["google/gemini-4-argon"]
+    );
+    assert_eq!(
+        ids_of(&search("gemini", &catalog)),
+        ["google/gemini-4-argon"]
+    );
     // ~acme/widget-latest points at a model that left the catalog, so no command could use it.
     assert!(search("widget", &catalog).is_empty());
 }
@@ -312,7 +341,11 @@ fn search_finds_a_unique_model_and_hides_every_latest_row_with_a_target() {
 fn search_orders_results_by_created_newest_first() {
     assert_eq!(
         ids_of(&search("openai", &test_catalog())),
-        ["openai/gpt-6-luna", "openai/gpt-6-sol", "openai/gpt-5.6-sol"]
+        [
+            "openai/gpt-6-luna",
+            "openai/gpt-6-sol",
+            "openai/gpt-5.6-sol"
+        ]
     );
 }
 
@@ -364,11 +397,17 @@ fn resolve_reports_ambiguous_and_unknown_names() {
     let catalog = test_catalog();
     match resolve("gpt 6", &catalog, &BTreeMap::new()) {
         Resolution::Ambiguous(candidates) => {
-            assert_eq!(ids_of(&candidates), ["openai/gpt-6-luna", "openai/gpt-6-sol"]);
+            assert_eq!(
+                ids_of(&candidates),
+                ["openai/gpt-6-luna", "openai/gpt-6-sol"]
+            );
         }
         other => panic!("expected ambiguous, got {other:?}"),
     }
-    assert_eq!(resolve("llama 9", &catalog, &BTreeMap::new()), Resolution::None);
+    assert_eq!(
+        resolve("llama 9", &catalog, &BTreeMap::new()),
+        Resolution::None
+    );
 }
 
 #[test]
@@ -385,9 +424,16 @@ fn prices_per_million_are_converted_exactly_from_the_decimal_strings() {
 #[test]
 fn malformed_prices_show_as_not_available() {
     for price in ["", ".", "1.2.3", "+1", "1e-6", "abc", "0.0000\u{e9}"] {
-        assert_eq!(price_text(Some(price), PER_MILLION_SHIFT, "/M"), "n/a", "{price:?}");
+        assert_eq!(
+            price_text(Some(price), PER_MILLION_SHIFT, "/M"),
+            "n/a",
+            "{price:?}"
+        );
     }
-    assert_eq!(price_text(Some("5"), PER_REQUEST_SHIFT, " per request"), "$5.00 per request");
+    assert_eq!(
+        price_text(Some("5"), PER_REQUEST_SHIFT, " per request"),
+        "$5.00 per request"
+    );
     assert_eq!(price_text(Some(".5"), PER_REQUEST_SHIFT, ""), "$0.50");
     assert_eq!(price_text(Some("007."), PER_REQUEST_SHIFT, ""), "$7.00");
     assert_eq!(price_text(Some("0.99999"), PER_REQUEST_SHIFT, ""), "$1.00");
@@ -432,8 +478,14 @@ fn capped_output_tokens_lowers_a_request_to_the_models_listed_maximum() {
     let argon = model_named(&catalog, "google/gemini-4-argon");
     let luna = model_named(&catalog, "openai/gpt-6-luna");
     assert_eq!(capped_output_tokens(&argon, DEFAULT_BUDGET), DEFAULT_BUDGET);
-    assert_eq!(capped_output_tokens(&argon, BUDGET_ABOVE_ARGON), ARGON_MAX_OUTPUT);
-    assert_eq!(capped_output_tokens(&luna, BUDGET_ABOVE_ARGON), BUDGET_ABOVE_ARGON);
+    assert_eq!(
+        capped_output_tokens(&argon, BUDGET_ABOVE_ARGON),
+        ARGON_MAX_OUTPUT
+    );
+    assert_eq!(
+        capped_output_tokens(&luna, BUDGET_ABOVE_ARGON),
+        BUDGET_ABOVE_ARGON
+    );
 }
 
 #[test]
@@ -441,12 +493,16 @@ fn format_model_shows_the_output_budget_a_call_sends_by_default() {
     let catalog = test_catalog();
     let argon = model_named(&catalog, "google/gemini-4-argon");
     let luna = model_named(&catalog, "openai/gpt-6-luna");
-    assert!(format_model(&argon, "t", DEFAULT_BUDGET, &[]).contains(
-        "Output budget:      64,000 tokens per answer by default, reasoning included\n"
-    ));
-    assert!(format_model(&argon, "t", BUDGET_ABOVE_ARGON, &[]).contains(
-        "Output budget:      65,536 tokens per answer by default, reasoning included\n"
-    ));
+    assert!(
+        format_model(&argon, "t", DEFAULT_BUDGET, &[]).contains(
+            "Output budget:      64,000 tokens per answer by default, reasoning included\n"
+        )
+    );
+    assert!(
+        format_model(&argon, "t", BUDGET_ABOVE_ARGON, &[]).contains(
+            "Output budget:      65,536 tokens per answer by default, reasoning included\n"
+        )
+    );
     assert!(format_model(&luna, "t", BUDGET_ABOVE_ARGON, &[]).contains(
         "Output budget:      100,000 tokens per answer by default, reasoning included\n"
     ));
@@ -535,7 +591,10 @@ fn the_catalog_cache_embeds_the_body_verbatim_and_reads_back_in_any_key_order() 
     let written = std::fs::read_to_string(temp.state().join("catalog.json")).expect("cache");
     assert_eq!(
         written,
-        format!("{{\"fetched_at\": \"{}\", \"body\": {CATALOG_JSON}}}\n", loaded.fetched_at)
+        format!(
+            "{{\"fetched_at\": \"{}\", \"body\": {CATALOG_JSON}}}\n",
+            loaded.fetched_at
+        )
     );
 
     let reordered = format!(
@@ -602,7 +661,9 @@ fn aliases_round_trip_through_save_alias_and_load_aliases() {
 fn the_alias_registry_is_pretty_printed_with_a_trailing_newline() {
     let temp = TempState::new();
     save_alias(&temp.state(), "argon", "google/gemini-4-argon").expect("argon");
-    let saved = load_aliases(&temp.state()).expect("aliases")["argon"].saved.clone();
+    let saved = load_aliases(&temp.state()).expect("aliases")["argon"]
+        .saved
+        .clone();
     let text = std::fs::read_to_string(temp.state().join("models.json")).expect("registry");
     assert_eq!(
         text,
@@ -663,7 +724,9 @@ fn remove_alias_deletes_one_alias_and_reports_what_it_pointed_to() {
 
     save_alias(&temp.state(), "argon", "google/gemini-4-argon").expect("argon");
     save_alias(&temp.state(), "sol", "openai/gpt-6-sol").expect("sol");
-    let removed = remove_alias(&temp.state(), "argon").expect("removed").expect("an entry");
+    let removed = remove_alias(&temp.state(), "argon")
+        .expect("removed")
+        .expect("an entry");
     assert_eq!(removed.model_id, "google/gemini-4-argon");
 
     let aliases = load_aliases(&temp.state()).expect("aliases");
@@ -718,10 +781,17 @@ fn parse_endpoints_reads_an_out_of_range_status_as_normal() {
 
 #[test]
 fn parse_endpoints_rejects_a_body_without_data_endpoints() {
-    for body in
-        ["not json", r#"{"data": []}"#, r#"{"data": {"endpoints": {}}}"#, r#"{"endpoints": []}"#]
-    {
-        assert_eq!(parse_endpoints(body).expect_err(body).code, Exit::Api, "{body}");
+    for body in [
+        "not json",
+        r#"{"data": []}"#,
+        r#"{"data": {"endpoints": {}}}"#,
+        r#"{"endpoints": []}"#,
+    ] {
+        assert_eq!(
+            parse_endpoints(body).expect_err(body).code,
+            Exit::Api,
+            "{body}"
+        );
     }
 }
 
@@ -771,9 +841,18 @@ fn filter_endpoints_by_zdr_keeps_compatible_or_incompatible_endpoints() {
 fn filter_endpoints_by_zdr_rejects_malformed_responses() {
     let cases = [
         ("not json", "the ZDR endpoints response has no data array"),
-        (r#"{"data": {}}"#, "the ZDR endpoints response has no data array"),
-        (r#"{"data": [{"tag": "t"}]}"#, "missing model ID in the ZDR endpoints response"),
-        (r#"{"data": [{"model_id": ""}]}"#, "missing model ID in the ZDR endpoints response"),
+        (
+            r#"{"data": {}}"#,
+            "the ZDR endpoints response has no data array",
+        ),
+        (
+            r#"{"data": [{"tag": "t"}]}"#,
+            "missing model ID in the ZDR endpoints response",
+        ),
+        (
+            r#"{"data": [{"model_id": ""}]}"#,
+            "missing model ID in the ZDR endpoints response",
+        ),
         (
             r#"{"data": [{"model_id": "m", "tag": "t", "safety_retention": "no"}]}"#,
             "invalid tag or safety retention in the ZDR endpoints response",
@@ -794,7 +873,10 @@ fn filter_endpoints_by_zdr_rejects_malformed_responses() {
 fn colon_catalog() -> Vec<ModelInfo> {
     ["a/b", "a/b:free", "x/y"]
         .into_iter()
-        .map(|id| ModelInfo { id: id.to_owned(), ..ModelInfo::default() })
+        .map(|id| ModelInfo {
+            id: id.to_owned(),
+            ..ModelInfo::default()
+        })
         .collect()
 }
 
@@ -806,28 +888,54 @@ fn split_model_choice_reads_a_provider_tag_after_the_last_colon() {
     assert_eq!(split("a/b").provider, None);
     assert_eq!(split("a/b:tag").model, "a/b");
     assert_eq!(split("a/b:tag").provider.as_deref(), Some("tag"));
-    assert_eq!(split("a/b:google-vertex/global").provider.as_deref(), Some("google-vertex/global"));
+    assert_eq!(
+        split("a/b:google-vertex/global").provider.as_deref(),
+        Some("google-vertex/global")
+    );
     assert_eq!(split("a/b:free").model, "a/b:free");
     assert_eq!(split("a/b:free").provider, None);
     assert_eq!(split("a/b:free:tag").model, "a/b:free");
     assert_eq!(split("a/b:free:tag").provider.as_deref(), Some("tag"));
-    assert_eq!(split("gemini 4 carbon:google-ai-studio").model, "gemini 4 carbon");
+    assert_eq!(
+        split("gemini 4 carbon:google-ai-studio").model,
+        "gemini 4 carbon"
+    );
     // A saved alias is never matched against the whole colon value.
     assert_eq!(split("foo:bar").model, "foo");
-    assert_eq!(split("a/b:futureword").provider.as_deref(), Some("futureword"));
+    assert_eq!(
+        split("a/b:futureword").provider.as_deref(),
+        Some("futureword")
+    );
 }
 
 #[test]
 fn split_model_choice_refuses_empty_parts_variants_and_malformed_values() {
     let catalog = colon_catalog();
     for value in ["a/b:", ":tag", ":free", ":"] {
-        assert_eq!(split_model_choice(value, &catalog).expect_err(value).code, Exit::Usage);
+        assert_eq!(
+            split_model_choice(value, &catalog).expect_err(value).code,
+            Exit::Usage
+        );
     }
-    for value in ["a/b:nitro", "x/y:free", "a/b:batch", "a/b:exacto", "a/b::tag", "a/b:nitro:tag"]
-    {
-        assert_eq!(split_model_choice(value, &catalog).expect_err(value).code, Exit::Model);
+    for value in [
+        "a/b:nitro",
+        "x/y:free",
+        "a/b:batch",
+        "a/b:exacto",
+        "a/b::tag",
+        "a/b:nitro:tag",
+    ] {
+        assert_eq!(
+            split_model_choice(value, &catalog).expect_err(value).code,
+            Exit::Model
+        );
     }
-    assert_eq!(split_model_choice("a/b:no such", &catalog).expect_err("space").code, Exit::Usage);
+    assert_eq!(
+        split_model_choice("a/b:no such", &catalog)
+            .expect_err("space")
+            .code,
+        Exit::Usage
+    );
     assert!(
         split_model_choice("a/b:nitro", &catalog)
             .expect_err("variant")
@@ -841,7 +949,11 @@ fn check_provider_tag_accepts_slugs_and_refuses_what_openrouter_never_uses() {
     assert!(check_provider_tag("google-vertex/global/priority").is_ok());
     assert!(check_provider_tag("Other-Cloud").is_ok());
     for tag in ["", "a b", "a:b", "a\tb", "a\x01", "a\x7f"] {
-        assert_eq!(check_provider_tag(tag).expect_err(tag).code, Exit::Usage, "{tag:?}");
+        assert_eq!(
+            check_provider_tag(tag).expect_err(tag).code,
+            Exit::Usage,
+            "{tag:?}"
+        );
     }
     let error = check_provider_tag("a\x1b[31m b").expect_err("control");
     assert!(!error.message.contains('\x1b'));

@@ -108,11 +108,11 @@ fits the task; the two examples below show a plain question and a review:
 openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 -f plan.md \
   "Compare the approaches in this plan against its goals and constraints. Recommend one and explain the tradeoffs."
 
-openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.cpp -f src/http.hpp \
+openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.rs -f src/http/tests.rs \
   "Goal: retry free GET requests safely. Constraints: ... Review the retry logic."
 ```
 
-- `-f` takes one filename or pattern per occurrence. For example, `-f 'src/*.cpp' -f 'tests/*/*.cpp'` attaches line-numbered files at those directory levels. Quote patterns in the shell. With an argument array, pass the pattern without shell quotes. Overlapping selections repeat files, and a pattern must name a leading dot to match a hidden entry.
+- `-f` takes one filename or pattern per occurrence. For example, `-f 'src/*.rs' -f 'tests/cli/*.rs'` attaches line-numbered files at those directory levels. Quote patterns in the shell. With an argument array, pass the pattern without shell quotes. Overlapping selections repeat files, and a pattern must name a leading dot to match a hidden entry.
 - For a long prompt, pass `-` as the query and feed it on stdin with a quoted heredoc. One
   command-line argument is limited to about 128 KiB.
 
@@ -157,8 +157,8 @@ text from the first call. For the next round, reuse the same name without `-m`, 
 `--role`, for example to rebut a finding or to ask the model to verify your fixes:
 
 ```bash
-openrouter-cli -m google/gemini-4-argon --role review --session http-retry -f src/http.cpp "Review ..."
-openrouter-cli --session http-retry -f src/http.cpp "I fixed findings 1 and 3; verify them."
+openrouter-cli -m google/gemini-4-argon --role review --session http-retry -f src/http.rs "Review ..."
+openrouter-cli --session http-retry -f src/http.rs "I fixed findings 1 and 3; verify them."
 ```
 
 Each round is another billed call and resends the whole history. Only complete answers are

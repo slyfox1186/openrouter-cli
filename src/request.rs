@@ -126,7 +126,10 @@ fn choose_effort(model: &ModelInfo, effort: &str) -> Result<Option<String>> {
     if !EFFORT_NAMES.contains(&effort) {
         return fail(
             Exit::Usage,
-            format!("unknown effort \"{effort}\"; use one of: {}", EFFORT_NAMES.join(", ")),
+            format!(
+                "unknown effort \"{effort}\"; use one of: {}",
+                EFFORT_NAMES.join(", ")
+            ),
         );
     }
     if !model.has_reasoning {
@@ -152,7 +155,10 @@ fn output_budget(model: &ModelInfo, requested: i64) -> Result<i64> {
     if budget < 1 {
         return fail(
             Exit::Usage,
-            format!("output token budget for {} is {budget}; it must be at least 1", model.id),
+            format!(
+                "output token budget for {} is {budget}; it must be at least 1",
+                model.id
+            ),
         );
     }
     Ok(budget)
@@ -220,7 +226,11 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     if let Some(session_id) = &input.session_id {
         body.insert("session_id".to_owned(), json!(session_id));
     }
-    Ok(BuiltRequest { body: Value::Object(body), effort_sent, max_tokens })
+    Ok(BuiltRequest {
+        body: Value::Object(body),
+        effort_sent,
+        max_tokens,
+    })
 }
 
 fn nonnegative(count: Option<i64>) -> Option<i64> {

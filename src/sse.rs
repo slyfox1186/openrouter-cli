@@ -70,7 +70,9 @@ impl SseParser {
                 rest = after_first;
                 continue;
             }
-            let end = rest.iter().position(|byte| *byte == b'\r' || *byte == b'\n');
+            let end = rest
+                .iter()
+                .position(|byte| *byte == b'\r' || *byte == b'\n');
             let (piece, tail) = rest.split_at(end.unwrap_or(rest.len()));
             // Checked per line, so events completed before a bad byte are still returned.
             if piece.contains(&0) {
@@ -147,7 +149,9 @@ fn count_member(object: &Value, key: &str) -> Option<i64> {
 }
 
 fn number_member(object: &Value, key: &str) -> Option<f64> {
-    member(object, key).as_f64().filter(|number| number.is_finite() && *number >= 0.0)
+    member(object, key)
+        .as_f64()
+        .filter(|number| number.is_finite() && *number >= 0.0)
 }
 
 // Chat Completions error codes are HTTP status numbers.
@@ -169,12 +173,16 @@ fn record_string(target: &mut Option<String>, object: &Value, key: &str) {
 }
 
 fn record_provider(body: &Value, outcome: &mut StreamOutcome) {
-    let available = member(member(member(body, "openrouter_metadata"), "endpoints"), "available");
+    let available = member(
+        member(member(body, "openrouter_metadata"), "endpoints"),
+        "available",
+    );
     let Some(endpoints) = available.as_array() else {
         return;
     };
-    if let Some(endpoint) =
-        endpoints.iter().find(|endpoint| member(endpoint, "selected").as_bool() == Some(true))
+    if let Some(endpoint) = endpoints
+        .iter()
+        .find(|endpoint| member(endpoint, "selected").as_bool() == Some(true))
     {
         record_string(&mut outcome.provider, endpoint, "provider");
     }
@@ -198,13 +206,22 @@ fn record_error(error: &Value, outcome: &mut StreamOutcome) {
 fn record_usage(usage: &Value, totals: &mut Usage) {
     let prompt_details = member(usage, "prompt_tokens_details");
     let completion_details = member(usage, "completion_tokens_details");
-    record_known(&mut totals.prompt_tokens, count_member(usage, "prompt_tokens"));
-    record_known(&mut totals.cached_tokens, count_member(prompt_details, "cached_tokens"));
+    record_known(
+        &mut totals.prompt_tokens,
+        count_member(usage, "prompt_tokens"),
+    );
+    record_known(
+        &mut totals.cached_tokens,
+        count_member(prompt_details, "cached_tokens"),
+    );
     record_known(
         &mut totals.cache_write_tokens,
         count_member(prompt_details, "cache_write_tokens"),
     );
-    record_known(&mut totals.completion_tokens, count_member(usage, "completion_tokens"));
+    record_known(
+        &mut totals.completion_tokens,
+        count_member(usage, "completion_tokens"),
+    );
     record_known(
         &mut totals.reasoning_tokens,
         count_member(completion_details, "reasoning_tokens"),
@@ -229,12 +246,18 @@ fn record_chunk(chunk: &Value, outcome: &mut StreamOutcome) {
 }
 
 fn record_choice(chunk: &Value, outcome: &mut StreamOutcome) -> String {
-    let Some(choice) = member(chunk, "choices").as_array().and_then(|choices| choices.first())
+    let Some(choice) = member(chunk, "choices")
+        .as_array()
+        .and_then(|choices| choices.first())
     else {
         return String::new();
     };
     record_string(&mut outcome.finish_reason, choice, "finish_reason");
-    record_string(&mut outcome.native_finish_reason, choice, "native_finish_reason");
+    record_string(
+        &mut outcome.native_finish_reason,
+        choice,
+        "native_finish_reason",
+    );
     if outcome.finish_reason.as_deref() == Some("error") && outcome.error_type.is_none() {
         outcome.error_type = Some("provider_error".to_owned());
         outcome.error_message = Some("the provider stopped the answer with an error".to_owned());

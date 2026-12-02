@@ -9,8 +9,10 @@ const GRAMMAR_PREFIX: &str = "openrouter-cli: ";
 /// Usage-error cases: `== ARGS` (arguments separated by single spaces, so two spaces mean an
 /// empty argument), then `exit N`, then `stdout: TEXT` when something was printed, then the
 /// exact stderr.
-const USAGE_ERRORS: &str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/usage_errors.txt"));
+const USAGE_ERRORS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/data/usage_errors.txt"
+));
 const USAGE_ERROR_COUNT: usize = 85;
 
 macro_rules! help_page {
@@ -74,11 +76,26 @@ const HELP_PAGES: [(&str, [&str; 5]); 31] = [
     help_page!("root_account_keys"),
 ];
 const HELP_STYLES: [HelpStyle; 5] = [
-    HelpStyle { color: false, width: 40 },
-    HelpStyle { color: false, width: 60 },
-    HelpStyle { color: false, width: 80 },
-    HelpStyle { color: false, width: 100 },
-    HelpStyle { color: true, width: 80 },
+    HelpStyle {
+        color: false,
+        width: 40,
+    },
+    HelpStyle {
+        color: false,
+        width: 60,
+    },
+    HelpStyle {
+        color: false,
+        width: 80,
+    },
+    HelpStyle {
+        color: false,
+        width: 100,
+    },
+    HelpStyle {
+        color: true,
+        width: 80,
+    },
 ];
 
 fn words(line: &[&str]) -> Vec<String> {
@@ -94,7 +111,7 @@ fn run(line: &[&str]) -> Invocation {
 
 fn ask(line: &[&str]) -> AskArgs {
     match run(line) {
-        Invocation::Ask(args) => args,
+        Invocation::Ask(args) => *args,
         other => panic!("{line:?} is not a question: {other:?}"),
     }
 }
@@ -129,7 +146,12 @@ fn usage_cases() -> Vec<UsageCase> {
     for line in USAGE_ERRORS.lines() {
         if let Some(args) = line.strip_prefix("== ") {
             let args = args.to_owned();
-            cases.push(UsageCase { args, exit: -1, stdout: None, stderr: String::new() });
+            cases.push(UsageCase {
+                args,
+                exit: -1,
+                stdout: None,
+                stderr: String::new(),
+            });
             continue;
         }
         let case = cases.last_mut().expect("a case starts with ==");
@@ -158,7 +180,10 @@ fn expected_result(case: &UsageCase) -> Result<CommandLine, Refusal> {
     if let Some(text) = case.stderr.strip_suffix(HELP_HINT) {
         return Err(Refusal::Syntax(text.to_owned()));
     }
-    let text = case.stderr.strip_prefix(GRAMMAR_PREFIX).and_then(|text| text.strip_suffix('\n'));
+    let text = case
+        .stderr
+        .strip_prefix(GRAMMAR_PREFIX)
+        .and_then(|text| text.strip_suffix('\n'));
     let text = text.unwrap_or_else(|| panic!("unknown stderr for {}", case.args));
     Err(Refusal::Grammar(text.to_owned()))
 }
@@ -173,11 +198,18 @@ fn usage_errors_match_the_captured_reference() {
         let expected = expected_result(case);
         let actual = parse_command_line(args);
         if actual != expected {
-            failures.push(format!("{}\n  expected {expected:?}\n  actual   {actual:?}", case.args));
+            failures.push(format!(
+                "{}\n  expected {expected:?}\n  actual   {actual:?}",
+                case.args
+            ));
         }
     }
     let (count, total) = (failures.len(), cases.len());
-    assert!(failures.is_empty(), "{count} of {total} cases differ:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{count} of {total} cases differ:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -195,7 +227,12 @@ fn help_pages_match_the_captured_reference() {
             }
         }
     }
-    assert!(failures.is_empty(), "{} help pages differ:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} help pages differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -211,8 +248,15 @@ fn help_lines_print_the_page_for_the_deepest_command() {
         &["--bogus", "-h"],
         &["-v", "-h"],
     ];
-    let names: [&[&str]; 7] =
-        [&[], &["show"], &["show"], &["models", "find"], &["group"], &[], &[]];
+    let names: [&[&str]; 7] = [
+        &[],
+        &["show"],
+        &["show"],
+        &["models", "find"],
+        &["group"],
+        &[],
+        &[],
+    ];
     for (line, names) in lines.into_iter().zip(names) {
         let expected = CommandLine::Print(help_page(&grammar, names, style));
         assert_eq!(parse_command_line(words(line)), Ok(expected), "{line:?}");
@@ -222,9 +266,21 @@ fn help_lines_print_the_page_for_the_deepest_command() {
 #[test]
 fn version_prints_the_version_line() {
     let expected = CommandLine::Print(format!("openrouter-cli {}\n", env!("CARGO_PKG_VERSION")));
-    assert_eq!(VERSION_TEXT, format!("openrouter-cli {}", env!("CARGO_PKG_VERSION")));
-    for line in [&["--version"][..], &["-v"], &["-v", "show"], &["--bogus", "--version"]] {
-        assert_eq!(parse_command_line(words(line)), Ok(expected.clone()), "{line:?}");
+    assert_eq!(
+        VERSION_TEXT,
+        format!("openrouter-cli {}", env!("CARGO_PKG_VERSION"))
+    );
+    for line in [
+        &["--version"][..],
+        &["-v"],
+        &["-v", "show"],
+        &["--bogus", "--version"],
+    ] {
+        assert_eq!(
+            parse_command_line(words(line)),
+            Ok(expected.clone()),
+            "{line:?}"
+        );
     }
 }
 
@@ -301,7 +357,10 @@ fn plain_question_has_defaults() {
 #[test]
 fn dash_query_reads_stdin_and_double_dash_protects_a_query() {
     assert_eq!(ask(&["-m", "x", "-"]).query, "-");
-    assert_eq!(ask(&["-m", "x", "--", "-n is a flag?"]).query, "-n is a flag?");
+    assert_eq!(
+        ask(&["-m", "x", "--", "-n is a flag?"]).query,
+        "-n is a flag?"
+    );
     assert_eq!(ask(&["-m", "x", "--", "status"]).query, "status");
     assert_eq!(ask(&["-m", "x", "-5"]).query, "-5");
 }
@@ -328,59 +387,105 @@ fn model_commands_at_the_top_level_and_under_models() {
         let line = |rest: &[&'static str]| [prefix, rest].concat();
         assert_eq!(
             run(&line(&["find", "--refresh", "qwen coder"])),
-            Invocation::Find { name: "qwen coder".to_owned(), refresh: true }
+            Invocation::Find {
+                name: "qwen coder".to_owned(),
+                refresh: true
+            }
         );
         assert_eq!(
             run(&line(&["find", "qwen"])),
-            Invocation::Find { name: "qwen".to_owned(), refresh: false }
+            Invocation::Find {
+                name: "qwen".to_owned(),
+                refresh: false
+            }
         );
         assert_eq!(
-            run(&line(&["show", "qwen/qwen3-32b", "-q", "FP8", "--zdr", "on"])),
+            run(&line(&[
+                "show",
+                "qwen/qwen3-32b",
+                "-q",
+                "FP8",
+                "--zdr",
+                "on"
+            ])),
             Invocation::Show {
                 name: "qwen/qwen3-32b".to_owned(),
-                filters: ShowFilters { zdr: "on".to_owned(), quantization: "fp8".to_owned() },
+                filters: ShowFilters {
+                    zdr: "on".to_owned(),
+                    quantization: "fp8".to_owned()
+                },
             }
         );
         assert_eq!(
             run(&line(&["show", "m", "--quantization=MXFP4", "--zdr=off"])),
             Invocation::Show {
                 name: "m".to_owned(),
-                filters: ShowFilters { zdr: "off".to_owned(), quantization: "mxfp4".to_owned() },
+                filters: ShowFilters {
+                    zdr: "off".to_owned(),
+                    quantization: "mxfp4".to_owned()
+                },
             }
         );
         assert_eq!(
             run(&line(&["show", "m", "--quant", "unknown"])),
             Invocation::Show {
                 name: "m".to_owned(),
-                filters: ShowFilters { zdr: String::new(), quantization: "unknown".to_owned() },
+                filters: ShowFilters {
+                    zdr: String::new(),
+                    quantization: "unknown".to_owned()
+                },
             }
         );
         assert_eq!(
             run(&line(&["show", "m"])),
-            Invocation::Show { name: "m".to_owned(), filters: ShowFilters::default() }
+            Invocation::Show {
+                name: "m".to_owned(),
+                filters: ShowFilters::default()
+            }
         );
         assert_eq!(
             run(&line(&["save", "fast", "openai/gpt-4o-mini"])),
-            Invocation::Save { alias: "fast".to_owned(), model_id: "openai/gpt-4o-mini".to_owned() }
+            Invocation::Save {
+                alias: "fast".to_owned(),
+                model_id: "openai/gpt-4o-mini".to_owned()
+            }
         );
-        let remove = Invocation::Remove { alias: "fast".to_owned() };
+        let remove = Invocation::Remove {
+            alias: "fast".to_owned(),
+        };
         assert_eq!(run(&line(&["remove", "fast"])), remove);
         assert_eq!(run(&line(&["list"])), Invocation::List);
         assert_eq!(
-            run(&line(&["pin", "qwen/qwen3-32b", "deepinfra/fp8", "together", "groq"])),
+            run(&line(&[
+                "pin",
+                "qwen/qwen3-32b",
+                "deepinfra/fp8",
+                "together",
+                "groq"
+            ])),
             Invocation::Pin {
                 name: "qwen/qwen3-32b".to_owned(),
                 tags: words(&["deepinfra/fp8", "together", "groq"]),
             }
         );
-        assert_eq!(run(&line(&["unpin", "m"])), Invocation::Unpin { name: "m".to_owned() });
+        assert_eq!(
+            run(&line(&["unpin", "m"])),
+            Invocation::Unpin {
+                name: "m".to_owned()
+            }
+        );
     }
 }
 
 #[test]
 fn group_commands() {
     assert_eq!(
-        run(&["group", "add", "coders", "openai/gpt-4o,qwen/qwen3-32b:groq"]),
+        run(&[
+            "group",
+            "add",
+            "coders",
+            "openai/gpt-4o,qwen/qwen3-32b:groq"
+        ]),
         Invocation::GroupAdd {
             name: "coders".to_owned(),
             list: "openai/gpt-4o,qwen/qwen3-32b:groq".to_owned(),
@@ -404,7 +509,11 @@ fn group_commands() {
     );
     assert_eq!(
         run(&["group", "remove", "coders", ""]),
-        Invocation::GroupRemove { name: "coders".to_owned(), list: String::new(), list_given: true }
+        Invocation::GroupRemove {
+            name: "coders".to_owned(),
+            list: String::new(),
+            list_given: true
+        }
     );
     assert_eq!(run(&["group", "list"]), Invocation::GroupList);
 }
@@ -413,22 +522,49 @@ fn group_commands() {
 fn spend_and_key_commands() {
     assert_eq!(
         run(&["spend", "--since", "7d", "--resolve"]),
-        Invocation::Spend { since: "7d".to_owned(), resolve: true }
+        Invocation::Spend {
+            since: "7d".to_owned(),
+            resolve: true
+        }
     );
-    assert_eq!(run(&["spend"]), Invocation::Spend { since: "all".to_owned(), resolve: false });
-    assert_eq!(run(&["login", "--replace"]), Invocation::Login { replace: true });
+    assert_eq!(
+        run(&["spend"]),
+        Invocation::Spend {
+            since: "all".to_owned(),
+            resolve: false
+        }
+    );
+    assert_eq!(
+        run(&["login", "--replace"]),
+        Invocation::Login { replace: true }
+    );
     assert_eq!(run(&["login"]), Invocation::Login { replace: false });
-    assert_eq!(run(&["logout", "--management"]), Invocation::Logout { management: true });
+    assert_eq!(
+        run(&["logout", "--management"]),
+        Invocation::Logout { management: true }
+    );
     assert_eq!(run(&["logout"]), Invocation::Logout { management: false });
     assert_eq!(
         run(&["auth", "set", "--management", "--replace"]),
-        Invocation::AuthSet { management: true, replace: true }
+        Invocation::AuthSet {
+            management: true,
+            replace: true
+        }
     );
     assert_eq!(
         run(&["auth", "set", "--replace"]),
-        Invocation::AuthSet { management: false, replace: true }
+        Invocation::AuthSet {
+            management: false,
+            replace: true
+        }
     );
-    assert_eq!(run(&["auth", "set"]), Invocation::AuthSet { management: false, replace: false });
+    assert_eq!(
+        run(&["auth", "set"]),
+        Invocation::AuthSet {
+            management: false,
+            replace: false
+        }
+    );
     assert_eq!(run(&["status"]), Invocation::Status);
 }
 
@@ -439,7 +575,9 @@ fn account_commands() {
     assert_eq!(run(&["account", "credits"]), Invocation::AccountCredits);
     assert_eq!(
         run(&["account", "activity"]),
-        Invocation::AccountActivity { days: DEFAULT_ACTIVITY_DAYS }
+        Invocation::AccountActivity {
+            days: DEFAULT_ACTIVITY_DAYS
+        }
     );
     let activity = |days| Invocation::AccountActivity { days };
     assert_eq!(run(&["account", "activity", "--days", "7"]), activity(7));

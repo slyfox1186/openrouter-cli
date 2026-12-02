@@ -33,7 +33,11 @@ pub struct FileSnapshot {
 
 fn count_lines(content: &[u8]) -> usize {
     let newlines = content.iter().filter(|byte| **byte == b'\n').count();
-    if content.is_empty() || content.ends_with(b"\n") { newlines } else { newlines + 1 }
+    if content.is_empty() || content.ends_with(b"\n") {
+        newlines
+    } else {
+        newlines + 1
+    }
 }
 
 fn append_numbered_lines(out: &mut Vec<u8>, content: &[u8]) {
@@ -60,9 +64,16 @@ fn shown(path: &Path) -> String {
 fn match_directory_entries(directories: &[PathBuf], pattern: &[u8]) -> Result<Vec<PathBuf>> {
     let mut matches = Vec::new();
     for directory in directories {
-        let scan = if directory.as_os_str().is_empty() { Path::new(".") } else { directory };
+        let scan = if directory.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            directory
+        };
         let scan_failed = |error: &std::io::Error| {
-            Error::new(Exit::Usage, format!("cannot scan {}: {}", shown(scan), os_message(error)))
+            Error::new(
+                Exit::Usage,
+                format!("cannot scan {}: {}", shown(scan), os_message(error)),
+            )
         };
         let entries = match fs::read_dir(scan) {
             Ok(entries) => entries,
@@ -77,7 +88,11 @@ fn match_directory_entries(directories: &[PathBuf], pattern: &[u8]) -> Result<Ve
                 return fail(Exit::Interrupted, "interrupted while selecting files");
             }
             let name = entry.map_err(|error| scan_failed(&error))?.file_name();
-            if (Matcher { pattern, caret_negates }).matches(0, name.as_bytes(), true)
+            if (Matcher {
+                pattern,
+                caret_negates,
+            })
+            .matches(0, name.as_bytes(), true)
                 == Outcome::Match
             {
                 matches.push(directory.join(name));
@@ -91,8 +106,10 @@ fn match_directory_entries(directories: &[PathBuf], pattern: &[u8]) -> Result<Ve
 // matches keep the spelling given, and a trailing separator leaves one empty last piece, which
 // keeps "dir/*/" from matching files.
 fn relative_pieces(relative: &[u8]) -> Vec<&[u8]> {
-    let mut pieces: Vec<&[u8]> =
-        relative.split(|byte| *byte == b'/').filter(|piece| !piece.is_empty()).collect();
+    let mut pieces: Vec<&[u8]> = relative
+        .split(|byte| *byte == b'/')
+        .filter(|piece| !piece.is_empty())
+        .collect();
     if relative.ends_with(b"/") {
         pieces.push(b"");
     }
@@ -101,8 +118,15 @@ fn relative_pieces(relative: &[u8]) -> Vec<&[u8]> {
 
 fn append_pattern_matches(pattern: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
     let bytes = pattern.as_os_str().as_bytes();
-    let root_length = bytes.iter().position(|byte| *byte != b'/').unwrap_or(bytes.len());
-    let root = if root_length > 0 { PathBuf::from("/") } else { PathBuf::new() };
+    let root_length = bytes
+        .iter()
+        .position(|byte| *byte != b'/')
+        .unwrap_or(bytes.len());
+    let root = if root_length > 0 {
+        PathBuf::from("/")
+    } else {
+        PathBuf::new()
+    };
     let mut matches = vec![root];
     let mut enumerated = false;
     for piece in relative_pieces(&bytes[root_length..]) {
@@ -141,7 +165,9 @@ fn append_pattern_matches(pattern: &Path, paths: &mut Vec<PathBuf>) -> Result<()
     // Byte order, like the string sort the paths would get as text; `Path`'s own order
     // compares components and would differ.
     paths[start..].sort_by(|left, right| {
-        left.as_os_str().as_bytes().cmp(right.as_os_str().as_bytes())
+        left.as_os_str()
+            .as_bytes()
+            .cmp(right.as_os_str().as_bytes())
     });
     Ok(())
 }
@@ -181,12 +207,18 @@ pub fn expand_file_arguments(arguments: &[String]) -> Result<Vec<PathBuf>> {
 pub fn read_snapshot(path: &Path, max_bytes: usize) -> Result<FileSnapshot> {
     let display_path = path.to_string_lossy().into_owned();
     let unreadable = |error: &std::io::Error| {
-        Error::new(Exit::Usage, format!("cannot read {display_path}: {}", os_message(error)))
+        Error::new(
+            Exit::Usage,
+            format!("cannot read {display_path}: {}", os_message(error)),
+        )
     };
     let resolved = fs::canonicalize(path).map_err(|error| unreadable(&error))?;
     let info = fs::metadata(&resolved).map_err(|error| unreadable(&error))?;
     if !info.is_file() {
-        return fail(Exit::Refused, format!("{display_path} is not a regular file"));
+        return fail(
+            Exit::Refused,
+            format!("{display_path} is not a regular file"),
+        );
     }
     let size = info.len();
     if !usize::try_from(size).is_ok_and(|size| size <= max_bytes) {
@@ -213,7 +245,11 @@ pub fn read_snapshot(path: &Path, max_bytes: usize) -> Result<FileSnapshot> {
             ),
         );
     }
-    Ok(FileSnapshot { display_path, resolved, content })
+    Ok(FileSnapshot {
+        display_path,
+        resolved,
+        content,
+    })
 }
 
 /// Shortest backtick fence (at least three) longer than any backtick run in `content`.
@@ -268,8 +304,9 @@ fn packed_size(
 /// right-aligned line numbers and " | ". `Exit::Refused` when the result would exceed
 /// `max_bytes`.
 pub fn pack_files(files: &[FileSnapshot], max_bytes: usize) -> Result<Vec<u8>> {
-    let content_bytes =
-        files.iter().fold(0_usize, |total, file| total.saturating_add(file.content.len()));
+    let content_bytes = files.iter().fold(0_usize, |total, file| {
+        total.saturating_add(file.content.len())
+    });
     // A lower bound of the packed size (headings and line numbers come on top), never above
     // the limit that the loop enforces.
     let mut out = Vec::with_capacity(content_bytes.min(max_bytes));
@@ -277,7 +314,10 @@ pub fn pack_files(files: &[FileSnapshot], max_bytes: usize) -> Result<Vec<u8>> {
         let fence = fence_for(&file.content);
         let separator = usize::from(!out.is_empty());
         if packed_size(file, &fence, separator, max_bytes - out.len()).is_none() {
-            return fail(Exit::Refused, "packed file context exceeds the aggregate input limit");
+            return fail(
+                Exit::Refused,
+                "packed file context exceeds the aggregate input limit",
+            );
         }
         append_file(&mut out, file, &fence);
     }
@@ -309,7 +349,12 @@ const CHAR_CLASS_MAX_LENGTH: usize = 256;
 /// POSIXLY_CORRECT is not set.
 #[cfg(test)]
 pub(crate) fn fnmatch_period(pattern: &[u8], name: &[u8]) -> bool {
-    Matcher { pattern, caret_negates: true }.matches(0, name, true) == Outcome::Match
+    Matcher {
+        pattern,
+        caret_negates: true,
+    }
+    .matches(0, name, true)
+        == Outcome::Match
 }
 
 fn class_contains(name: &[u8], byte: u8) -> Option<bool> {
@@ -384,7 +429,11 @@ impl Matcher<'_> {
         loop {
             let c = self.at(p);
             if c == 0 {
-                return if n == string.len() { Outcome::Match } else { Outcome::Mismatch };
+                return if n == string.len() {
+                    Outcome::Match
+                } else {
+                    Outcome::Mismatch
+                };
             }
             p += 1;
             let current = string.get(n).copied();
@@ -453,7 +502,13 @@ impl Matcher<'_> {
             return true;
         }
         let rest = p - 1;
-        let wanted = if c == b'\\' { Some(self.at(p)) } else if c == b'[' { None } else { Some(c) };
+        let wanted = if c == b'\\' {
+            Some(self.at(p))
+        } else if c == b'[' {
+            None
+        } else {
+            Some(c)
+        };
         let mut leading = no_leading_period;
         for start in n..string.len() {
             let candidate = wanted.is_none_or(|wanted| string.get(start) == Some(&wanted));
@@ -595,7 +650,7 @@ impl Matcher<'_> {
                 *p += 2;
                 break;
             }
-            if !(b'a'..b'z').contains(&letter) {
+            if !(b'a'..=b'y').contains(&letter) {
                 *p = start;
                 return Membership::NotThisForm;
             }
@@ -615,7 +670,11 @@ impl Matcher<'_> {
             return Membership::NotThisForm;
         }
         *p += 4;
-        if byte == symbol { Membership::Contains } else { Membership::Lacks }
+        if byte == symbol {
+            Membership::Contains
+        } else {
+            Membership::Lacks
+        }
     }
 
     // `p` is at the `.` of "[.". Reads the symbol up to ".]" and leaves `p` after it. In the
@@ -668,7 +727,7 @@ impl Matcher<'_> {
                             break;
                         }
                         let letter = self.at(p);
-                        if !(b'a'..b'z').contains(&letter) {
+                        if !(b'a'..=b'y').contains(&letter) {
                             p = start;
                             break;
                         }

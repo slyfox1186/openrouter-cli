@@ -48,7 +48,9 @@ pub fn report(error: &Error) -> i32 {
 /// as empty.
 #[must_use]
 pub fn environment(name: &str) -> String {
-    std::env::var_os(name).map(|value| value.to_string_lossy().into_owned()).unwrap_or_default()
+    std::env::var_os(name)
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -150,7 +152,10 @@ pub fn sanitize_for_display(text: &str, max_bytes: usize) -> String {
         .collect();
     if clean.len() > max_bytes {
         // Index 0 is always a boundary, so the search ends there at the latest.
-        let cut = (0..=max_bytes).rev().find(|&index| clean.is_char_boundary(index)).unwrap_or(0);
+        let cut = (0..=max_bytes)
+            .rev()
+            .find(|&index| clean.is_char_boundary(index))
+            .unwrap_or(0);
         clean.truncate(cut);
         clean.push_str("...");
     }

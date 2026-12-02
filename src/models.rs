@@ -30,8 +30,9 @@ pub const CATALOG_PATH: &str = "/models";
 // The suffixes OpenRouter's model-variants guide lists (fetched 2026-11-11): catalog variants
 // (free, batch, and the deprecated thinking and extended) and routing variants (nitro, floor,
 // exacto, and the deprecated online). None of them is ever a provider tag.
-const VARIANT_WORDS: [&str; 8] =
-    ["free", "batch", "thinking", "extended", "nitro", "floor", "exacto", "online"];
+const VARIANT_WORDS: [&str; 8] = [
+    "free", "batch", "thinking", "extended", "nitro", "floor", "exacto", "online",
+];
 const ASCII_DELETE: u8 = 0x7f;
 const LATEST_PREFIX: char = '~';
 
@@ -159,7 +160,13 @@ fn integer_member(object: &Value, key: &str) -> Option<i64> {
 fn string_array(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -220,7 +227,9 @@ struct ModelEntry(Option<ModelInfo>);
 
 impl<'de> Deserialize<'de> for ModelEntry {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        deserializer.deserialize_any(ModelEntryVisitor).map(ModelEntry)
+        deserializer
+            .deserialize_any(ModelEntryVisitor)
+            .map(ModelEntry)
     }
 }
 
@@ -300,7 +309,9 @@ struct CatalogDocument(Option<Vec<ModelInfo>>);
 
 impl<'de> Deserialize<'de> for CatalogDocument {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        deserializer.deserialize_any(DocumentVisitor).map(CatalogDocument)
+        deserializer
+            .deserialize_any(DocumentVisitor)
+            .map(CatalogDocument)
     }
 }
 
@@ -421,7 +432,9 @@ fn parse_model(entry: &Value) -> Option<ModelInfo> {
         max_completion_tokens: entry
             .get("top_provider")
             .and_then(|top| integer_member(top, "max_completion_tokens")),
-        alias_target: entry.get("alias_target").and_then(|target| string_member(target, "slug")),
+        alias_target: entry
+            .get("alias_target")
+            .and_then(|target| string_member(target, "slug")),
         supported_parameters: string_array(entry.get("supported_parameters")),
         expiration_date: string_member(entry, "expiration_date"),
         pricing: entry.get("pricing").map(parse_pricing).unwrap_or_default(),
@@ -447,7 +460,9 @@ fn finish_catalog(data: Option<Vec<ModelInfo>>) -> Result<Vec<ModelInfo>> {
 // OpenRouter's status codes are small integers; a value outside i32 is malformed and read as
 // normal (0).
 fn status_member(object: &Value) -> i32 {
-    integer_member(object, "status").and_then(|status| i32::try_from(status).ok()).unwrap_or(0)
+    integer_member(object, "status")
+        .and_then(|status| i32::try_from(status).ok())
+        .unwrap_or(0)
 }
 
 fn parse_endpoint(entry: &Value) -> Option<Endpoint> {
@@ -524,13 +539,19 @@ fn token_matches(wanted: &str, candidate: &str) -> bool {
         return true;
     }
     wanted.starts_with(|symbol: char| symbol.is_ascii_digit())
-        && candidate.strip_prefix(wanted).is_some_and(|rest| rest.starts_with('.'))
+        && candidate
+            .strip_prefix(wanted)
+            .is_some_and(|rest| rest.starts_with('.'))
 }
 
 fn matches_all(wanted: &[String], model: &ModelInfo) -> bool {
     let mut tokens = tokenize(&model.id);
     tokens.extend(tokenize(&model.name));
-    wanted.iter().all(|token| tokens.iter().any(|candidate| token_matches(token, candidate)))
+    wanted.iter().all(|token| {
+        tokens
+            .iter()
+            .any(|candidate| token_matches(token, candidate))
+    })
 }
 
 fn find_by_id<'a>(catalog: &'a [ModelInfo], model_id: &str) -> Option<&'a ModelInfo> {
@@ -548,7 +569,9 @@ fn concrete_resolution(model: &ModelInfo, catalog: &[ModelInfo]) -> Resolution {
         Some(target) => find_by_id(catalog, target),
         None => Some(model),
     };
-    target.map_or(Resolution::None, |found| Resolution::Found(Box::new(found.clone())))
+    target.map_or(Resolution::None, |found| {
+        Resolution::Found(Box::new(found.clone()))
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -560,7 +583,7 @@ fn with_commas(value: i64) -> String {
     let sign = usize::from(digits.starts_with('-'));
     let mut grouped = String::with_capacity(digits.len() + digits.len() / DIGITS_PER_GROUP);
     for (index, digit) in digits.chars().enumerate() {
-        if index > sign && (digits.len() - index) % DIGITS_PER_GROUP == 0 {
+        if index > sign && (digits.len() - index).is_multiple_of(DIGITS_PER_GROUP) {
             grouped.push(',');
         }
         grouped.push(digit);
@@ -703,7 +726,11 @@ fn candidate_row(model: &ModelInfo) -> [String; 6] {
 fn endpoint_notes(endpoint: &Endpoint) -> String {
     let mut notes = endpoint.service_tier.clone().unwrap_or_default();
     if endpoint.safety_retention {
-        notes += if notes.is_empty() { "Safety Retention" } else { "; Safety Retention" };
+        notes += if notes.is_empty() {
+            "Safety Retention"
+        } else {
+            "; Safety Retention"
+        };
     }
     if endpoint.status != 0 {
         let separator = if notes.is_empty() { "" } else { "; " };
@@ -729,7 +756,12 @@ fn describe_reasoning(model: &ModelInfo) -> String {
     if !model.has_reasoning {
         return "not supported".to_owned();
     }
-    let mut text = if model.reasoning_mandatory { "mandatory" } else { "optional" }.to_owned();
+    let mut text = if model.reasoning_mandatory {
+        "mandatory"
+    } else {
+        "optional"
+    }
+    .to_owned();
     match model.effort_support {
         EffortSupport::None => text += "; effort not selectable",
         EffortSupport::Any => text += "; any effort",
@@ -747,7 +779,11 @@ fn render_fields(fields: &[(&str, String)]) -> String {
     fields
         .iter()
         .map(|(label, value)| {
-            format!("{:<LABEL_WIDTH$}{}\n", format!("{label}:"), display_metadata(value))
+            format!(
+                "{:<LABEL_WIDTH$}{}\n",
+                format!("{label}:"),
+                display_metadata(value)
+            )
         })
         .collect()
 }
@@ -767,7 +803,14 @@ fn decode_catalog_cache(text: &[u8]) -> Option<CachedCatalog> {
     let fetched_at = cache.fetched_at?.as_str()?.to_owned();
     let fetched = parse_iso_utc(&fetched_at)?;
     let models = finish_catalog(cache.body?).ok()?;
-    Some(CachedCatalog { catalog: Catalog { models, fetched_at, stale: false }, fetched })
+    Some(CachedCatalog {
+        catalog: Catalog {
+            models,
+            fetched_at,
+            stale: false,
+        },
+        fetched,
+    })
 }
 
 /// A missing or undecodable cache is fetched again; a cache that cannot be read (permissions,
@@ -786,9 +829,10 @@ fn is_fresh(fetched: i64, ttl: Duration) -> bool {
 
 fn stale_or(cached: Option<CachedCatalog>, error: Error) -> Result<Catalog> {
     match cached {
-        Some(cached) if error.code != Exit::Interrupted => {
-            Ok(Catalog { stale: true, ..cached.catalog })
-        }
+        Some(cached) if error.code != Exit::Interrupted => Ok(Catalog {
+            stale: true,
+            ..cached.catalog
+        }),
         _ => Err(error),
     }
 }
@@ -800,7 +844,11 @@ fn store_catalog(state_dir: &Path, body: &str, models: Vec<ModelInfo>) -> Result
     // re-serialized.
     let document = format!("{{\"fetched_at\": \"{fetched_at}\", \"body\": {body}}}\n");
     atomic_write(&state_dir.join(CATALOG_FILE_NAME), document.as_bytes())?;
-    Ok(Catalog { models, fetched_at, stale: false })
+    Ok(Catalog {
+        models,
+        fetched_at,
+        stale: false,
+    })
 }
 
 fn decode_aliases(text: &[u8]) -> Option<BTreeMap<String, AliasEntry>> {
@@ -821,7 +869,10 @@ fn encode_aliases(aliases: &BTreeMap<String, AliasEntry>) -> String {
     let entries: Map<String, Value> = aliases
         .iter()
         .map(|(alias, entry)| {
-            (alias.clone(), json!({"model_id": entry.model_id, "saved": entry.saved}))
+            (
+                alias.clone(),
+                json!({"model_id": entry.model_id, "saved": entry.saved}),
+            )
         })
         .collect();
     let document = json!({ "aliases": entries });
@@ -836,7 +887,10 @@ fn lock_aliases(state_dir: &Path) -> Result<FileLock> {
 }
 
 fn write_aliases(state_dir: &Path, aliases: &BTreeMap<String, AliasEntry>) -> Result<()> {
-    atomic_write(&state_dir.join(ALIASES_FILE_NAME), encode_aliases(aliases).as_bytes())
+    atomic_write(
+        &state_dir.join(ALIASES_FILE_NAME),
+        encode_aliases(aliases).as_bytes(),
+    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -858,7 +912,10 @@ pub fn parse_endpoints(json_text: &str) -> Result<Vec<Endpoint>> {
         .and_then(|data| data.get("endpoints"))
         .and_then(Value::as_array);
     let Some(entries) = entries else {
-        return fail(Exit::Api, "the model endpoints response has no data.endpoints array");
+        return fail(
+            Exit::Api,
+            "the model endpoints response has no data.endpoints array",
+        );
     };
     Ok(entries.iter().filter_map(parse_endpoint).collect())
 }
@@ -872,8 +929,10 @@ pub fn filter_endpoints_by_zdr(
     compatible: bool,
 ) -> Result<()> {
     let document = parse_json(json_text.as_bytes());
-    let Some(entries) =
-        document.as_ref().and_then(|document| document.get("data")).and_then(Value::as_array)
+    let Some(entries) = document
+        .as_ref()
+        .and_then(|document| document.get("data"))
+        .and_then(Value::as_array)
     else {
         return fail(Exit::Api, "the ZDR endpoints response has no data array");
     };
@@ -888,13 +947,18 @@ pub fn filter_endpoints_by_zdr(
         let tag = string_member(entry, "tag").filter(|tag| !tag.is_empty());
         let safety = entry.get("safety_retention").and_then(Value::as_bool);
         let (Some(tag), Some(safety)) = (tag, safety) else {
-            return fail(Exit::Api, "invalid tag or safety retention in the ZDR endpoints response");
+            return fail(
+                Exit::Api,
+                "invalid tag or safety retention in the ZDR endpoints response",
+            );
         };
         safety_retention_by_tag.insert(tag, safety);
     }
     for endpoint in endpoints.iter_mut() {
-        endpoint.safety_retention =
-            safety_retention_by_tag.get(&endpoint.tag).copied().unwrap_or(false);
+        endpoint.safety_retention = safety_retention_by_tag
+            .get(&endpoint.tag)
+            .copied()
+            .unwrap_or(false);
     }
     endpoints.retain(|endpoint| safety_retention_by_tag.contains_key(&endpoint.tag) == compatible);
     Ok(())
@@ -928,8 +992,9 @@ pub fn check_provider_tag(tag: &str) -> Result<()> {
              `openrouter-cli show MODEL`",
         );
     }
-    let malformed =
-        tag.bytes().any(|byte| byte == b':' || byte == b' ' || byte < b' ' || byte == ASCII_DELETE);
+    let malformed = tag
+        .bytes()
+        .any(|byte| byte == b':' || byte == b' ' || byte < b' ' || byte == ASCII_DELETE);
     if malformed {
         return fail(
             Exit::Usage,
@@ -947,7 +1012,10 @@ pub fn check_provider_tag(tag: &str) -> Result<()> {
 /// "author/model:free" stays whole). An OpenRouter variant word after the colon is refused
 /// (`Exit::Model`) rather than read as a tag; empty parts and malformed tags are `Exit::Usage`.
 pub fn split_model_choice(value: &str, catalog: &[ModelInfo]) -> Result<ModelChoice> {
-    let whole = || ModelChoice { model: value.to_owned(), provider: None };
+    let whole = || ModelChoice {
+        model: value.to_owned(),
+        provider: None,
+    };
     if find_by_id(catalog, value).is_some() {
         return Ok(whole());
     }
@@ -983,7 +1051,10 @@ pub fn split_model_choice(value: &str, catalog: &[ModelInfo]) -> Result<ModelCho
         );
     }
     check_provider_tag(tag)?;
-    Ok(ModelChoice { model: model.to_owned(), provider: Some(tag.to_owned()) })
+    Ok(ModelChoice {
+        model: model.to_owned(),
+        provider: Some(tag.to_owned()),
+    })
 }
 
 /// Models whose id and name tokens contain every query token, newest first.
@@ -997,7 +1068,7 @@ pub fn search(query: &str, catalog: &[ModelInfo]) -> Vec<ModelInfo> {
         .filter(|model| !hidden_latest(model) && matches_all(&wanted, model))
         .cloned()
         .collect();
-    results.sort_by(|first, second| second.created.cmp(&first.created));
+    results.sort_by_key(|model| std::cmp::Reverse(model.created));
     results
 }
 
@@ -1012,7 +1083,9 @@ pub fn resolve(
     let alias = normalize_alias(name);
     for key in [alias.as_str(), name] {
         // An alias whose model left the catalog falls through to the other lookups.
-        let saved = aliases.get(key).and_then(|entry| find_by_id(catalog, &entry.model_id));
+        let saved = aliases
+            .get(key)
+            .and_then(|entry| find_by_id(catalog, &entry.model_id));
         if let Some(saved) = saved {
             return concrete_resolution(saved, catalog);
         }
@@ -1026,7 +1099,14 @@ pub fn resolve(
 }
 
 pub fn format_candidates(models: &[ModelInfo]) -> String {
-    let mut rows = vec![header(["ID", "NAME", "CONTEXT", "MAX OUTPUT", "INPUT", "OUTPUT"])];
+    let mut rows = vec![header([
+        "ID",
+        "NAME",
+        "CONTEXT",
+        "MAX OUTPUT",
+        "INPUT",
+        "OUTPUT",
+    ])];
     rows.extend(models.iter().map(candidate_row));
     render_table(&rows)
 }
@@ -1077,7 +1157,10 @@ pub fn format_model(
     if let Some(target) = &model.alias_target {
         fields.push(("Alias for", target.clone()));
     }
-    fields.push(("Context", format!("{} tokens", with_commas(model.context_length))));
+    fields.push((
+        "Context",
+        format!("{} tokens", with_commas(model.context_length)),
+    ));
     fields.push(("Max output", optional_count(model.max_completion_tokens)));
     fields.push((
         "Output budget",
@@ -1086,16 +1169,28 @@ pub fn format_model(
             with_commas(capped_output_tokens(model, default_output_tokens))
         ),
     ));
-    let saved_tags =
-        if saved_provider.is_empty() { "none".to_owned() } else { saved_provider.join(", ") };
+    let saved_tags = if saved_provider.is_empty() {
+        "none".to_owned()
+    } else {
+        saved_provider.join(", ")
+    };
     fields.push(("Saved provider", saved_tags));
     fields.push(("Reasoning", describe_reasoning(model)));
     let pricing = &model.pricing;
     fields.push(("Input", per_million(pricing.prompt.as_ref())));
-    fields.push(("Cached input", per_million(pricing.input_cache_read.as_ref())));
-    fields.push(("Cache write", per_million(pricing.input_cache_write.as_ref())));
+    fields.push((
+        "Cached input",
+        per_million(pricing.input_cache_read.as_ref()),
+    ));
+    fields.push((
+        "Cache write",
+        per_million(pricing.input_cache_write.as_ref()),
+    ));
     fields.push(("Output", per_million(pricing.completion.as_ref())));
-    fields.push(("Internal reasoning", per_million(pricing.internal_reasoning.as_ref())));
+    fields.push((
+        "Internal reasoning",
+        per_million(pricing.internal_reasoning.as_ref()),
+    ));
     fields.push(("Request", per_request(pricing.request.as_ref())));
     if let Some(expires) = &model.expiration_date {
         fields.push(("Expires", expires.clone()));
@@ -1132,9 +1227,11 @@ pub fn load_catalog(
         fetch(CATALOG_PATH).and_then(|text| parse_catalog(&text).map(|models| (text, models)));
     match fetched {
         // The cache wraps the body in an object, where a byte order mark would be invalid.
-        Ok((text, models)) => {
-            store_catalog(state_dir, text.strip_prefix('\u{feff}').unwrap_or(&text), models)
-        }
+        Ok((text, models)) => store_catalog(
+            state_dir,
+            text.strip_prefix('\u{feff}').unwrap_or(&text),
+            models,
+        ),
         Err(error) if force_refresh => Err(error),
         Err(error) => stale_or(cached, error),
     }
@@ -1171,7 +1268,10 @@ pub fn save_alias(state_dir: &Path, alias: &str, model_id: &str) -> Result<Vec<S
     aliases.retain(|name, _| !removed.contains(name));
     aliases.insert(
         alias.to_owned(),
-        AliasEntry { model_id: model_id.to_owned(), saved: utc_now_iso() },
+        AliasEntry {
+            model_id: model_id.to_owned(),
+            saved: utc_now_iso(),
+        },
     );
     write_aliases(state_dir, &aliases)?;
     Ok(replaced)

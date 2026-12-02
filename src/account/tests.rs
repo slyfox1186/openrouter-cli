@@ -95,7 +95,9 @@ fn window_rows() -> Vec<ActivityRow> {
 fn check_api_error(error: &Error, path: &str) {
     assert_eq!(error.code, Exit::Api);
     assert!(
-        error.message.starts_with(&format!("unexpected response from GET {path}: ")),
+        error
+            .message
+            .starts_with(&format!("unexpected response from GET {path}: ")),
         "{}",
         error.message
     );
@@ -337,12 +339,11 @@ fn parse_key_status_keeps_null_identity_fields_unset() {
 
 #[test]
 fn parse_key_status_reads_a_management_key() {
-    let status =
-        parse_key_status(concat!(
-            r#"{"data": {"label": "k", "is_management_key": true,"#,
-            r#" "creator_user_id": "u"}}"#
-        ))
-            .unwrap();
+    let status = parse_key_status(concat!(
+        r#"{"data": {"label": "k", "is_management_key": true,"#,
+        r#" "creator_user_id": "u"}}"#
+    ))
+    .unwrap();
     assert!(status.is_management_key);
 }
 
@@ -383,7 +384,11 @@ fn parse_members_page_reads_members_and_null_names() {
 
 #[test]
 fn parse_members_page_returns_an_empty_vector_for_the_last_page() {
-    assert!(parse_members_page(r#"{"data": [], "total_count": 0}"#).unwrap().is_empty());
+    assert!(
+        parse_members_page(r#"{"data": [], "total_count": 0}"#)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -397,7 +402,10 @@ fn parse_members_page_rejects_malformed_pages_and_wrong_types() {
         r#"{"data": [{"id": "u", "email": "e", "first_name": 1, "role": "org:member"}]}"#,
         r#"{"data": [{"id": "u", "email": "e", "role": null}]}"#,
     ] {
-        check_api_error(&parse_members_page(body).unwrap_err(), "/organization/members");
+        check_api_error(
+            &parse_members_page(body).unwrap_err(),
+            "/organization/members",
+        );
     }
 }
 
@@ -517,10 +525,16 @@ fn parse_credits_and_format_credits_show_purchased_used_and_remaining() {
 
 #[test]
 fn remaining_credit_removes_cancellation_noise() {
-    let credits = Credits { total_credits: 10.0, total_usage: 10.000_000_000_000_002 };
+    let credits = Credits {
+        total_credits: 10.0,
+        total_usage: 10.000_000_000_000_002,
+    };
     assert_eq!(remaining_credit(&credits), 0.0);
     assert!(format_credits(&credits).contains("Remaining:          $0.0000\n"));
-    let real = Credits { total_credits: 10.0, total_usage: 10.5 };
+    let real = Credits {
+        total_credits: 10.0,
+        total_usage: 10.5,
+    };
     assert_eq!(remaining_credit(&real), -0.5);
 }
 
@@ -578,30 +592,59 @@ fn parse_errors_name_the_row_field_and_json_type_but_never_a_value() {
         detail(&with("requests", json!(largest + 1))),
         "row 2: field requests is out of range"
     );
-    assert_eq!(detail(&with("model", Value::Null)), "row 2: field model is null or missing");
+    assert_eq!(
+        detail(&with("model", Value::Null)),
+        "row 2: field model is null or missing"
+    );
     assert_eq!(
         detail(&with("provider_name", json!([]))),
         "row 2: field provider_name is array, expected a string"
     );
-    assert_eq!(detail("not json"), "the reply is not a JSON object with a data member");
-    assert_eq!(detail("[]"), "the reply is not a JSON object with a data member");
-    assert_eq!(detail(r#"{"error": {}}"#), "the reply is not a JSON object with a data member");
-    assert_eq!(detail(r#"{"data": null}"#), "data is null, expected an array");
-    assert_eq!(detail(r#"{"data": {}}"#), "data is object, expected an array");
-    assert_eq!(detail(r#"{"data": [{}, 1]}"#), "row 1: field date is null or missing");
     assert_eq!(
-        detail(&activity_body(&[wire_activity_row("2026-11-08", 1), json!(1)])),
+        detail("not json"),
+        "the reply is not a JSON object with a data member"
+    );
+    assert_eq!(
+        detail("[]"),
+        "the reply is not a JSON object with a data member"
+    );
+    assert_eq!(
+        detail(r#"{"error": {}}"#),
+        "the reply is not a JSON object with a data member"
+    );
+    assert_eq!(
+        detail(r#"{"data": null}"#),
+        "data is null, expected an array"
+    );
+    assert_eq!(
+        detail(r#"{"data": {}}"#),
+        "data is object, expected an array"
+    );
+    assert_eq!(
+        detail(r#"{"data": [{}, 1]}"#),
+        "row 1: field date is null or missing"
+    );
+    assert_eq!(
+        detail(&activity_body(&[
+            wire_activity_row("2026-11-08", 1),
+            json!(1)
+        ])),
         "row 2 is not an object"
     );
 
     let mut missing = wire_activity_row("2026-11-08", 1);
     missing.as_object_mut().unwrap().remove("usage");
-    assert_eq!(detail(&activity_body(&[missing])), "row 1: field usage is null or missing");
+    assert_eq!(
+        detail(&activity_body(&[missing])),
+        "row 1: field usage is null or missing"
+    );
 
     let at_limit = parse_activity(with("requests", json!(largest))).unwrap();
     assert_eq!(at_limit[1].requests, i64::MAX);
 
-    let leaked = parse_activity(with("usage", json!("secret-value"))).unwrap_err().message;
+    let leaked = parse_activity(with("usage", json!("secret-value")))
+        .unwrap_err()
+        .message;
     assert!(!leaked.contains("secret-value"));
 }
 
@@ -619,7 +662,9 @@ fn negative_counts_are_named_as_negative() {
 #[test]
 fn object_replies_name_the_field_and_a_data_member_of_the_wrong_type() {
     assert_eq!(
-        parse_credits(r#"{"data": {"total_credits": "1", "total_usage": 0}}"#).unwrap_err().message,
+        parse_credits(r#"{"data": {"total_credits": "1", "total_usage": 0}}"#)
+            .unwrap_err()
+            .message,
         "unexpected response from GET /credits: field total_credits is string, expected a number"
     );
     assert_eq!(
@@ -689,8 +734,10 @@ fn summarize_activity_with_one_day_keeps_only_yesterday() {
 
 #[test]
 fn summarize_activity_clamps_days_and_needs_a_valid_today() {
-    let rows =
-        vec![activity("2026-10-09", "OpenAI", 1, 0.25), activity("2026-10-10", "A", 1, 0.25)];
+    let rows = vec![
+        activity("2026-10-09", "OpenAI", 1, 0.25),
+        activity("2026-10-10", "A", 1, 0.25),
+    ];
     assert_eq!(summarize_activity(&rows, 99, TODAY).len(), 1);
     assert_eq!(summarize_activity(&window_rows(), 0, TODAY).len(), 2);
     assert!(summarize_activity(&window_rows(), WINDOW_DAYS, "2026-11-9").is_empty());
@@ -714,12 +761,15 @@ fn format_activity_states_the_range_and_totals_the_window() {
 fn format_activity_reports_an_empty_window_with_a_zero_total() {
     let text = format_activity(&[], WINDOW_DAYS, TODAY);
     assert!(text.contains("No activity in this range.\n"));
-    assert!(text.ends_with(
-        "Total: 0 requests; 0 prompt, 0 completion and 0 reasoning tokens; $0.0000\n"
-    ));
-    assert!(format_activity(&[], WINDOW_DAYS, "soon").starts_with(
-        "OpenRouter activity for the 3 completed UTC days before soon\n"
-    ));
+    assert!(
+        text.ends_with(
+            "Total: 0 requests; 0 prompt, 0 completion and 0 reasoning tokens; $0.0000\n"
+        )
+    );
+    assert!(
+        format_activity(&[], WINDOW_DAYS, "soon")
+            .starts_with("OpenRouter activity for the 3 completed UTC days before soon\n")
+    );
 }
 
 #[test]
@@ -743,7 +793,10 @@ fn api_error_message_reads_only_a_non_empty_error_message_string() {
         api_error_message(r#"{"error":{"code":403,"message":"Only management keys"}}"#).as_deref(),
         Some("Only management keys")
     );
-    assert_eq!(api_error_message(r#"{"error":{"code":401,"message":"x"}}"#).as_deref(), Some("x"));
+    assert_eq!(
+        api_error_message(r#"{"error":{"code":401,"message":"x"}}"#).as_deref(),
+        Some("x")
+    );
     for body in [
         "",
         "not json",
@@ -757,7 +810,10 @@ fn api_error_message_reads_only_a_non_empty_error_message_string() {
     ] {
         assert_eq!(api_error_message(body), None, "{body}");
     }
-    assert_eq!(api_error_message(b"{\"error\":{\"message\":\"\xff\"}}"), None);
+    assert_eq!(
+        api_error_message(b"{\"error\":{\"message\":\"\xff\"}}"),
+        None
+    );
 }
 
 #[test]

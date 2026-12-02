@@ -73,7 +73,11 @@ pub struct Prepared {
 }
 
 fn system_text(args: &AskArgs, config: &Config) -> Result<String> {
-    let text = system_prompt(if args.is_review() { Role::Review } else { Role::Plain });
+    let text = system_prompt(if args.is_review() {
+        Role::Review
+    } else {
+        Role::Plain
+    });
     if args.system.is_empty() {
         return Ok(text);
     }
@@ -85,7 +89,11 @@ fn system_text(args: &AskArgs, config: &Config) -> Result<String> {
         }
         None => args.system.clone(),
     };
-    Ok(if text.is_empty() { extra } else { format!("{text}\n\n{extra}") })
+    Ok(if text.is_empty() {
+        extra
+    } else {
+        format!("{text}\n\n{extra}")
+    })
 }
 
 fn read_files(args: &AskArgs, per_file: usize, total: usize) -> Result<Vec<FileSnapshot>> {
@@ -107,7 +115,11 @@ fn session_model(
     data: &SessionData,
 ) -> Result<Choice> {
     let catalog = catalog_for(config, http, false)?;
-    let Some(found) = catalog.models.iter().find(|model| model.id == data.model_id) else {
+    let Some(found) = catalog
+        .models
+        .iter()
+        .find(|model| model.id == data.model_id)
+    else {
         return fail(
             Exit::Model,
             format!(
@@ -130,7 +142,10 @@ fn session_model(
         }
         tag = requested.tag;
     }
-    Ok(Choice { model: found.clone(), tag })
+    Ok(Choice {
+        model: found.clone(),
+        tag,
+    })
 }
 
 struct Conversation {
@@ -141,11 +156,7 @@ struct Conversation {
     history: Vec<Message>,
 }
 
-fn prepare_conversation(
-    args: &AskArgs,
-    config: &Config,
-    http: &Http<'_>,
-) -> Result<Conversation> {
+fn prepare_conversation(args: &AskArgs, config: &Config, http: &Http<'_>) -> Result<Conversation> {
     let mut session = match args.session.as_str() {
         "" => None,
         name => Some(Session::open(&config.state_dir, name)?),
@@ -161,10 +172,19 @@ fn prepare_conversation(
         let choice = session_model(config, http, args, existing.data())?;
         let system = existing.data().system_prompt.clone();
         let history = existing.data().history.clone();
-        return Ok(Conversation { choice, session, resumed: true, system, history });
+        return Ok(Conversation {
+            choice,
+            session,
+            resumed: true,
+            system,
+            history,
+        });
     }
     if args.model.is_empty() {
-        return fail(Exit::Usage, "choose a model with -m (alias, id or plain name)");
+        return fail(
+            Exit::Usage,
+            "choose a model with -m (alias, id or plain name)",
+        );
     }
     let catalog = catalog_for(config, http, false)?;
     let choice = resolve_choice(config, &catalog, &args.model)?;
@@ -172,7 +192,13 @@ fn prepare_conversation(
     if let Some(session) = &mut session {
         session.create(&choice.model.id, &system)?;
     }
-    Ok(Conversation { choice, session, resumed: false, system, history: Vec::new() })
+    Ok(Conversation {
+        choice,
+        session,
+        resumed: false,
+        system,
+        history: Vec::new(),
+    })
 }
 
 /// The query as given, or standard input for "-", read within what is left of the input
@@ -182,7 +208,11 @@ fn query_bytes(args: &AskArgs, remaining: usize) -> Result<Vec<u8>> {
         return Ok(args.query.clone().into_bytes());
     }
     read_input(remaining, false).map_err(|error| {
-        let code = if error.code == Exit::Usage { Exit::Refused } else { error.code };
+        let code = if error.code == Exit::Usage {
+            Exit::Refused
+        } else {
+            error.code
+        };
         Error::new(code, error.message)
     })
 }
@@ -192,7 +222,10 @@ fn check_turn_size(turn: &[u8], remaining: usize) -> Result<()> {
         return fail(Exit::Usage, "the query is empty");
     }
     if turn.len() > remaining {
-        return fail(Exit::Refused, "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+        return fail(
+            Exit::Refused,
+            "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES",
+        );
     }
     Ok(())
 }
@@ -210,7 +243,10 @@ pub fn user_turn_bytes(args: &AskArgs, config: &Config, remaining: usize) -> Res
     let files = read_files(args, config.max_file_bytes, remaining)?;
     const SEPARATOR: &[u8] = b"\n\n";
     if remaining < SEPARATOR.len() {
-        return fail(Exit::Refused, "request formatting exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+        return fail(
+            Exit::Refused,
+            "request formatting exceeds OPENROUTER_CLI_MAX_INPUT_BYTES",
+        );
     }
     let packed = pack_files(&files, remaining - SEPARATOR.len())?;
     if !packed.is_empty() {
@@ -268,10 +304,12 @@ fn choose_providers(
         }
         return Ok((args.providers.clone(), ProviderSource::Option));
     }
-    Ok(match load_providers(&config.state_dir)?.remove(&choice.model.id) {
-        Some(saved) => (saved.tags, ProviderSource::Saved),
-        None => (Vec::new(), ProviderSource::Unset),
-    })
+    Ok(
+        match load_providers(&config.state_dir)?.remove(&choice.model.id) {
+            Some(saved) => (saved.tags, ProviderSource::Saved),
+            None => (Vec::new(), ProviderSource::Unset),
+        },
+    )
 }
 
 fn selected_privacy(args: &AskArgs, config: &Config) -> Privacy {
@@ -291,8 +329,13 @@ pub fn prepare(
     http: &Http<'_>,
     frozen_turn: Option<&[u8]>,
 ) -> Result<Prepared> {
-    let Conversation { choice, session, resumed, system, history } =
-        prepare_conversation(args, config, http)?;
+    let Conversation {
+        choice,
+        session,
+        resumed,
+        system,
+        history,
+    } = prepare_conversation(args, config, http)?;
     check_expected_model(&choice.model, args)?;
     let (providers, provider_source) = choose_providers(&choice, args, config)?;
 
@@ -305,10 +348,16 @@ pub fn prepare(
         fits
     };
     if !consume(system.len()) {
-        return fail(Exit::Refused, "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+        return fail(
+            Exit::Refused,
+            "request text exceeds OPENROUTER_CLI_MAX_INPUT_BYTES",
+        );
     }
     if !history.iter().all(|message| consume(message.content.len())) {
-        return fail(Exit::Refused, "session history exceeds OPENROUTER_CLI_MAX_INPUT_BYTES");
+        return fail(
+            Exit::Refused,
+            "session history exceeds OPENROUTER_CLI_MAX_INPUT_BYTES",
+        );
     }
     let turn = match frozen_turn {
         Some(turn) => {
@@ -317,11 +366,17 @@ pub fn prepare(
         }
         None => String::from_utf8_lossy(&user_turn_bytes(args, config, remaining)?).into_owned(),
     };
-    let user_turn = Message { role: "user".to_owned(), content: turn };
+    let user_turn = Message {
+        role: "user".to_owned(),
+        content: turn,
+    };
 
     let mut messages = Vec::with_capacity(history.len() + 2);
     if !system.is_empty() {
-        messages.push(Message { role: "system".to_owned(), content: system });
+        messages.push(Message {
+            role: "system".to_owned(),
+            content: system,
+        });
     }
     messages.extend(history);
     messages.push(user_turn.clone());
@@ -340,7 +395,9 @@ pub fn prepare(
         },
         privacy: selected_privacy(args, config),
         providers: providers.clone(),
-        session_id: session.as_ref().map(|session| session.data().session_uuid.clone()),
+        session_id: session
+            .as_ref()
+            .map(|session| session.data().session_uuid.clone()),
     })?;
     Ok(Prepared {
         model: choice.model,
@@ -403,7 +460,10 @@ impl AnswerSink {
 }
 
 fn privacy_name(body: &Value) -> &'static str {
-    if body.get("provider").is_some_and(|provider| provider.get("zdr").is_some()) {
+    if body
+        .get("provider")
+        .is_some_and(|provider| provider.get("zdr").is_some())
+    {
         "zdr"
     } else {
         "no-training"
@@ -497,7 +557,10 @@ impl Streaming<'_> {
         self.run.generation_id = Some(generation_id.to_owned());
         // One attempt only: waiting for the lock here would stall the transfer, and the record
         // is retried after the stream and reported if that fails too.
-        let record = generation_record(&GenerationInfo { call_id: self.call_id, generation_id });
+        let record = generation_record(&GenerationInfo {
+            call_id: self.call_id,
+            generation_id,
+        });
         self.run.generation_saved = self.cost_log.try_append(&record).is_ok();
     }
 
@@ -508,7 +571,8 @@ impl Streaming<'_> {
             self.status.announce(self.progress.on_provider(provider));
         }
         if !text.is_empty() {
-            self.status.announce(self.progress.on_answer_text(Instant::now()));
+            self.status
+                .announce(self.progress.on_answer_text(Instant::now()));
             write_stderr(self.status.spacing.before_answer(text));
         }
     }
@@ -602,15 +666,27 @@ struct Verdict {
 
 impl Verdict {
     const fn complete() -> Self {
-        Self { outcome: "complete", exit: Exit::Ok, message: String::new() }
+        Self {
+            outcome: "complete",
+            exit: Exit::Ok,
+            message: String::new(),
+        }
     }
 
     const fn error(message: String) -> Self {
-        Self { outcome: "error", exit: Exit::Api, message }
+        Self {
+            outcome: "error",
+            exit: Exit::Api,
+            message,
+        }
     }
 
     const fn incomplete(message: String) -> Self {
-        Self { outcome: "incomplete", exit: Exit::Incomplete, message }
+        Self {
+            outcome: "incomplete",
+            exit: Exit::Incomplete,
+            message,
+        }
     }
 }
 
@@ -653,7 +729,10 @@ fn api_error_text(run: &StreamRun) -> String {
     let mut text = format!("OpenRouter error ({})", details.join(", "));
     if let Some(message) = &outcome.error_message {
         text.push_str(": ");
-        text.push_str(&sanitize_for_display(&display_metadata(message), MAX_DISPLAY_CHARS));
+        text.push_str(&sanitize_for_display(
+            &display_metadata(message),
+            MAX_DISPLAY_CHARS,
+        ));
     }
     let route_code = if in_stream {
         outcome.error_code.clone().unwrap_or_default()
@@ -667,8 +746,7 @@ fn api_error_text(run: &StreamRun) -> String {
              rejected, run `openrouter-cli login --replace`, or correct OPENROUTER_API_KEY if \
              you use it",
         );
-    } else if route_code == HTTP_NOT_FOUND.to_string()
-        || route_code == HTTP_UNAVAILABLE.to_string()
+    } else if route_code == HTTP_NOT_FOUND.to_string() || route_code == HTTP_UNAVAILABLE.to_string()
     {
         text.push_str(
             "; check the provider tags with `openrouter-cli show MODEL` (a saved one is cleared \
@@ -748,7 +826,10 @@ enum CostLookup {
 
 /// `Exit::Interrupted` when Ctrl-C stopped the wait; every other failure is a lookup result.
 fn look_up_cost(http: &Http<'_>, generation_id: &str) -> Result<CostLookup> {
-    let options = GetOptions { auth: Auth::Inference, retry_404_for: GENERATION_LOOKUP_WINDOW };
+    let options = GetOptions {
+        auth: Auth::Inference,
+        retry_404_for: GENERATION_LOOKUP_WINDOW,
+    };
     let path = format!("/generation?id={}", percent_encode(generation_id));
     let response = match http.fetch(&path, options) {
         Ok(response) => response,
@@ -807,7 +888,10 @@ struct Aftermath {
 impl Aftermath {
     fn note_unsaved(&mut self, saved: &Result<()>, what: &'static str) {
         if let Err(error) = saved {
-            diagnostic(&format!("openrouter-cli: saving {what} failed: {}", error.message));
+            diagnostic(&format!(
+                "openrouter-cli: saving {what} failed: {}",
+                error.message
+            ));
             self.unsaved.push(what);
         }
     }
@@ -859,12 +943,22 @@ fn record_outcome(
         lookup_interrupted: false,
         unsaved: Vec::new(),
     };
-    let mut log = OutcomeLog { cost_log, cleanup_deadline: None };
+    let mut log = OutcomeLog {
+        cost_log,
+        cleanup_deadline: None,
+    };
     // A first append that failed mid-stream is retried here; without the id `spend --resolve`
     // could never recover this call's charge.
     let mut id_saved = run.generation_saved;
-    if let Some(generation_id) = run.generation_id.as_deref().filter(|_| !run.generation_saved) {
-        let saved = log.append(&generation_record(&GenerationInfo { call_id, generation_id }));
+    if let Some(generation_id) = run
+        .generation_id
+        .as_deref()
+        .filter(|_| !run.generation_saved)
+    {
+        let saved = log.append(&generation_record(&GenerationInfo {
+            call_id,
+            generation_id,
+        }));
         after.note_unsaved(&saved, "the generation id");
         id_saved = saved.is_ok();
     }
@@ -943,7 +1037,10 @@ fn provider_note(prepared: &Prepared) -> String {
         ProviderSource::Option => "from -p",
         ProviderSource::Saved => "saved",
     };
-    format!(", providers {} ({source})", display_metadata(&prepared.providers.join(",")))
+    format!(
+        ", providers {} ({source})",
+        display_metadata(&prepared.providers.join(","))
+    )
 }
 
 fn asking_line(args: &AskArgs, prepared: &Prepared, privacy: &str) -> String {
@@ -966,7 +1063,11 @@ fn asking_line(args: &AskArgs, prepared: &Prepared, privacy: &str) -> String {
 }
 
 pub fn cost_log_for(config: &Config) -> CostLog {
-    let lock = config.cost_log.parent().unwrap_or_else(|| Path::new(".")).join("costs.lock");
+    let lock = config
+        .cost_log
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("costs.lock");
     CostLog::new(config.cost_log.clone(), lock)
 }
 
@@ -1024,14 +1125,20 @@ pub fn cmd_ask(args: &AskArgs, config: &Config, http: &Http<'_>) -> i32 {
     let run = run_stream(http, &prepared, &mut sink, &cost_log, &call_id, &mut status);
     sink.finish(&answer_path);
     status.answer_finished();
-    let verdict =
-        judge(&run, prepared.request.max_tokens, prepared.model.max_completion_tokens);
+    let verdict = judge(
+        &run,
+        prepared.request.max_tokens,
+        prepared.model.max_completion_tokens,
+    );
     let mut after = record_outcome(http, &cost_log, &call_id, &run, &verdict);
 
     if verdict.exit == Exit::Ok
         && let Some(session) = &mut prepared.session
     {
-        let answer = Message { role: "assistant".to_owned(), content: run.outcome.text.clone() };
+        let answer = Message {
+            role: "assistant".to_owned(),
+            content: run.outcome.text.clone(),
+        };
         let saved = session.commit(&prepared.user_turn, &answer);
         after.note_unsaved(&saved, "the session");
     }

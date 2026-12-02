@@ -9,7 +9,9 @@ struct Clock {
 
 impl Clock {
     fn new() -> Self {
-        Self { origin: Instant::now() }
+        Self {
+            origin: Instant::now(),
+        }
     }
 
     fn at_millis(&self, millis: u64) -> Instant {
@@ -55,7 +57,10 @@ fn the_provider_is_reported_once_and_only_before_answer_text() {
     assert_eq!(early.on_provider("MockProvider"), None);
 
     let mut late = clock.started(false);
-    assert_eq!(late.on_answer_text(clock.at(2)).as_deref(), Some("answer started after 2.0s"));
+    assert_eq!(
+        late.on_answer_text(clock.at(2)).as_deref(),
+        Some("answer started after 2.0s")
+    );
     assert_eq!(late.on_provider("MockProvider"), None);
 
     let mut hostile = clock.started(false);
@@ -69,7 +74,10 @@ fn the_provider_is_reported_once_and_only_before_answer_text() {
 fn the_start_of_the_answer_is_reported_once() {
     let clock = Clock::new();
     let mut progress = clock.started(false);
-    assert_eq!(progress.on_answer_text(clock.at(41)).as_deref(), Some("answer started after 41s"));
+    assert_eq!(
+        progress.on_answer_text(clock.at(41)).as_deref(),
+        Some("answer started after 41s")
+    );
     assert_eq!(progress.on_answer_text(clock.at(42)), None);
 }
 
@@ -84,7 +92,10 @@ fn the_answer_start_shows_tenths_below_ten_seconds() {
         (10_999, "answer started after 10s"),
     ] {
         let mut progress = clock.started(false);
-        assert_eq!(progress.on_answer_text(clock.at_millis(millis)).as_deref(), Some(expected));
+        assert_eq!(
+            progress.on_answer_text(clock.at_millis(millis)).as_deref(),
+            Some(expected)
+        );
     }
 }
 
@@ -129,8 +140,14 @@ fn a_heartbeat_says_how_far_the_call_has_got() {
     assert_eq!(progress.on_answer_text(clock.at(29)), None);
     assert_eq!(progress.on_tick(clock.at(30)), None);
 
-    assert_eq!(progress.on_tick(clock.at(40)).as_deref(), Some("40s, no new answer text for 11s"));
-    assert_eq!(progress.on_tick(clock.at(50)).as_deref(), Some("50s, no new answer text for 21s"));
+    assert_eq!(
+        progress.on_tick(clock.at(40)).as_deref(),
+        Some("40s, no new answer text for 11s")
+    );
+    assert_eq!(
+        progress.on_tick(clock.at(50)).as_deref(),
+        Some("50s, no new answer text for 21s")
+    );
     assert_eq!(progress.on_answer_text(clock.at(55)), None);
     assert_eq!(progress.on_tick(clock.at(60)), None);
 }

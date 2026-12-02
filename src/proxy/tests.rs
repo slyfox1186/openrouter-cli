@@ -2,19 +2,30 @@ use super::{ProxyChoice, proxy_choice};
 
 fn choice(scheme: &str, host: &str, env: &[(&str, &str)]) -> ProxyChoice {
     proxy_choice(scheme, host, |name| {
-        env.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned())
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
     })
 }
 
 fn used(variable: &'static str, value: &str) -> ProxyChoice {
-    ProxyChoice::Use { variable, value: value.to_owned() }
+    ProxyChoice::Use {
+        variable,
+        value: value.to_owned(),
+    }
 }
 
 #[test]
 fn no_variable_means_a_direct_connection() {
     assert_eq!(choice("https", "openrouter.ai", &[]), ProxyChoice::Direct);
-    assert_eq!(choice("https", "openrouter.ai", &[("ALL_PROXY", "")]), ProxyChoice::Direct);
-    assert_eq!(choice("https", "openrouter.ai", &[("NO_PROXY", "*")]), ProxyChoice::Direct);
+    assert_eq!(
+        choice("https", "openrouter.ai", &[("ALL_PROXY", "")]),
+        ProxyChoice::Direct
+    );
+    assert_eq!(
+        choice("https", "openrouter.ai", &[("NO_PROXY", "*")]),
+        ProxyChoice::Direct
+    );
 }
 
 #[test]
@@ -26,37 +37,75 @@ fn the_scheme_variable_outranks_the_general_one_and_lowercase_outranks_uppercase
         ("ALL_PROXY", "http://d:1"),
         ("http_proxy", "http://e:1"),
     ];
-    assert_eq!(choice("https", "openrouter.ai", &all), used("https_proxy", "http://a:1"));
-    assert_eq!(choice("https", "openrouter.ai", &all[1..]), used("HTTPS_PROXY", "http://b:1"));
-    assert_eq!(choice("https", "openrouter.ai", &all[2..]), used("all_proxy", "http://c:1"));
-    assert_eq!(choice("https", "openrouter.ai", &all[3..]), used("ALL_PROXY", "http://d:1"));
-    assert_eq!(choice("https", "openrouter.ai", &all[4..]), ProxyChoice::Direct);
-    assert_eq!(choice("http", "localhost", &all), used("http_proxy", "http://e:1"));
-    assert_eq!(choice("http", "localhost", &all[..4]), used("all_proxy", "http://c:1"));
+    assert_eq!(
+        choice("https", "openrouter.ai", &all),
+        used("https_proxy", "http://a:1")
+    );
+    assert_eq!(
+        choice("https", "openrouter.ai", &all[1..]),
+        used("HTTPS_PROXY", "http://b:1")
+    );
+    assert_eq!(
+        choice("https", "openrouter.ai", &all[2..]),
+        used("all_proxy", "http://c:1")
+    );
+    assert_eq!(
+        choice("https", "openrouter.ai", &all[3..]),
+        used("ALL_PROXY", "http://d:1")
+    );
+    assert_eq!(
+        choice("https", "openrouter.ai", &all[4..]),
+        ProxyChoice::Direct
+    );
+    assert_eq!(
+        choice("http", "localhost", &all),
+        used("http_proxy", "http://e:1")
+    );
+    assert_eq!(
+        choice("http", "localhost", &all[..4]),
+        used("all_proxy", "http://c:1")
+    );
 }
 
 #[test]
 fn plain_http_ignores_the_uppercase_variable_and_the_https_ones() {
     for name in ["HTTP_PROXY", "https_proxy", "HTTPS_PROXY"] {
-        assert_eq!(choice("http", "127.0.0.1", &[(name, "http://p:1")]), ProxyChoice::Direct);
+        assert_eq!(
+            choice("http", "127.0.0.1", &[(name, "http://p:1")]),
+            ProxyChoice::Direct
+        );
     }
 }
 
 #[test]
 fn an_empty_value_counts_as_unset() {
-    let env = [("all_proxy", ""), ("ALL_PROXY", "socks5h://p:9050"), ("no_proxy", "")];
-    assert_eq!(choice("https", "openrouter.ai", &env), used("ALL_PROXY", "socks5h://p:9050"));
+    let env = [
+        ("all_proxy", ""),
+        ("ALL_PROXY", "socks5h://p:9050"),
+        ("no_proxy", ""),
+    ];
+    assert_eq!(
+        choice("https", "openrouter.ai", &env),
+        used("ALL_PROXY", "socks5h://p:9050")
+    );
 }
 
 #[test]
 fn an_unusable_value_is_still_chosen_so_the_request_cannot_go_direct() {
     let env = [("ALL_PROXY", "::not a proxy::")];
-    assert_eq!(choice("https", "openrouter.ai", &env), used("ALL_PROXY", "::not a proxy::"));
+    assert_eq!(
+        choice("https", "openrouter.ai", &env),
+        used("ALL_PROXY", "::not a proxy::")
+    );
 }
 
 /// True when a request to `host` with this no-proxy list still goes through the proxy.
 fn through(host: &str, list: &str) -> bool {
-    choice("https", host, &[("ALL_PROXY", "http://p:1"), ("NO_PROXY", list)]) != ProxyChoice::Direct
+    choice(
+        "https",
+        host,
+        &[("ALL_PROXY", "http://p:1"), ("NO_PROXY", list)],
+    ) != ProxyChoice::Direct
 }
 
 #[test]
@@ -168,6 +217,13 @@ fn the_no_proxy_list_matches_an_address_and_the_ranges_holding_it() {
 
 #[test]
 fn lowercase_no_proxy_outranks_uppercase() {
-    let env = [("ALL_PROXY", "http://p:1"), ("no_proxy", "other.example"), ("NO_PROXY", "*")];
-    assert_eq!(choice("https", "openrouter.ai", &env), used("ALL_PROXY", "http://p:1"));
+    let env = [
+        ("ALL_PROXY", "http://p:1"),
+        ("no_proxy", "other.example"),
+        ("NO_PROXY", "*"),
+    ];
+    assert_eq!(
+        choice("https", "openrouter.ai", &env),
+        used("ALL_PROXY", "http://p:1")
+    );
 }

@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 
 use crate::harness::{
     ALPHA, Checks, EXIT_CONFIG, EXIT_MODEL, EXIT_OK, EXIT_USAGE, HTTP_OK, HTTP_SERVER_ERROR,
-    Launch, Sandbox, argv, asked_for_endpoints, at, ask, check, check_eq, log_unpriced_call,
+    Launch, Sandbox, argv, ask, asked_for_endpoints, at, check, check_eq, log_unpriced_call,
     only_of, text_at, write_text,
 };
 use crate::mock::{MockServer, RecordedRequest, Reply};
@@ -52,9 +52,23 @@ fn m_model_tag_sends_that_model_with_only_that_provider() {
 
     let tagged = sandbox.run(["-m", "test/alpha-1:mockcloud/fp8", "question"]);
     check_eq!(tagged.code, EXIT_OK, "{}", tagged.err);
-    check_eq!(text_at(&server.last_post(), "model"), "test/alpha-1", "{}", tagged.err);
-    check_eq!(only_of(&server.last_post()), r#"["mockcloud/fp8"]"#, "{}", tagged.err);
-    check!(tagged.err.contains("providers mockcloud/fp8 (from -m)"), "{}", tagged.err);
+    check_eq!(
+        text_at(&server.last_post(), "model"),
+        "test/alpha-1",
+        "{}",
+        tagged.err
+    );
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["mockcloud/fp8"]"#,
+        "{}",
+        tagged.err
+    );
+    check!(
+        tagged.err.contains("providers mockcloud/fp8 (from -m)"),
+        "{}",
+        tagged.err
+    );
     check!(!asked_for_endpoints(&server), "{}", tagged.err);
     let pending = sandbox.records_of("pending");
     assert!(!pending.is_empty(), "{}", tagged.err);
@@ -65,17 +79,53 @@ fn m_model_tag_sends_that_model_with_only_that_provider() {
         tagged.err
     );
 
-    assert_eq!(sandbox.run(["save", "rev", ALPHA]).code, EXIT_OK, "{}", tagged.err);
-    check_eq!(sandbox.run(["-m", "rev:other", "q"]).code, EXIT_OK, "{}", tagged.err);
-    check_eq!(only_of(&server.last_post()), r#"["other"]"#, "{}", tagged.err);
-    check_eq!(sandbox.run(["-m", "test/alpha-1:futureword", "q"]).code, EXIT_OK, "{}", tagged.err);
-    check_eq!(only_of(&server.last_post()), r#"["futureword"]"#, "{}", tagged.err);
+    assert_eq!(
+        sandbox.run(["save", "rev", ALPHA]).code,
+        EXIT_OK,
+        "{}",
+        tagged.err
+    );
+    check_eq!(
+        sandbox.run(["-m", "rev:other", "q"]).code,
+        EXIT_OK,
+        "{}",
+        tagged.err
+    );
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["other"]"#,
+        "{}",
+        tagged.err
+    );
+    check_eq!(
+        sandbox.run(["-m", "test/alpha-1:futureword", "q"]).code,
+        EXIT_OK,
+        "{}",
+        tagged.err
+    );
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["futureword"]"#,
+        "{}",
+        tagged.err
+    );
     check_eq!(server.post_count(), 3, "{}", tagged.err);
 
-    check_eq!(sandbox.run(["-m", "test/alpha-1:", "q"]).code, EXIT_USAGE, "{}", tagged.err);
+    check_eq!(
+        sandbox.run(["-m", "test/alpha-1:", "q"]).code,
+        EXIT_USAGE,
+        "{}",
+        tagged.err
+    );
     let variant = sandbox.run(["-m", "test/alpha-1:nitro", "q"]);
     check_eq!(variant.code, EXIT_MODEL, "{}", variant.err);
-    check!(variant.err.contains("variants such as :nitro are not supported"), "{}", variant.err);
+    check!(
+        variant
+            .err
+            .contains("variants such as :nitro are not supported"),
+        "{}",
+        variant.err
+    );
     check_eq!(
         sandbox.run(["-m", "test/alpha-1:a", "-p", "b", "q"]).code,
         EXIT_USAGE,
@@ -83,7 +133,9 @@ fn m_model_tag_sends_that_model_with_only_that_provider() {
         tagged.err
     );
     check_eq!(
-        sandbox.run(["-m", "test/alpha-1:a", "--any-provider", "q"]).code,
+        sandbox
+            .run(["-m", "test/alpha-1:a", "--any-provider", "q"])
+            .code,
         EXIT_USAGE,
         "{}",
         tagged.err
@@ -108,14 +160,43 @@ fn a_pinned_provider_applies_until_a_question_names_its_own_or_skips_it() {
     );
 
     check_eq!(sandbox.run(ask("q1")).code, EXIT_OK, "{}", pinned.err);
-    check_eq!(only_of(&server.last_post()), r#"["mockcloud","other/fp8"]"#, "{}", pinned.err);
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["mockcloud","other/fp8"]"#,
+        "{}",
+        pinned.err
+    );
     let saved = sandbox.run(ask("q1"));
-    check!(saved.err.contains("providers mockcloud,other/fp8 (saved)"), "{}", saved.err);
+    check!(
+        saved.err.contains("providers mockcloud,other/fp8 (saved)"),
+        "{}",
+        saved.err
+    );
 
-    check_eq!(sandbox.run(["-m", ALPHA, "-p", "solo", "q2"]).code, EXIT_OK, "{}", pinned.err);
-    check_eq!(only_of(&server.last_post()), r#"["solo"]"#, "{}", pinned.err);
-    check_eq!(sandbox.run(["-m", "test/alpha-1:inline", "q3"]).code, EXIT_OK, "{}", pinned.err);
-    check_eq!(only_of(&server.last_post()), r#"["inline"]"#, "{}", pinned.err);
+    check_eq!(
+        sandbox.run(["-m", ALPHA, "-p", "solo", "q2"]).code,
+        EXIT_OK,
+        "{}",
+        pinned.err
+    );
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["solo"]"#,
+        "{}",
+        pinned.err
+    );
+    check_eq!(
+        sandbox.run(["-m", "test/alpha-1:inline", "q3"]).code,
+        EXIT_OK,
+        "{}",
+        pinned.err
+    );
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["inline"]"#,
+        "{}",
+        pinned.err
+    );
 
     let any = sandbox.run(["-m", ALPHA, "--any-provider", "q4"]);
     check_eq!(any.code, EXIT_OK, "{}", any.err);
@@ -127,14 +208,21 @@ fn a_pinned_provider_applies_until_a_question_names_its_own_or_skips_it() {
     check_eq!(text_at(provider, "data_collection"), "deny");
     check_eq!(at(provider, "require_parameters").as_bool(), Some(true));
     check_eq!(
-        sandbox.run(["-m", ALPHA, "--any-provider", "-p", "x", "q"]).code,
+        sandbox
+            .run(["-m", ALPHA, "--any-provider", "-p", "x", "q"])
+            .code,
         EXIT_USAGE,
         "{}",
         pinned.err
     );
 
     check_eq!(sandbox.run(ask("q5")).code, EXIT_OK, "{}", pinned.err);
-    check_eq!(only_of(&server.last_post()), r#"["mockcloud","other/fp8"]"#, "{}", pinned.err);
+    check_eq!(
+        only_of(&server.last_post()),
+        r#"["mockcloud","other/fp8"]"#,
+        "{}",
+        pinned.err
+    );
     check!(!asked_for_endpoints(&server), "{}", pinned.err);
 
     let replaced = sandbox.run(["models", "pin", "alpha 1", "solo"]);
@@ -149,7 +237,11 @@ fn a_pinned_provider_applies_until_a_question_names_its_own_or_skips_it() {
         check_eq!(sandbox.run(["pin", ALPHA, bad]).code, EXIT_USAGE, "{bad:?}");
     }
     let listed = sandbox.run(["list"]);
-    check!(listed.out.contains("test/alpha-1: solo (saved "), "{}", listed.out);
+    check!(
+        listed.out.contains("test/alpha-1: solo (saved "),
+        "{}",
+        listed.out
+    );
 }
 
 #[test]
@@ -161,10 +253,17 @@ fn unpin_clears_a_saved_provider_even_for_a_model_that_left_the_catalog() {
     check_eq!(sandbox.run(["pin", ALPHA, "mockcloud"]).code, EXIT_OK);
     let removed = sandbox.run(["unpin", "alpha 1"]);
     check_eq!(removed.code, EXIT_OK, "{}", removed.err);
-    check_eq!(removed.out, "removed saved provider mockcloud for test/alpha-1\n");
+    check_eq!(
+        removed.out,
+        "removed saved provider mockcloud for test/alpha-1\n"
+    );
     let none = sandbox.run(["models", "unpin", ALPHA]);
     check_eq!(none.code, EXIT_MODEL, "{}", none.err);
-    check!(none.err.contains("no saved provider for test/alpha-1"), "{}", none.err);
+    check!(
+        none.err.contains("no saved provider for test/alpha-1"),
+        "{}",
+        none.err
+    );
 
     // An alias whose target retired falls through to the live model, the way pin resolves it.
     write_text(
@@ -180,7 +279,10 @@ fn unpin_clears_a_saved_provider_even_for_a_model_that_left_the_catalog() {
     );
     let through_alias = sandbox.run(["unpin", "alpha-1"]);
     check_eq!(through_alias.code, EXIT_OK, "{}", through_alias.err);
-    check_eq!(through_alias.out, "removed saved provider live for test/alpha-1\n");
+    check_eq!(
+        through_alias.out,
+        "removed saved provider live for test/alpha-1\n"
+    );
 
     server.set_route("/models", |_: &RecordedRequest| Reply {
         status: HTTP_SERVER_ERROR,
@@ -204,20 +306,33 @@ fn list_and_show_report_saved_providers_and_a_broken_file_blocks_only_what_reads
     let sandbox = Sandbox::new(server.port());
     sandbox.store_api_key();
 
-    check_eq!(sandbox.run(["list"]).out, "no saved aliases or providers yet\n");
+    check_eq!(
+        sandbox.run(["list"]).out,
+        "no saved aliases or providers yet\n"
+    );
     assert_eq!(sandbox.run(["save", "mine", "test/beta-2"]).code, EXIT_OK);
     assert_eq!(sandbox.run(["pin", "mine", "mockcloud"]).code, EXIT_OK);
     assert_eq!(sandbox.run(["remove", "mine"]).code, EXIT_OK);
     let listed = sandbox.run(["list"]);
     check!(
-        listed.out.starts_with("Saved providers:\ntest/beta-2: mockcloud (saved "),
+        listed
+            .out
+            .starts_with("Saved providers:\ntest/beta-2: mockcloud (saved "),
         "{}",
         listed.out
     );
     let pinned_model = sandbox.run(["show", "test/beta-2"]);
-    check!(pinned_model.out.contains("Saved provider:     mockcloud\n"), "{}", pinned_model.out);
+    check!(
+        pinned_model.out.contains("Saved provider:     mockcloud\n"),
+        "{}",
+        pinned_model.out
+    );
     let unpinned_model = sandbox.run(["show", ALPHA]);
-    check!(unpinned_model.out.contains("Saved provider:     none\n"), "{}", unpinned_model.out);
+    check!(
+        unpinned_model.out.contains("Saved provider:     none\n"),
+        "{}",
+        unpinned_model.out
+    );
 
     write_text(
         &sandbox.state_dir().join("providers.json"),
@@ -226,11 +341,18 @@ fn list_and_show_report_saved_providers_and_a_broken_file_blocks_only_what_reads
     for args in [argv(["list"]), argv(["show", ALPHA]), ask("q")] {
         let broken = sandbox.run(args.clone());
         check_eq!(broken.code, EXIT_CONFIG, "{args:?}: {}", broken.err);
-        check!(broken.err.contains("providers.json is corrupt (model x)"), "{}", broken.err);
+        check!(
+            broken.err.contains("providers.json is corrupt (model x)"),
+            "{}",
+            broken.err
+        );
     }
     check_eq!(sandbox.run(["-m", ALPHA, "-p", "p", "q"]).code, EXIT_OK);
     check_eq!(sandbox.run(["-m", "test/alpha-1:t", "q"]).code, EXIT_OK);
-    check_eq!(sandbox.run(["-m", ALPHA, "--any-provider", "q"]).code, EXIT_OK);
+    check_eq!(
+        sandbox.run(["-m", ALPHA, "--any-provider", "q"]).code,
+        EXIT_OK
+    );
     check_eq!(server.post_count(), 3);
 }
 
@@ -241,17 +363,31 @@ fn a_session_keeps_its_model_not_a_provider_given_in_one_round() {
     let sandbox = Sandbox::new(server.port());
     sandbox.store_api_key();
 
-    check_eq!(sandbox.run(["--session", "s", "-m", "test/alpha-1:first", "q1"]).code, EXIT_OK);
+    check_eq!(
+        sandbox
+            .run(["--session", "s", "-m", "test/alpha-1:first", "q1"])
+            .code,
+        EXIT_OK
+    );
     check_eq!(only_of(&server.last_post()), r#"["first"]"#);
     check_eq!(sandbox.run(["--session", "s", "q2"]).code, EXIT_OK);
     check_eq!(only_of(&server.last_post()), "none");
     assert_eq!(sandbox.run(["pin", ALPHA, "saved"]).code, EXIT_OK);
     check_eq!(sandbox.run(["--session", "s", "q3"]).code, EXIT_OK);
     check_eq!(only_of(&server.last_post()), r#"["saved"]"#);
-    check_eq!(sandbox.run(["--session", "s", "-m", "test/alpha-1:again", "q4"]).code, EXIT_OK);
+    check_eq!(
+        sandbox
+            .run(["--session", "s", "-m", "test/alpha-1:again", "q4"])
+            .code,
+        EXIT_OK
+    );
     check_eq!(only_of(&server.last_post()), r#"["again"]"#);
     let other = sandbox.run(["--session", "s", "-m", "test/beta-2:x", "q5"]);
     check_eq!(other.code, EXIT_USAGE, "{}", other.err);
-    check!(other.err.contains("session s keeps model test/alpha-1"), "{}", other.err);
+    check!(
+        other.err.contains("session s keeps model test/alpha-1"),
+        "{}",
+        other.err
+    );
     check_eq!(server.post_count(), 4);
 }

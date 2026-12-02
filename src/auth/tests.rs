@@ -31,7 +31,12 @@ fn pkce_challenge_matches_rfc_7636_appendix_b() {
 fn new_pkce_makes_a_fresh_86_character_verifier_and_its_s256_challenge() {
     let first = new_pkce().unwrap();
     assert_eq!(first.verifier.len(), 86);
-    assert!(first.verifier.chars().all(|symbol| BASE64URL_CHARACTERS.contains(symbol)));
+    assert!(
+        first
+            .verifier
+            .chars()
+            .all(|symbol| BASE64URL_CHARACTERS.contains(symbol))
+    );
     assert_eq!(first.challenge.len(), 43);
     assert_eq!(first.challenge, pkce_challenge(&first.verifier).unwrap());
 
@@ -43,7 +48,10 @@ fn new_pkce_makes_a_fresh_86_character_verifier_and_its_s256_challenge() {
 #[test]
 fn percent_encode_keeps_unreserved_characters_and_encodes_every_other_byte() {
     assert_eq!(percent_encode("AZaz09-._~"), "AZaz09-._~");
-    assert_eq!(percent_encode("openrouter-cli on box"), "openrouter-cli%20on%20box");
+    assert_eq!(
+        percent_encode("openrouter-cli on box"),
+        "openrouter-cli%20on%20box"
+    );
     assert_eq!(percent_encode("a&b=c/d?e+f"), "a%26b%3Dc%2Fd%3Fe%2Bf");
     assert_eq!(percent_encode("caf\u{e9}"), "caf%C3%A9");
     assert_eq!(percent_encode(""), "");
@@ -52,13 +60,22 @@ fn percent_encode_keeps_unreserved_characters_and_encodes_every_other_byte() {
 #[test]
 fn login_key_label_joins_its_words_with_dashes_and_never_holds_whitespace() {
     let challenge = "abc-_123XYZ";
-    assert_eq!(login_key_label("JSERVERPC", challenge), "openrouter-cli-on-JSERVERPC-abc-_123");
-    assert_eq!(login_key_label("this PC", challenge), "openrouter-cli-on-this-PC-abc-_123");
+    assert_eq!(
+        login_key_label("JSERVERPC", challenge),
+        "openrouter-cli-on-JSERVERPC-abc-_123"
+    );
+    assert_eq!(
+        login_key_label("this PC", challenge),
+        "openrouter-cli-on-this-PC-abc-_123"
+    );
     assert_eq!(
         login_key_label("a\tb\nc\rd\x0ce\x0bf", challenge),
         "openrouter-cli-on-a-b-c-d-e-f-abc-_123"
     );
-    assert_eq!(login_key_label("my_box.lan", challenge), "openrouter-cli-on-my_box.lan-abc-_123");
+    assert_eq!(
+        login_key_label("my_box.lan", challenge),
+        "openrouter-cli-on-my_box.lan-abc-_123"
+    );
 }
 
 #[test]

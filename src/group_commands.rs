@@ -79,7 +79,10 @@ fn member_list_text(group: &Group) -> String {
 }
 
 fn written_group(name: &str, group: Option<&Group>) -> String {
-    format!("group {name}: {}\n", group.map(member_list_text).unwrap_or_default())
+    format!(
+        "group {name}: {}\n",
+        group.map(member_list_text).unwrap_or_default()
+    )
 }
 
 /// group add NAME "MODEL[,MODEL...]": creates the group or appends; every new member must
@@ -102,7 +105,10 @@ pub fn add(config: &Config, http: &Http<'_>, name: &str, list: &str) -> Result<(
             if group.members.contains(member) {
                 return fail(
                     Exit::Usage,
-                    format!("\"{}\" is already in group {name}", display_metadata(member)),
+                    format!(
+                        "\"{}\" is already in group {name}",
+                        display_metadata(member)
+                    ),
                 );
             }
             group.members.push(member.clone());
@@ -208,7 +214,11 @@ impl GroupMember {
         if self.typed == self.model_id {
             return display_metadata(&self.typed);
         }
-        format!("{} ({})", display_metadata(&self.typed), display_metadata(&self.model_id))
+        format!(
+            "{} ({})",
+            display_metadata(&self.typed),
+            display_metadata(&self.model_id)
+        )
     }
 
     /// The question options this member is asked with.
@@ -229,7 +239,13 @@ impl GroupMember {
     fn child_argv(&self, args: &AskArgs) -> Vec<String> {
         let mut argv: Vec<String> = Vec::new();
         let mut push = |items: &[&str]| argv.extend(items.iter().map(|item| (*item).to_owned()));
-        push(&["/proc/self/exe", "-m", &self.selector(), "--expect-model-id", &self.model_id]);
+        push(&[
+            "/proc/self/exe",
+            "-m",
+            &self.selector(),
+            "--expect-model-id",
+            &self.model_id,
+        ]);
         if args.role_given {
             push(&["--role", &args.role]);
         }
@@ -339,7 +355,9 @@ fn assign_sessions(args: &AskArgs, members: &mut [GroupMember]) -> Result<()> {
         member.session = member_session_name(&args.session, &member.model_id)?;
     }
     for (index, first) in members.iter().enumerate() {
-        if let Some(second) = members[index + 1..].iter().find(|other| other.session == first.session)
+        if let Some(second) = members[index + 1..]
+            .iter()
+            .find(|other| other.session == first.session)
         {
             return fail(
                 Exit::Usage,
@@ -365,7 +383,11 @@ fn group_members(
     let mut members = Vec::new();
     for typed in &group.members {
         let choice = resolve_choice(config, &catalog, typed).map_err(|error| {
-            let message = format!("group member {}: {}", display_metadata(typed), error.message);
+            let message = format!(
+                "group member {}: {}",
+                display_metadata(typed),
+                error.message
+            );
             Error::new(error.code, message)
         })?;
         members.push(GroupMember {
@@ -375,8 +397,10 @@ fn group_members(
             session: String::new(),
         });
     }
-    let ids: Vec<(String, String)> =
-        members.iter().map(|member| (member.typed.clone(), member.model_id.clone())).collect();
+    let ids: Vec<(String, String)> = members
+        .iter()
+        .map(|member| (member.typed.clone(), member.model_id.clone()))
+        .collect();
     refuse_duplicate_models(&ids)?;
     refuse_tagged_any(args, &members)?;
     assign_sessions(args, &mut members)?;
@@ -396,7 +420,10 @@ fn dry_run_members(
     for member in members {
         prepare(&member.ask_args(args), config, http, Some(turn)).map_err(|error| {
             let typed = display_metadata(&member.typed);
-            Error::new(error.code, format!("group member {typed}: {}", error.message))
+            Error::new(
+                error.code,
+                format!("group member {typed}: {}", error.message),
+            )
         })?;
     }
     Ok(())
@@ -417,29 +444,45 @@ fn open_group_session(
     group: &str,
 ) -> Result<GroupConversation> {
     if args.session.is_empty() {
-        return Ok(GroupConversation { _lock: None, marker: None });
+        return Ok(GroupConversation {
+            _lock: None,
+            marker: None,
+        });
     }
     let lock_name = format!("group-session-{}.lock", args.session);
     let lock = lock_state_file(&config.state_dir, &lock_name, false)?;
     let marker = read_group_marker(&config.state_dir, &args.session)?;
     check_group_session(config, args, members, group, marker.as_ref())?;
-    Ok(GroupConversation { _lock: Some(lock), marker })
+    Ok(GroupConversation {
+        _lock: Some(lock),
+        marker,
+    })
 }
 
 fn outcome_of(result: &ChildResult, cancelled: bool) -> MemberOutcome {
     if !result.started {
         // Every start failure is a local configuration problem.
-        return MemberOutcome { state: MemberState::NeverStarted, code: Exit::Config.code() };
+        return MemberOutcome {
+            state: MemberState::NeverStarted,
+            code: Exit::Config.code(),
+        };
     }
     match (result.term_signal, result.exit_code) {
         // A stop signal can reach a member before it is ready to record an interrupt; it had
         // sent nothing yet, so it was interrupted, not broken.
-        (Some(signal), _) if cancelled && STOP_SIGNALS.contains(&signal) => {
-            MemberOutcome { state: MemberState::Interrupted, code: Exit::Interrupted.code() }
-        }
-        (Some(signal), _) => MemberOutcome { state: MemberState::Crashed, code: signal },
+        (Some(signal), _) if cancelled && STOP_SIGNALS.contains(&signal) => MemberOutcome {
+            state: MemberState::Interrupted,
+            code: Exit::Interrupted.code(),
+        },
+        (Some(signal), _) => MemberOutcome {
+            state: MemberState::Crashed,
+            code: signal,
+        },
         (None, Some(code)) => outcome_of_exit(code),
-        (None, None) => MemberOutcome { state: MemberState::Crashed, code: 0 },
+        (None, None) => MemberOutcome {
+            state: MemberState::Crashed,
+            code: 0,
+        },
     }
 }
 
@@ -501,8 +544,11 @@ fn summarize_group(
 }
 
 fn print_member_answer(member: &GroupMember, result: &ChildResult) {
-    let mut block =
-        format!("===== {} =====\n{}", member.label(), String::from_utf8_lossy(&result.out));
+    let mut block = format!(
+        "===== {} =====\n{}",
+        member.label(),
+        String::from_utf8_lossy(&result.out)
+    );
     if !block.ends_with('\n') {
         block.push('\n');
     }
@@ -536,12 +582,19 @@ pub fn ask(args: &AskArgs, config: &Config, http: &Http<'_>) -> Result<i32> {
         return fail(Exit::Interrupted, "interrupted; nothing was sent");
     }
     if !args.session.is_empty() && conversation.marker.is_none() {
-        let ids: Vec<String> = members.iter().map(|member| member.model_id.clone()).collect();
+        let ids: Vec<String> = members
+            .iter()
+            .map(|member| member.model_id.clone())
+            .collect();
         mark_group_session(&config.state_dir, &args.session, &ids, &name)?;
     }
 
-    let children: Vec<ChildSpec> =
-        members.iter().map(|member| ChildSpec { argv: member.child_argv(args) }).collect();
+    let children: Vec<ChildSpec> = members
+        .iter()
+        .map(|member| ChildSpec {
+            argv: member.child_argv(args),
+        })
+        .collect();
     diagnostic(&format!(
         "openrouter-cli: group {name}: asking {} members (one billed call each)",
         members.len()
@@ -555,7 +608,10 @@ pub fn ask(args: &AskArgs, config: &Config, http: &Http<'_>) -> Result<i32> {
             print_member_answer(&members[index], result);
         })),
     };
-    let options = SuperviseOptions { input: &turn, ..SuperviseOptions::default() };
+    let options = SuperviseOptions {
+        input: &turn,
+        ..SuperviseOptions::default()
+    };
     let (results, cancelled) = run_children(&children, options, events);
     Ok(summarize_group(&name, &members, &results, cancelled))
 }

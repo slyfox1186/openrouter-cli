@@ -15,7 +15,11 @@ use crate::registry::{load_groups, load_providers, remove_provider, save_provide
 use crate::term::{display_metadata, out};
 
 fn tag_phrase(tags: &[String]) -> String {
-    let noun = if tags.len() == 1 { "provider" } else { "providers" };
+    let noun = if tags.len() == 1 {
+        "provider"
+    } else {
+        "providers"
+    };
     format!("{noun} {}", display_metadata(&tags.join(", ")))
 }
 
@@ -33,8 +37,15 @@ pub fn show(config: &Config, http: &Http<'_>, name: &str, filters: &ShowFilters)
     let catalog = catalog_for(config, http, false)?;
     let model = resolve_or_report(config, &catalog, name)?;
     let saved = load_providers(&config.state_dir)?;
-    let pinned = saved.get(&model.id).map_or(&[][..], |entry| entry.tags.as_slice());
-    out(&format_model(&model, &catalog.fetched_at, config.max_output_tokens, pinned));
+    let pinned = saved
+        .get(&model.id)
+        .map_or(&[][..], |entry| entry.tags.as_slice());
+    out(&format_model(
+        &model,
+        &catalog.fetched_at,
+        config.max_output_tokens,
+        pinned,
+    ));
     let public = GetOptions::with_auth(Auth::None);
     let mut endpoints =
         parse_endpoints(&http.get(&format!("/models/{}/endpoints", model.id), public)?)?;
@@ -42,7 +53,10 @@ pub fn show(config: &Config, http: &Http<'_>, name: &str, filters: &ShowFilters)
         let compatible = filters.zdr == "on";
         let listed = http.get("/endpoints/zdr", public)?;
         filter_endpoints_by_zdr(&mut endpoints, &listed, &model.id, compatible)?;
-        out(&format!("\nZDR compatible: {}\n", if compatible { "Yes" } else { "No" }));
+        out(&format!(
+            "\nZDR compatible: {}\n",
+            if compatible { "Yes" } else { "No" }
+        ));
     }
     if !filters.quantization.is_empty() {
         endpoints.retain(|endpoint| endpoint.quantization == filters.quantization);
@@ -50,7 +64,11 @@ pub fn show(config: &Config, http: &Http<'_>, name: &str, filters: &ShowFilters)
     let filtered = !filters.zdr.is_empty() || !filters.quantization.is_empty();
     if endpoints.is_empty() && filtered {
         let part = |flag: &str, value: &str| {
-            if value.is_empty() { String::new() } else { format!(" {flag} {value}") }
+            if value.is_empty() {
+                String::new()
+            } else {
+                format!(" {flag} {value}")
+            }
         };
         out(&format!(
             "No provider endpoints match{}{}.\n",
@@ -82,8 +100,11 @@ pub fn save(config: &Config, http: &Http<'_>, alias: &str, model_id: &str) -> Re
         return fail(Exit::Usage, "the alias has no letters or digits");
     }
     let replaced = save_alias(&config.state_dir, &name, model_id)?;
-    let mut text =
-        format!("saved alias {} -> {}\n", display_metadata(&name), display_metadata(model_id));
+    let mut text = format!(
+        "saved alias {} -> {}\n",
+        display_metadata(&name),
+        display_metadata(model_id)
+    );
     for old_alias in &replaced {
         text.push_str(&format!(
             "removed alias {} (a model keeps one alias)\n",
@@ -130,7 +151,11 @@ pub fn list(config: &Config) -> Result<()> {
         ));
     }
     if !providers.is_empty() {
-        text.push_str(if aliases.is_empty() { "Saved providers:\n" } else { "\nSaved providers:\n" });
+        text.push_str(if aliases.is_empty() {
+            "Saved providers:\n"
+        } else {
+            "\nSaved providers:\n"
+        });
         for (model_id, entry) in &providers {
             text.push_str(&format!(
                 "{}: {} (saved {})\n",
@@ -159,9 +184,16 @@ pub fn pin(config: &Config, http: &Http<'_>, name: &str, tags: &[String]) -> Res
     let catalog = catalog_for(config, http, false)?;
     let model = resolve_or_report(config, &catalog, name)?;
     let replaced = save_provider(&config.state_dir, &model.id, &unique)?;
-    let mut text = format!("saved {} for {}\n", tag_phrase(&unique), display_metadata(&model.id));
+    let mut text = format!(
+        "saved {} for {}\n",
+        tag_phrase(&unique),
+        display_metadata(&model.id)
+    );
     if !replaced.is_empty() {
-        text.push_str(&format!("replaced {}\n", display_metadata(&replaced.join(", "))));
+        text.push_str(&format!(
+            "replaced {}\n",
+            display_metadata(&replaced.join(", "))
+        ));
     }
     out(&text);
     Ok(())
@@ -180,7 +212,10 @@ pub fn unpin(config: &Config, http: &Http<'_>, name: &str) -> Result<()> {
     let Some(removed) = remove_provider(&config.state_dir, &model_id)? else {
         return fail(
             Exit::Model,
-            format!("no saved provider for {}; see `openrouter-cli list`", display_metadata(name)),
+            format!(
+                "no saved provider for {}; see `openrouter-cli list`",
+                display_metadata(name)
+            ),
         );
     };
     out(&format!(

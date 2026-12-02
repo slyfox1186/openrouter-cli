@@ -79,7 +79,7 @@ The build script does all of this for you:
 
 1. Downloads the pinned libraries, the first time only.
 2. Builds the program and checks how it is linked.
-3. Installs the program as `~/.local/bin/openrouter-cli`, but only if every step passed.
+3. After the checks pass, creates `~/.local/bin/` if needed and installs the program as `~/.local/bin/openrouter-cli`.
 
 To run the self-tests before installing, use `./build.sh --test`. They run *offline* against a pretend server, so they never use a real key and **never cost money**. Some tests wait for timeouts on purpose, so give them a few minutes.
 
@@ -217,7 +217,7 @@ Those blank lines are only for reading. The answer and the `openrouter-cli:` lin
 **Review several files at once.** `--role review` turns on the reviewer. Give `-f` a filename or a quoted pattern. Lines are numbered, so the reviewer can point at exact lines.
 
 ```bash
-openrouter-cli -m reviewer --role review -f 'src/*.cpp' -f 'tests/*/*.cpp' "Review the code and tests."
+openrouter-cli -m reviewer --role review -f 'src/*.rs' -f 'tests/cli/*.rs' "Review the code and tests."
 ```
 
 Quote patterns so the CLI receives each one as a single argument. `*`, `?` and bracket expressions match within one directory level. A leading dot must appear explicitly in the pattern to match hidden names. An existing literal path takes precedence, including names such as `report[1].txt`. Each pattern attaches its matching files in sorted order and skips directories. Repeating `-f` preserves the order you give and includes overlapping files each time. A pattern that selects no files stops the request before sending.

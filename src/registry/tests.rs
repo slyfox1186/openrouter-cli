@@ -53,7 +53,9 @@ fn saved_providers_round_trip_replace_and_remove_by_model_id() {
     assert_eq!(loaded["a/b"].tags, ["three"]);
     assert!(loaded["a/b"].saved.ends_with('Z'));
 
-    let removed = remove_provider(&dir.state(), "a/b").expect("removed").expect("an entry");
+    let removed = remove_provider(&dir.state(), "a/b")
+        .expect("removed")
+        .expect("an entry");
     assert_eq!(removed.tags, ["three"]);
     assert_eq!(remove_provider(&dir.state(), "a/b").expect("again"), None);
     assert_eq!(load_providers(&dir.state()).expect("one left").len(), 1);
@@ -63,7 +65,9 @@ fn saved_providers_round_trip_replace_and_remove_by_model_id() {
 fn the_provider_file_is_pretty_printed_with_sorted_keys_and_a_trailing_newline() {
     let dir = TempState::new();
     save_provider(&dir.state(), "a/b", &strings(&["one", "two"])).expect("save");
-    let saved = load_providers(&dir.state()).expect("loaded")["a/b"].saved.clone();
+    let saved = load_providers(&dir.state()).expect("loaded")["a/b"]
+        .saved
+        .clone();
     assert_eq!(
         read_all(&dir.state().join("providers.json")),
         format!(
@@ -72,7 +76,10 @@ fn the_provider_file_is_pretty_printed_with_sorted_keys_and_a_trailing_newline()
         )
     );
     remove_provider(&dir.state(), "a/b").expect("remove");
-    assert_eq!(read_all(&dir.state().join("providers.json")), "{\n  \"providers\": {}\n}\n");
+    assert_eq!(
+        read_all(&dir.state().join("providers.json")),
+        "{\n  \"providers\": {}\n}\n"
+    );
 }
 
 #[test]
@@ -95,10 +102,16 @@ fn a_malformed_saved_provider_file_is_a_configuration_error_naming_the_entry() {
         write_private(&file, text);
         let error = load_providers(&dir.state()).expect_err(text);
         assert_eq!(error.code, Exit::Config, "{text}");
-        assert!(error.message.contains(&file.display().to_string()), "{text}");
+        assert!(
+            error.message.contains(&file.display().to_string()),
+            "{text}"
+        );
         // The file is shared by list, show, pin and questions; only a question takes the option.
         assert!(!error.message.contains("--any-provider"), "{text}");
-        assert!(save_provider(&dir.state(), "c/d", &strings(&["x"])).is_err(), "{text}");
+        assert!(
+            save_provider(&dir.state(), "c/d", &strings(&["x"])).is_err(),
+            "{text}"
+        );
         assert_eq!(read_all(&file), text);
     }
     let dir = TempState::new();
@@ -108,7 +121,11 @@ fn a_malformed_saved_provider_file_is_a_configuration_error_naming_the_entry() {
     );
     let error = load_providers(&dir.state()).expect_err("corrupt");
     assert!(error.message.contains("(model a/b)"));
-    assert!(error.message.ends_with("is corrupt (model a/b); fix or remove that entry"));
+    assert!(
+        error
+            .message
+            .ends_with("is corrupt (model a/b); fix or remove that entry")
+    );
 }
 
 #[test]
@@ -118,7 +135,10 @@ fn groups_are_edited_under_the_lock_and_a_failed_edit_writes_nothing() {
     update_groups(&dir.state(), |groups| {
         groups.insert(
             "coding".to_owned(),
-            Group { members: strings(&["a/b", "c/d:tag"]), saved: "t".to_owned() },
+            Group {
+                members: strings(&["a/b", "c/d:tag"]),
+                saved: "t".to_owned(),
+            },
         );
         Ok(())
     })
@@ -166,21 +186,46 @@ fn a_group_of_the_maximum_size_loads() {
         &dir.state().join("groups.json"),
         r#"{"groups": {"g": {"members": ["a","b","c","d","e","f","g","h"], "saved": "t"}}}"#,
     );
-    assert_eq!(load_groups(&dir.state()).expect("loaded")["g"].members.len(), MAX_GROUP_MEMBERS);
+    assert_eq!(
+        load_groups(&dir.state()).expect("loaded")["g"]
+            .members
+            .len(),
+        MAX_GROUP_MEMBERS
+    );
 }
 
 #[test]
 fn a_group_session_marker_lives_apart_from_the_session_files_and_names_its_owner() {
     let dir = TempState::new();
-    assert_eq!(read_group_marker(&dir.state(), "review").expect("none"), None);
+    assert_eq!(
+        read_group_marker(&dir.state(), "review").expect("none"),
+        None
+    );
     mark_group_session(&dir.state(), "review", &strings(&["a/b", "c/d"]), "coding")
         .expect("marked");
-    let marker = read_group_marker(&dir.state(), "review").expect("read").expect("a marker");
+    let marker = read_group_marker(&dir.state(), "review")
+        .expect("read")
+        .expect("a marker");
     assert_eq!(marker.group, "coding");
     assert_eq!(marker.models, ["a/b", "c/d"]);
-    assert!(dir.state().join("group-sessions").join("review.json").exists());
-    assert!(!dir.state().join("sessions").join("review.group.json").exists());
-    assert_eq!(read_group_marker(&dir.state(), "a/b").expect_err("invalid").code, Exit::Usage);
+    assert!(
+        dir.state()
+            .join("group-sessions")
+            .join("review.json")
+            .exists()
+    );
+    assert!(
+        !dir.state()
+            .join("sessions")
+            .join("review.group.json")
+            .exists()
+    );
+    assert_eq!(
+        read_group_marker(&dir.state(), "a/b")
+            .expect_err("invalid")
+            .code,
+        Exit::Usage
+    );
     assert_eq!(
         mark_group_session(&dir.state(), "..", &strings(&["a/b"]), "coding")
             .expect_err("invalid")

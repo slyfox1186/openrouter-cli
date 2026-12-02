@@ -7,19 +7,24 @@ use serde_json::Value;
 
 use crate::harness::{
     ALPHA, ALPHA_MAX_TOKENS, CONFIGURED_BUDGET, Checks, DRIP_HOLD, EXIT_API, EXIT_INCOMPLETE,
-    EXIT_INTERRUPTED, EXIT_MODEL, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, HEARTBEAT_HOLD, HTTP_NOT_FOUND,
-    HTTP_OK, HTTP_UNAUTHORIZED, IDLE_HOLD, LOWERED_BUDGET, Launch, Sandbox, argv, ask, at, bearer,
-    check, check_eq, file_exists, inference_key, last_user_text, line_starting, make_private_dir,
-    result_outcome, text_at, write_text,
+    EXIT_INTERRUPTED, EXIT_MODEL, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, HEARTBEAT_HOLD,
+    HTTP_NOT_FOUND, HTTP_OK, HTTP_UNAUTHORIZED, IDLE_HOLD, LOWERED_BUDGET, Launch, Sandbox, argv,
+    ask, at, bearer, check, check_eq, file_exists, inference_key, last_user_text, line_starting,
+    make_private_dir, result_outcome, text_at, write_text,
 };
 use crate::mock::{self, MockServer, RecordedRequest, Reply, Scenario};
 
 fn max_tokens(body: &Value) -> i64 {
-    at(body, "max_tokens").as_i64().expect("max_tokens is an integer")
+    at(body, "max_tokens")
+        .as_i64()
+        .expect("max_tokens is an integer")
 }
 
 fn messages(body: &Value) -> Vec<Value> {
-    at(body, "messages").as_array().expect("messages is an array").clone()
+    at(body, "messages")
+        .as_array()
+        .expect("messages is an array")
+        .clone()
 }
 
 #[test]
@@ -40,14 +45,20 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     // The answer path has a line of its own, so the cost line no longer wraps; the limit pins
     // that removal on this mock's line, not a terminal width for every model.
     check!(cost_line.len() <= 100, "{cost_line}");
-    check!(result.err.ends_with(&format!("{cost_line}\n")), "{}", result.err);
+    check!(
+        result.err.ends_with(&format!("{cost_line}\n")),
+        "{}",
+        result.err
+    );
     let answer_files = sandbox.answer_files();
     assert_eq!(answer_files.len(), 1, "{answer_files:?}");
     check_eq!(
         line_starting(&result.err, "openrouter-cli: answer file: "),
         format!("openrouter-cli: answer file: {}", answer_files[0].display())
     );
-    let asking = result.err.find("openrouter-cli: asking test/alpha-1 (role plain, ");
+    let asking = result
+        .err
+        .find("openrouter-cli: asking test/alpha-1 (role plain, ");
     let answer_started = result.err.find("openrouter-cli: answer started after ");
     let answer_file = result.err.find("openrouter-cli: answer file: ");
     let cost = result.err.find("openrouter-cli: cost ");
@@ -60,7 +71,11 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     check!(answer_started < answer_file);
     check!(answer_file < cost);
     // The first bytes are not announced; the answer-start line reports the wait.
-    check!(!result.err.contains("response stream started"), "{}", result.err);
+    check!(
+        !result.err.contains("response stream started"),
+        "{}",
+        result.err
+    );
     // stdout and stderr are separate files here, so no blank lines are needed between them.
     check!(!result.err.contains("\n\n"), "{}", result.err);
     // This stream names its provider only after the answer, which is too late for a notice.
@@ -85,7 +100,9 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     check_eq!(text_at(&results[0], "call_id"), call_id);
     check_eq!(text_at(&results[0], "outcome"), "complete");
     check_eq!(
-        sandbox.answer_files()[0].file_stem().map(|stem| stem.to_string_lossy().into_owned()),
+        sandbox.answer_files()[0]
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned()),
         Some(call_id.clone())
     );
 
@@ -156,8 +173,18 @@ fn an_openrouter_no_endpoints_error_exits_5_with_a_hint_to_inspect_the_model() {
 
     check_eq!(result.code, EXIT_API, "{}", result.err);
     check!(result.err.contains("HTTP 404"), "{}", result.err);
-    check!(result.err.contains("No endpoints found matching your data policy"), "{}", result.err);
-    check!(result.err.contains("`openrouter-cli show MODEL`"), "{}", result.err);
+    check!(
+        result
+            .err
+            .contains("No endpoints found matching your data policy"),
+        "{}",
+        result.err
+    );
+    check!(
+        result.err.contains("`openrouter-cli show MODEL`"),
+        "{}",
+        result.err
+    );
     check_eq!(server.post_count(), 1);
 }
 
@@ -266,7 +293,11 @@ fn a_generation_record_that_never_appears_leaves_the_cost_unknown() {
         "{}",
         result.err
     );
-    check!(server.generation_count() > 1, "{}", server.generation_count());
+    check!(
+        server.generation_count() > 1,
+        "{}",
+        server.generation_count()
+    );
     check!(sandbox.records_of("resolved").is_empty());
     check_eq!(server.post_count(), 1);
 }
@@ -286,7 +317,11 @@ fn an_http_error_status_shows_openrouters_message_but_never_the_stored_key() {
     check!(result.err.contains("provider_error"), "{}", result.err);
     check!(!result.err.contains("answer started"), "{}", result.err);
     // OpenRouter's message is shown as sent, including text it quotes; the stored key is not.
-    check!(result.err.contains("Insufficient credits for"), "{}", result.err);
+    check!(
+        result.err.contains("Insufficient credits for"),
+        "{}",
+        result.err
+    );
     check!(!result.err.contains(&inference_key()), "{}", result.err);
     check!(!result.err.contains("[redacted]"), "{}", result.err);
     check!(result.out.is_empty(), "{}", result.out);
@@ -345,7 +380,11 @@ fn a_stream_that_ends_before_the_model_finishes_is_incomplete() {
     let result = sandbox.run(ask("question"));
 
     check_eq!(result.code, EXIT_INCOMPLETE, "{}", result.err);
-    check!(result.err.contains("ended before the model finished"), "{}", result.err);
+    check!(
+        result.err.contains("ended before the model finished"),
+        "{}",
+        result.err
+    );
     check_eq!(sandbox.only_answer(), "Hello");
     check_eq!(server.post_count(), 1);
     check_eq!(result_outcome(&sandbox), "incomplete");
@@ -459,19 +498,33 @@ fn attached_files_holding_key_shaped_values_are_sent_unchanged() {
     let sandbox = Sandbox::new(server.port());
     sandbox.store_api_key();
     let notes = sandbox.work().join("notes.txt");
-    write_text(&notes, &format!("first line\nkey {}\n", mock::fake_api_key()));
+    write_text(
+        &notes,
+        &format!("first line\nkey {}\n", mock::fake_api_key()),
+    );
     let env = sandbox.work().join(".env");
     write_text(&env, &format!("PASSWORD={}\n", mock::fake_key('5')));
 
     let notes_arg = notes.display().to_string();
     let env_arg = env.display().to_string();
-    let result = sandbox.run(["-m", ALPHA, "-f", notes_arg.as_str(), "-f", env_arg.as_str(), "q"]);
+    let result = sandbox.run([
+        "-m",
+        ALPHA,
+        "-f",
+        notes_arg.as_str(),
+        "-f",
+        env_arg.as_str(),
+        "q",
+    ]);
 
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(server.post_count(), 1);
     let sent = at(&server.last_post(), "messages").to_string();
     check!(sent.contains(&mock::fake_api_key()), "{sent}");
-    check!(sent.contains(&format!("PASSWORD={}", mock::fake_key('5'))), "{sent}");
+    check!(
+        sent.contains(&format!("PASSWORD={}", mock::fake_key('5'))),
+        "{sent}"
+    );
 }
 
 #[test]
@@ -483,7 +536,10 @@ fn a_cost_log_that_cannot_be_written_stops_the_call_before_anything_is_sent() {
     let mut dir = sandbox.cost_log();
     while dir != sandbox.home() {
         make_private_dir(&dir);
-        dir = dir.parent().expect("the cost log is under home").to_path_buf();
+        dir = dir
+            .parent()
+            .expect("the cost log is under home")
+            .to_path_buf();
     }
 
     let result = sandbox.run(ask("question"));
@@ -510,7 +566,11 @@ fn a_session_carries_completed_turns_only_and_pins_its_model_and_system_text() {
     check!(first.err.contains("(role review, "), "{}", first.err);
     let second = sandbox.run(["--session", "s1", "q2"]);
     assert_eq!(second.code, EXIT_OK, "{}", second.err);
-    check!(second.err.contains("(role from session, "), "{}", second.err);
+    check!(
+        second.err.contains("(role from session, "),
+        "{}",
+        second.err
+    );
     let second_body = server.last_post();
     check_eq!(text_at(&second_body, "model"), ALPHA);
     check_eq!(text_at(&second_body, "session_id"), session_id);
@@ -533,9 +593,24 @@ fn a_session_carries_completed_turns_only_and_pins_its_model_and_system_text() {
     check_eq!(text_at(&after_failure[3], "content"), "q2");
     check_eq!(text_at(&after_failure[5], "content"), "q4");
 
-    check_eq!(sandbox.run(["--session", "s1", "-m", "test/beta-2", "q5"]).code, EXIT_USAGE);
-    check_eq!(sandbox.run(["--session", "s1", "--role", "plain", "q5"]).code, EXIT_USAGE);
-    check_eq!(sandbox.run(["--session", "s1", "-s", "extra system text", "q5"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox
+            .run(["--session", "s1", "-m", "test/beta-2", "q5"])
+            .code,
+        EXIT_USAGE
+    );
+    check_eq!(
+        sandbox
+            .run(["--session", "s1", "--role", "plain", "q5"])
+            .code,
+        EXIT_USAGE
+    );
+    check_eq!(
+        sandbox
+            .run(["--session", "s1", "-s", "extra system text", "q5"])
+            .code,
+        EXIT_USAGE
+    );
     check_eq!(server.post_count(), 4);
 
     let other_session = sandbox.run(["--session", "s2", "-m", "anthropic/claude-test", "q1"]);
@@ -549,7 +624,11 @@ fn a_session_carries_completed_turns_only_and_pins_its_model_and_system_text() {
     // Prompt caching is left to OpenRouter and the provider, so no model ever gets
     // cache_control.
     for body in server.posts() {
-        check!(body.get("cache_control").is_none(), "model {}", text_at(&body, "model"));
+        check!(
+            body.get("cache_control").is_none(),
+            "model {}",
+            text_at(&body, "model")
+        );
     }
 }
 
@@ -572,7 +651,10 @@ fn the_query_can_come_from_stdin() {
 }
 
 fn reply(status: u16, body: &'static str) -> impl Fn(&RecordedRequest) -> Reply {
-    move |_: &RecordedRequest| Reply { status, body: body.to_owned() }
+    move |_: &RecordedRequest| Reply {
+        status,
+        body: body.to_owned(),
+    }
 }
 
 #[test]
@@ -600,14 +682,24 @@ fn show_filters_endpoints_by_zdr_compatibility_for_the_selected_model() {
     check_eq!(off.code, EXIT_OK, "{}", off.err);
     check!(off.out.contains("othercloud"), "{}", off.out);
     check!(!off.out.contains("mockcloud/fp8"), "{}", off.out);
-    check_eq!(sandbox.run(["show", ALPHA, "--zdr", "maybe"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox.run(["show", ALPHA, "--zdr", "maybe"]).code,
+        EXIT_USAGE
+    );
 
     server.set_route("/endpoints/zdr", reply(HTTP_OK, r#"{"data":[]}"#));
     let empty = sandbox.run(["show", ALPHA, "--zdr", "on"]);
     check_eq!(empty.code, EXIT_OK, "{}", empty.err);
-    check!(empty.out.contains("No provider endpoints match --zdr on"), "{}", empty.out);
+    check!(
+        empty.out.contains("No provider endpoints match --zdr on"),
+        "{}",
+        empty.out
+    );
 
-    server.set_route("/endpoints/zdr", reply(HTTP_OK, r#"{"error":"unavailable"}"#));
+    server.set_route(
+        "/endpoints/zdr",
+        reply(HTTP_OK, r#"{"error":"unavailable"}"#),
+    );
     let invalid = sandbox.run(["show", ALPHA, "--zdr", "off"]);
     check_eq!(invalid.code, EXIT_API, "{}", invalid.err);
     check!(!invalid.out.contains("othercloud"), "{}", invalid.out);
@@ -652,7 +744,15 @@ fn show_filters_by_reported_quantization_alone_and_with_zdr() {
         check_eq!(alias.out, fp8.out, "{flag}");
     }
 
-    let combined = sandbox.run(["models", "show", "--quantization", "fp8", "--zdr", "on", ALPHA]);
+    let combined = sandbox.run([
+        "models",
+        "show",
+        "--quantization",
+        "fp8",
+        "--zdr",
+        "on",
+        ALPHA,
+    ]);
     assert_eq!(combined.code, EXIT_OK, "{}", combined.err);
     check!(combined.out.contains("cloud-b"), "{}", combined.out);
     check!(!combined.out.contains("cloud-a"), "{}", combined.out);
@@ -671,11 +771,16 @@ fn show_filters_by_reported_quantization_alone_and_with_zdr() {
     let empty = sandbox.run(["show", ALPHA, "--zdr", "off", "--quantization", "bf16"]);
     check_eq!(empty.code, EXIT_OK, "{}", empty.err);
     check!(
-        empty.out.contains("No provider endpoints match --zdr off --quant bf16."),
+        empty
+            .out
+            .contains("No provider endpoints match --zdr off --quant bf16."),
         "{}",
         empty.out
     );
-    check_eq!(sandbox.run(["show", ALPHA, "--quantization", "typo"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox.run(["show", ALPHA, "--quantization", "typo"]).code,
+        EXIT_USAGE
+    );
     check_eq!(server.post_count(), 0);
 }
 
@@ -696,11 +801,18 @@ fn models_commands_work_without_a_stored_key_and_spend_totals_the_log() {
     check!(shown.out.contains("2.5"), "{}", shown.out);
     check!(shown.out.contains("mockcloud/fp8"), "{}", shown.out);
     check!(shown.out.contains("othercloud"), "{}", shown.out);
-    check_eq!(server.requests_to("/models/test/alpha-1/endpoints").len(), 1);
+    check_eq!(
+        server.requests_to("/models/test/alpha-1/endpoints").len(),
+        1
+    );
 
     let empty_list = sandbox.run(["models", "list"]);
     check_eq!(empty_list.code, EXIT_OK, "{}", empty_list.err);
-    check!(empty_list.out.contains("no saved aliases"), "{}", empty_list.out);
+    check!(
+        empty_list.out.contains("no saved aliases"),
+        "{}",
+        empty_list.out
+    );
 
     let saved = sandbox.run(["models", "save", "mine", "test/beta-2"]);
     check_eq!(saved.code, EXIT_OK, "{}", saved.err);
@@ -770,7 +882,9 @@ fn reviewer_instructions_are_sent_only_with_role_review() {
     let review = sandbox.run(["-m", ALPHA, "--role", "review", "Review this plan."]);
     assert_eq!(review.code, EXIT_OK, "{}", review.err);
     check!(
-        review.err.contains("openrouter-cli: asking test/alpha-1 (role review, "),
+        review
+            .err
+            .contains("openrouter-cli: asking test/alpha-1 (role review, "),
         "{}",
         review.err
     );
@@ -789,17 +903,26 @@ fn reviewer_instructions_are_sent_only_with_role_review() {
     // Extra instructions travel as the system message under either spelling of the option.
     for option in ["--system-prompt", "-s"] {
         assert_eq!(
-            sandbox.run(["-m", ALPHA, option, "Answer in French.", "Hi"]).code,
+            sandbox
+                .run(["-m", ALPHA, option, "Answer in French.", "Hi"])
+                .code,
             EXIT_OK,
             "{option}"
         );
         let prompted = messages(&server.last_post());
         assert_eq!(prompted.len(), 2, "{option}: {prompted:?}");
         check_eq!(text_at(&prompted[0], "role"), "system", "{option}");
-        check_eq!(text_at(&prompted[0], "content"), "Answer in French.", "{option}");
+        check_eq!(
+            text_at(&prompted[0], "content"),
+            "Answer in French.",
+            "{option}"
+        );
     }
     let sent_before = server.post_count();
-    check_eq!(sandbox.run(["-m", ALPHA, "--system", "x", "Hi"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox.run(["-m", ALPHA, "--system", "x", "Hi"]).code,
+        EXIT_USAGE
+    );
     check_eq!(server.post_count(), sent_before);
 }
 
@@ -817,14 +940,20 @@ fn a_long_quiet_start_prints_heartbeats_that_say_no_answer_text_has_arrived() {
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(result.out, "Hello world\n");
     // The transfer's progress clock is approximate, so the seconds are not pinned.
-    let heartbeat = result.err.find("s, no answer text yet (reasoning is not shown), ");
+    let heartbeat = result
+        .err
+        .find("s, no answer text yet (reasoning is not shown), ");
     let answer_started = result.err.find("openrouter-cli: answer started after ");
     let (Some(heartbeat), Some(answer_started)) = (heartbeat, answer_started) else {
         panic!("a progress line is missing:\n{}", result.err);
     };
     check!(heartbeat < answer_started);
     check!(result.err.contains(" bytes received\n"), "{}", result.err);
-    check!(!result.err.contains("waiting for the response stream"), "{}", result.err);
+    check!(
+        !result.err.contains("waiting for the response stream"),
+        "{}",
+        result.err
+    );
 }
 
 #[test]
@@ -840,11 +969,15 @@ fn a_provider_named_before_the_answer_is_reported_and_the_role_shows_in_plain_mo
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(result.out, "Hello world\n");
     check!(
-        result.err.contains("openrouter-cli: asking test/alpha-1 (role plain, "),
+        result
+            .err
+            .contains("openrouter-cli: asking test/alpha-1 (role plain, "),
         "{}",
         result.err
     );
-    let provider = result.err.find("openrouter-cli: provider reported: MockProvider\n");
+    let provider = result
+        .err
+        .find("openrouter-cli: provider reported: MockProvider\n");
     let answer_started = result.err.find("openrouter-cli: answer started after ");
     let (Some(provider), Some(answer_started)) = (provider, answer_started) else {
         panic!("a progress line is missing:\n{}", result.err);
@@ -868,13 +1001,17 @@ fn blank_lines_set_the_answer_apart_when_stdout_and_stderr_share_a_destination()
     check_eq!(result.code, EXIT_OK, "{}", result.out);
     check!(result.err.is_empty(), "{}", result.err);
     let answer_started = result.out.find("openrouter-cli: answer started after ");
-    let answer = result.out.find("\n\nHello world\n\nopenrouter-cli: answer file: ");
+    let answer = result
+        .out
+        .find("\n\nHello world\n\nopenrouter-cli: answer file: ");
     let (Some(answer_started), Some(answer)) = (answer_started, answer) else {
         panic!("the answer is not set apart:\n{}", result.out);
     };
     // The blank line follows the "answer started" line directly.
     check_eq!(
-        result.out[answer_started..].find('\n').map(|offset| answer_started + offset),
+        result.out[answer_started..]
+            .find('\n')
+            .map(|offset| answer_started + offset),
         Some(answer)
     );
     check!(!result.out.contains("\n\n\n"), "{}", result.out);
@@ -898,12 +1035,16 @@ fn progress_lines_are_dimmed_on_a_color_stream_and_the_cost_line_is_not() {
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(result.out, "Hello world\n");
     check!(
-        result.err.contains("\x1b[2mopenrouter-cli: asking test/alpha-1 (role plain, "),
+        result
+            .err
+            .contains("\x1b[2mopenrouter-cli: asking test/alpha-1 (role plain, "),
         "{:?}",
         result.err
     );
     check!(
-        result.err.contains("\x1b[2mopenrouter-cli: answer started after "),
+        result
+            .err
+            .contains("\x1b[2mopenrouter-cli: answer started after "),
         "{:?}",
         result.err
     );

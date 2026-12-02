@@ -76,7 +76,11 @@ fn string_list(value: &Value) -> Option<Vec<String>> {
     let items = value.as_array().filter(|items| !items.is_empty())?;
     items
         .iter()
-        .map(|item| item.as_str().filter(|text| !text.is_empty()).map(str::to_owned))
+        .map(|item| {
+            item.as_str()
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        })
         .collect()
 }
 
@@ -99,7 +103,11 @@ fn registry_entries(text: &[u8], key: &str) -> Option<Map<String, Value>> {
 // ----- providers ----------------------------------------------------------------------------
 
 fn corrupt_providers(file: &Path, model_id: &str) -> Error {
-    let which = if model_id.is_empty() { String::new() } else { format!(" (model {model_id})") };
+    let which = if model_id.is_empty() {
+        String::new()
+    } else {
+        format!(" (model {model_id})")
+    };
     Error::new(
         Exit::Config,
         format!(
@@ -114,14 +122,14 @@ fn decode_providers(text: &[u8], file: &Path) -> Result<BTreeMap<String, SavedPr
     entries
         .into_iter()
         .map(|(model_id, entry)| {
-            let tags = entry.get("tags").filter(|_| !model_id.is_empty()).and_then(string_list);
+            let tags = entry
+                .get("tags")
+                .filter(|_| !model_id.is_empty())
+                .and_then(string_list);
             // A saved tag must pass the same check as one given to pin or -p.
-            let tags =
-                tags.filter(|tags| tags.iter().all(|tag| check_provider_tag(tag).is_ok()));
+            let tags = tags.filter(|tags| tags.iter().all(|tag| check_provider_tag(tag).is_ok()));
             match (tags, saved_time(&entry)) {
-                (Some(tags), Some(saved)) => {
-                    Ok((model_id, SavedProvider { tags, saved }))
-                }
+                (Some(tags), Some(saved)) => Ok((model_id, SavedProvider { tags, saved })),
                 _ => Err(corrupt_providers(file, &model_id)),
             }
         })
@@ -132,23 +140,36 @@ fn encode_providers(providers: &BTreeMap<String, SavedProvider>) -> String {
     let entries: Map<String, Value> = providers
         .iter()
         .map(|(model_id, entry)| {
-            (model_id.clone(), json!({"tags": entry.tags, "saved": entry.saved}))
+            (
+                model_id.clone(),
+                json!({"tags": entry.tags, "saved": entry.saved}),
+            )
         })
         .collect();
     encode(&json!({ "providers": entries }))
 }
 
 fn write_providers(state_dir: &Path, providers: &BTreeMap<String, SavedProvider>) -> Result<()> {
-    atomic_write(&state_dir.join(PROVIDERS_FILE_NAME), encode_providers(providers).as_bytes())
+    atomic_write(
+        &state_dir.join(PROVIDERS_FILE_NAME),
+        encode_providers(providers).as_bytes(),
+    )
 }
 
 // ----- groups -------------------------------------------------------------------------------
 
 fn corrupt_groups(file: &Path, name: &str) -> Error {
-    let which = if name.is_empty() { String::new() } else { format!(" (group {name})") };
+    let which = if name.is_empty() {
+        String::new()
+    } else {
+        format!(" (group {name})")
+    };
     Error::new(
         Exit::Config,
-        format!("group file {} is corrupt{which}; fix or remove that entry", file.display()),
+        format!(
+            "group file {} is corrupt{which}; fix or remove that entry",
+            file.display()
+        ),
     )
 }
 
@@ -163,9 +184,7 @@ fn decode_groups(text: &[u8], file: &Path) -> Result<Groups> {
                 .and_then(string_list)
                 .filter(|members| members.len() <= MAX_GROUP_MEMBERS);
             match (members, saved_time(&entry)) {
-                (Some(members), Some(saved)) => {
-                    Ok((name, Group { members, saved }))
-                }
+                (Some(members), Some(saved)) => Ok((name, Group { members, saved })),
                 _ => Err(corrupt_groups(file, &name)),
             }
         })
@@ -176,7 +195,10 @@ fn encode_groups(groups: &Groups) -> String {
     let entries: Map<String, Value> = groups
         .iter()
         .map(|(name, group)| {
-            (name.clone(), json!({"members": group.members, "saved": group.saved}))
+            (
+                name.clone(),
+                json!({"members": group.members, "saved": group.saved}),
+            )
         })
         .collect();
     encode(&json!({ "groups": entries }))
@@ -189,7 +211,9 @@ fn marker_file(state_dir: &Path, name: &str) -> Result<PathBuf> {
             "invalid session name; use 1 to 64 letters, digits, '.', '_' or '-'",
         );
     }
-    Ok(state_dir.join(GROUP_SESSIONS_DIR_NAME).join(format!("{name}.json")))
+    Ok(state_dir
+        .join(GROUP_SESSIONS_DIR_NAME)
+        .join(format!("{name}.json")))
 }
 
 // ----- public functions ---------------------------------------------------------------------
@@ -208,8 +232,13 @@ pub fn load_providers(state_dir: &Path) -> Result<BTreeMap<String, SavedProvider
 pub fn save_provider(state_dir: &Path, model_id: &str, tags: &[String]) -> Result<Vec<String>> {
     let _lock = lock_state_file(state_dir, PROVIDERS_LOCK_NAME, true)?;
     let mut providers = load_providers(state_dir)?;
-    let saved = SavedProvider { tags: tags.to_vec(), saved: utc_now_iso() };
-    let replaced = providers.insert(model_id.to_owned(), saved).map(|old| old.tags);
+    let saved = SavedProvider {
+        tags: tags.to_vec(),
+        saved: utc_now_iso(),
+    };
+    let replaced = providers
+        .insert(model_id.to_owned(), saved)
+        .map(|old| old.tags);
     write_providers(state_dir, &providers)?;
     Ok(replaced.unwrap_or_default())
 }
@@ -243,7 +272,10 @@ pub fn update_groups(
     let _lock = lock_state_file(state_dir, GROUPS_LOCK_NAME, true)?;
     let mut groups = load_groups(state_dir)?;
     edit(&mut groups)?;
-    atomic_write(&state_dir.join(GROUPS_FILE_NAME), encode_groups(&groups).as_bytes())?;
+    atomic_write(
+        &state_dir.join(GROUPS_FILE_NAME),
+        encode_groups(&groups).as_bytes(),
+    )?;
     Ok(groups)
 }
 
@@ -255,9 +287,15 @@ pub fn read_group_marker(state_dir: &Path, name: &str) -> Result<Option<GroupMar
     };
     let document = parse_json(&text);
     let marker = document.as_ref().and_then(|document| {
-        let group = document.get("group")?.as_str().filter(|group| !group.is_empty())?;
+        let group = document
+            .get("group")?
+            .as_str()
+            .filter(|group| !group.is_empty())?;
         let models = string_list(document.get("models")?)?;
-        Some(GroupMarker { group: group.to_owned(), models })
+        Some(GroupMarker {
+            group: group.to_owned(),
+            models,
+        })
     });
     match marker {
         Some(marker) => Ok(Some(marker)),

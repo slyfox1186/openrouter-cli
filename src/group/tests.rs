@@ -12,7 +12,11 @@ fn a_model_list_splits_on_commas_and_trims_spaces() {
         ["a/b", "c/d:tag", "e/f"]
     );
     for bad in ["", "a/b,", ",a/b", "a/b,,c/d", " , "] {
-        assert_eq!(parse_model_list(bad).expect_err(bad).code, Exit::Usage, "{bad:?}");
+        assert_eq!(
+            parse_model_list(bad).expect_err(bad).code,
+            Exit::Usage,
+            "{bad:?}"
+        );
     }
 }
 
@@ -39,7 +43,10 @@ fn member_session_names_are_readable_bounded_and_tell_normalized_ids_apart() {
         "a group session name can have at most 53 characters, so each member's session fits the \
          64-character limit"
     );
-    assert_eq!(member_session_name("a/b", "a/b").expect_err("invalid").code, Exit::Usage);
+    assert_eq!(
+        member_session_name("a/b", "a/b").expect_err("invalid").code,
+        Exit::Usage
+    );
 }
 
 #[test]
@@ -70,7 +77,10 @@ fn a_shortened_prefix_loses_trailing_separators_and_an_empty_one_becomes_m() {
 fn an_fnv_collision_with_a_truncated_prefix_gives_equal_names_which_preflight_refuses() {
     // A known collision: the digests match, and a long name truncates both prefixes to
     // test-model.
-    assert_eq!(fnv1a_hex("test/model-8f5dc93b"), fnv1a_hex("test/model-2e6cef45"));
+    assert_eq!(
+        fnv1a_hex("test/model-8f5dc93b"),
+        fnv1a_hex("test/model-2e6cef45")
+    );
     let name = "n".repeat(43);
     assert_eq!(
         member_session_name(&name, "test/model-8f5dc93b").expect("first"),
@@ -80,11 +90,26 @@ fn an_fnv_collision_with_a_truncated_prefix_gives_equal_names_which_preflight_re
 
 #[test]
 fn the_group_exit_code_follows_cancellation_crashes_then_group_order() {
-    let done = MemberOutcome { state: MemberState::Complete, code: 0 };
-    let partial = MemberOutcome { state: MemberState::Incomplete, code: 6 };
-    let api = MemberOutcome { state: MemberState::Failed, code: 5 };
-    let stopped = MemberOutcome { state: MemberState::Interrupted, code: 8 };
-    let crash = MemberOutcome { state: MemberState::Crashed, code: 9 };
+    let done = MemberOutcome {
+        state: MemberState::Complete,
+        code: 0,
+    };
+    let partial = MemberOutcome {
+        state: MemberState::Incomplete,
+        code: 6,
+    };
+    let api = MemberOutcome {
+        state: MemberState::Failed,
+        code: 5,
+    };
+    let stopped = MemberOutcome {
+        state: MemberState::Interrupted,
+        code: 8,
+    };
+    let crash = MemberOutcome {
+        state: MemberState::Crashed,
+        code: 9,
+    };
     assert_eq!(group_exit_code(&[done, done], false), 0);
     assert_eq!(group_exit_code(&[done, partial, api], false), 6);
     assert_eq!(group_exit_code(&[api, partial], false), 5);
@@ -96,7 +121,13 @@ fn the_group_exit_code_follows_cancellation_crashes_then_group_order() {
     assert_eq!(outcome_of_exit(6).state, MemberState::Incomplete);
     assert_eq!(outcome_of_exit(8).state, MemberState::Interrupted);
     assert_eq!(outcome_of_exit(127).state, MemberState::Crashed);
-    assert_eq!(outcome_of_exit(4), MemberOutcome { state: MemberState::Failed, code: 4 });
+    assert_eq!(
+        outcome_of_exit(4),
+        MemberOutcome {
+            state: MemberState::Failed,
+            code: 4
+        }
+    );
 }
 
 #[test]
@@ -109,7 +140,9 @@ fn supervise_options_default_to_no_input_and_the_ten_second_grace() {
 const PIPE_OVERFLOW: usize = 200_000;
 
 fn shell(script: &str) -> ChildSpec {
-    ChildSpec { argv: vec!["/bin/sh".to_owned(), "-c".to_owned(), script.to_owned()] }
+    ChildSpec {
+        argv: vec!["/bin/sh".to_owned(), "-c".to_owned(), script.to_owned()],
+    }
 }
 
 #[test]
@@ -131,11 +164,18 @@ fn children_run_at_once_read_the_shared_input_and_keep_their_own_output() {
     let finished = std::cell::RefCell::new(Vec::new());
     let events = ChildEvents {
         stderr_line: Some(Box::new(|index, line: &[u8]| {
-            lines.borrow_mut().push(format!("{index}:{}", String::from_utf8_lossy(line)));
+            lines
+                .borrow_mut()
+                .push(format!("{index}:{}", String::from_utf8_lossy(line)));
         })),
-        finished: Some(Box::new(|index, _: &ChildResult| finished.borrow_mut().push(index))),
+        finished: Some(Box::new(|index, _: &ChildResult| {
+            finished.borrow_mut().push(index)
+        })),
     };
-    let options = SuperviseOptions { input: &input, ..SuperviseOptions::default() };
+    let options = SuperviseOptions {
+        input: &input,
+        ..SuperviseOptions::default()
+    };
     let (results, cancelled) = run_children(&children, options, events);
     assert!(!cancelled);
     assert_eq!(results.len(), 2);
@@ -174,11 +214,16 @@ fn large_output_from_many_children_is_drained_without_deadlock() {
 fn a_child_that_cannot_start_stops_later_ones_but_lets_earlier_ones_finish() {
     let children = [
         shell("sleep 0.2; echo first"),
-        ChildSpec { argv: vec!["/nonexistent/openrouter-cli".to_owned()] },
+        ChildSpec {
+            argv: vec!["/nonexistent/openrouter-cli".to_owned()],
+        },
         shell("echo never"),
     ];
-    let (results, cancelled) =
-        run_children(&children, SuperviseOptions::default(), ChildEvents::default());
+    let (results, cancelled) = run_children(
+        &children,
+        SuperviseOptions::default(),
+        ChildEvents::default(),
+    );
     assert!(!cancelled);
     assert_eq!(results.len(), 3);
     assert!(results[0].started);
@@ -196,8 +241,11 @@ fn a_child_that_cannot_start_stops_later_ones_but_lets_earlier_ones_finish() {
 
 #[test]
 fn a_child_killed_by_a_signal_is_reported_as_such() {
-    let (results, _) =
-        run_children(&[shell("kill -9 $$")], SuperviseOptions::default(), ChildEvents::default());
+    let (results, _) = run_children(
+        &[shell("kill -9 $$")],
+        SuperviseOptions::default(),
+        ChildEvents::default(),
+    );
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].term_signal, Some(9));
     assert_eq!(results[0].exit_code, None);
@@ -206,11 +254,18 @@ fn a_child_killed_by_a_signal_is_reported_as_such() {
 #[test]
 fn an_interrupt_before_the_start_runs_nothing_and_reports_the_group_cancelled() {
     crate::signals::set_interrupt_for_test(true);
-    let (results, cancelled) =
-        run_children(&[shell("echo never")], SuperviseOptions::default(), ChildEvents::default());
+    let (results, cancelled) = run_children(
+        &[shell("echo never")],
+        SuperviseOptions::default(),
+        ChildEvents::default(),
+    );
     crate::signals::set_interrupt_for_test(false);
     assert!(cancelled);
-    assert!(results.iter().all(|result| !result.started && result.spawn_error.is_none()));
+    assert!(
+        results
+            .iter()
+            .all(|result| !result.started && result.spawn_error.is_none())
+    );
 }
 
 #[test]
@@ -232,8 +287,10 @@ fn an_interrupt_stops_every_child_and_kills_one_that_ignores_it() {
         })),
         finished: None,
     };
-    let options =
-        SuperviseOptions { grace: std::time::Duration::from_millis(300), ..Default::default() };
+    let options = SuperviseOptions {
+        grace: std::time::Duration::from_millis(300),
+        ..Default::default()
+    };
     let started = std::time::Instant::now();
     let (results, cancelled) = run_children(&children, options, events);
     crate::signals::set_interrupt_for_test(false);

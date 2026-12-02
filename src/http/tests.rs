@@ -41,7 +41,9 @@ fn client(config: &Config) -> Http<'_> {
 
 fn listen() -> (TcpListener, u16) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
-    listener.set_nonblocking(true).expect("nonblocking listener");
+    listener
+        .set_nonblocking(true)
+        .expect("nonblocking listener");
     let port = listener.local_addr().expect("local address").port();
     (listener, port)
 }
@@ -74,19 +76,23 @@ fn persistent_response(status: u16, content_type: &str, body: &[u8]) -> Vec<u8> 
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// Where a header field starts in a request head. Field names are sent in lowercase, and a
 /// server has to accept them in any case.
 fn find_field(head: &[u8], name: &[u8]) -> Option<usize> {
-    head.windows(name.len()).position(|window| window.eq_ignore_ascii_case(name))
+    head.windows(name.len())
+        .position(|window| window.eq_ignore_ascii_case(name))
 }
 
 /// True when the request carries the header field `name` (lowercase, without the colon).
 fn has_field(request: &str, name: &str) -> bool {
     request.lines().any(|line| {
-        line.split_once(':').is_some_and(|(field, _)| field.eq_ignore_ascii_case(name))
+        line.split_once(':')
+            .is_some_and(|(field, _)| field.eq_ignore_ascii_case(name))
     })
 }
 
@@ -94,8 +100,11 @@ fn has_field(request: &str, name: &str) -> bool {
 fn content_length(head: &[u8]) -> Option<usize> {
     const FIELD: &[u8] = b"content-length: ";
     let start = find_field(head, FIELD)? + FIELD.len();
-    let digits: Vec<u8> =
-        head[start..].iter().copied().take_while(u8::is_ascii_digit).collect();
+    let digits: Vec<u8> = head[start..]
+        .iter()
+        .copied()
+        .take_while(u8::is_ascii_digit)
+        .collect();
     std::str::from_utf8(&digits).ok()?.parse().ok()
 }
 
@@ -106,7 +115,10 @@ struct Reply {
 
 impl Reply {
     fn now(bytes: Vec<u8>) -> Self {
-        Self { bytes, delay: Duration::ZERO }
+        Self {
+            bytes,
+            delay: Duration::ZERO,
+        }
     }
 
     fn after(bytes: Vec<u8>, delay: Duration) -> Self {
@@ -133,7 +145,12 @@ impl Server {
             let requests = Arc::clone(&requests);
             std::thread::spawn(move || serve(&listener, replies, &stop, &requests))
         };
-        Self { port, stop, requests, worker: Some(worker) }
+        Self {
+            port,
+            stop,
+            requests,
+            worker: Some(worker),
+        }
     }
 
     fn config(&self) -> Config {
@@ -199,7 +216,10 @@ fn serve(
             return;
         };
         let request = receive_request(&mut stream);
-        requests.lock().unwrap_or_else(PoisonError::into_inner).push(request);
+        requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request);
         let until = Instant::now() + reply.delay;
         while Instant::now() < until {
             if stop.load(Ordering::Relaxed) {
@@ -263,7 +283,12 @@ impl PersistentServer {
             let exchanges = Arc::clone(&exchanges);
             std::thread::spawn(move || serve_persistent(&listener, &reply, &stop, &exchanges))
         };
-        Self { port, stop, exchanges, worker: Some(worker) }
+        Self {
+            port,
+            stop,
+            exchanges,
+            worker: Some(worker),
+        }
     }
 
     fn config(&self) -> Config {
@@ -271,7 +296,10 @@ impl PersistentServer {
     }
 
     fn exchanges(&self) -> Vec<Exchange> {
-        self.exchanges.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.exchanges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -312,7 +340,10 @@ fn answer(connection: &mut Connection, reply: &[u8], exchanges: &Mutex<Vec<Excha
         exchanges
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(Exchange { connection: connection.number, request: text(&request) });
+            .push(Exchange {
+                connection: connection.number,
+                request: text(&request),
+            });
         let sent = connection
             .stream
             .set_nonblocking(false)
@@ -430,7 +461,9 @@ impl StreamHandler for ChatHandler {
             self.failed = true;
             return;
         }
-        self.failed = payloads.iter().any(|payload| self.chat.on_data(payload).is_err());
+        self.failed = payloads
+            .iter()
+            .any(|payload| self.chat.on_data(payload).is_err());
     }
 
     fn should_continue(&mut self) -> bool {
@@ -442,9 +475,11 @@ impl StreamHandler for ChatHandler {
 
 #[test]
 fn only_successful_exact_event_stream_media_types_reach_the_body_callback() {
-    for (status, content_type) in
-        [(400, "text/event-stream"), (200, "text/event-stream-evil"), (200, "application/json")]
-    {
+    for (status, content_type) in [
+        (400, "text/event-stream"),
+        (200, "text/event-stream-evil"),
+        (200, "application/json"),
+    ] {
         let server = Server::new(vec![Reply::now(response(status, content_type, EVENT, ""))]);
         let config = server.config();
         let http = client(&config);
@@ -478,7 +513,10 @@ fn informational_headers_and_trailers_cannot_replace_final_response_metadata() {
     assert_eq!(handler.generation.as_deref(), Some("gen-final"));
     assert!(!handler.generation_at_body.is_empty());
     assert!(
-        handler.generation_at_body.iter().all(|seen| seen.as_deref() == Some("gen-final")),
+        handler
+            .generation_at_body
+            .iter()
+            .all(|seen| seen.as_deref() == Some("gen-final")),
         "{:?}",
         handler.generation_at_body
     );
@@ -537,7 +575,12 @@ fn malformed_json_aborts_a_stream_through_its_continuation_check() {
 
 #[test]
 fn progress_reports_do_not_disturb_a_response() {
-    let server = Server::new(vec![Reply::now(response(200, "text/event-stream", EVENT, ""))]);
+    let server = Server::new(vec![Reply::now(response(
+        200,
+        "text/event-stream",
+        EVENT,
+        "",
+    ))]);
     let config = server.config();
     let http = client(&config);
     let mut handler = Recorder::default();
@@ -549,21 +592,34 @@ fn progress_reports_do_not_disturb_a_response() {
 
 #[test]
 fn the_continuation_check_may_stop_a_transfer_with_a_local_error() {
-    let server = Server::new(vec![Reply::now(response(200, "text/event-stream", EVENT, ""))]);
+    let server = Server::new(vec![Reply::now(response(
+        200,
+        "text/event-stream",
+        EVENT,
+        "",
+    ))]);
     let config = server.config();
     let http = client(&config);
-    let mut handler = Recorder { stop_after_body: true, ..Recorder::default() };
+    let mut handler = Recorder {
+        stop_after_body: true,
+        ..Recorder::default()
+    };
     let result = http.post_stream("/chat", b"{}".to_vec(), &mut handler);
     assert!(!handler.body.is_empty());
     assert!(!result.transport_error.is_empty());
-    assert!(!result.transport_error.contains("private"), "{}", result.transport_error);
+    assert!(
+        !result.transport_error.contains("private"),
+        "{}",
+        result.transport_error
+    );
 }
 
 #[test]
 fn non_stream_bodies_and_total_streamed_bytes_have_enforced_limits() {
-    for (limit, content_type) in
-        [(ONE_MIB, "application/json"), (SIXTY_FOUR_MIB, "text/event-stream")]
-    {
+    for (limit, content_type) in [
+        (ONE_MIB, "application/json"),
+        (SIXTY_FOUR_MIB, "text/event-stream"),
+    ] {
         let body = vec![b'a'; limit + 1];
         let server = Server::new(vec![Reply::now(response(200, content_type, &body, ""))]);
         drop(body);
@@ -584,7 +640,10 @@ fn lookup_within_window(replies: Vec<Reply>) -> Result<HttpResponse> {
     let started = Instant::now();
     let result = http.fetch(
         "/generation",
-        GetOptions { auth: Auth::None, retry_404_for: LOOKUP_WINDOW },
+        GetOptions {
+            auth: Auth::None,
+            retry_404_for: LOOKUP_WINDOW,
+        },
     );
     let elapsed = started.elapsed();
     assert!(elapsed < LOOKUP_LIMIT, "{elapsed:?}");
@@ -658,10 +717,17 @@ fn both_post_forms_are_never_retried_and_use_the_exact_user_agent() {
 #[test]
 fn get_error_bodies_are_bounded_and_never_copied_into_diagnostic_text() {
     let body = vec![b'x'; ONE_MIB + 1];
-    let server = Server::new(vec![Reply::now(response(400, "application/json", &body, ""))]);
+    let server = Server::new(vec![Reply::now(response(
+        400,
+        "application/json",
+        &body,
+        "",
+    ))]);
     let config = server.config();
     let http = client(&config);
-    let error = http.get("/models", GetOptions::with_auth(Auth::None)).expect_err("too large");
+    let error = http
+        .get("/models", GetOptions::with_auth(Auth::None))
+        .expect_err("too large");
     assert!(error.message.contains("1048576"), "{}", error.message);
     assert!(!error.message.contains("xxxx"), "{}", error.message);
     let requests = server.requests();
@@ -677,7 +743,9 @@ fn a_get_is_sent_again_after_a_dropped_connection() {
     ]);
     let config = server.config();
     let http = client(&config);
-    let body = http.get("/models", GetOptions::with_auth(Auth::None)).expect("second try");
+    let body = http
+        .get("/models", GetOptions::with_auth(Auth::None))
+        .expect("second try");
     assert_eq!(body, "{}");
     assert_eq!(server.requests().len(), 2);
 }
@@ -690,7 +758,8 @@ fn a_get_is_not_sent_again_after_a_reply_that_is_not_http() {
     ]);
     let config = server.config();
     let http = client(&config);
-    http.get("/models", GetOptions::with_auth(Auth::None)).expect_err("malformed");
+    http.get("/models", GetOptions::with_auth(Auth::None))
+        .expect_err("malformed");
     assert_eq!(server.requests().len(), 1);
 }
 
@@ -699,8 +768,10 @@ fn get_requests_on_one_client_share_a_connection() {
     let server = PersistentServer::new(persistent_response(200, "application/json", b"{}"));
     let config = server.config();
     let http = client(&config);
-    http.fetch("/first", GetOptions::with_auth(Auth::None)).expect("first");
-    http.fetch("/second", GetOptions::with_auth(Auth::None)).expect("second");
+    http.fetch("/first", GetOptions::with_auth(Auth::None))
+        .expect("first");
+    http.fetch("/second", GetOptions::with_auth(Auth::None))
+        .expect("second");
     let exchanges = server.exchanges();
     assert_eq!(exchanges.len(), 2);
     assert_eq!(exchanges[0].connection, exchanges[1].connection);
@@ -712,22 +783,28 @@ fn a_post_opens_its_own_connection_and_a_later_get_opens_no_third_one() {
         let server = PersistentServer::new(persistent_response(200, "application/json", b"{}"));
         let config = server.config();
         let http = client(&config);
-        http.fetch("/before", GetOptions::with_auth(Auth::None)).expect("before");
+        http.fetch("/before", GetOptions::with_auth(Auth::None))
+            .expect("before");
         if stream {
             let result = http.post_stream("/chat", b"{}".to_vec(), &mut Recorder::default());
             assert_eq!(result.status, 200);
             assert_eq!(result.transport_error, "");
         } else {
-            http.post_json("/keys", "{}".to_owned(), Auth::None).expect("JSON POST");
+            http.post_json("/keys", "{}".to_owned(), Auth::None)
+                .expect("JSON POST");
         }
-        http.fetch("/after", GetOptions::with_auth(Auth::None)).expect("after");
+        http.fetch("/after", GetOptions::with_auth(Auth::None))
+            .expect("after");
         let exchanges = server.exchanges();
         assert_eq!(exchanges.len(), 3, "stream {stream}: {exchanges:?}");
         assert!(exchanges[1].request.starts_with("POST "));
         assert_ne!(exchanges[1].connection, exchanges[0].connection);
         assert!(exchanges[2].request.starts_with("GET /after "));
         assert!(!has_field(&exchanges[2].request, "content-length"));
-        assert!(exchanges[2].connection < 2, "stream {stream}: {exchanges:?}");
+        assert!(
+            exchanges[2].connection < 2,
+            "stream {stream}: {exchanges:?}"
+        );
     }
 }
 
@@ -744,7 +821,9 @@ fn a_large_post_is_sent_once_without_an_expect_header_when_the_server_answers_41
             assert_eq!(result.transport_error, "");
         } else {
             let text = String::from_utf8(body.clone()).expect("ASCII body");
-            let error = http.post_json("/keys", text, Auth::None).expect_err("417 is an error");
+            let error = http
+                .post_json("/keys", text, Auth::None)
+                .expect_err("417 is an error");
             assert!(error.message.contains("417"), "{}", error.message);
         }
         let exchanges = server.exchanges();
@@ -759,17 +838,27 @@ fn each_request_on_the_shared_client_starts_from_clean_options() {
     let server = PersistentServer::new(persistent_response(200, "text/event-stream", EVENT));
     let config = server.config();
     let http = client(&config);
-    http.fetch("/keyed", GetOptions::with_auth(Auth::Inference)).expect("keyed");
-    http.fetch("/public", GetOptions::with_auth(Auth::None)).expect("public");
+    http.fetch("/keyed", GetOptions::with_auth(Auth::Inference))
+        .expect("keyed");
+    http.fetch("/public", GetOptions::with_auth(Auth::None))
+        .expect("public");
     // The stream stops itself once its body has arrived, so the server has seen the request.
-    let mut handler = Recorder { stop_after_body: true, ..Recorder::default() };
+    let mut handler = Recorder {
+        stop_after_body: true,
+        ..Recorder::default()
+    };
     let aborted = http.post_stream("/chat", b"{}".to_vec(), &mut handler);
     assert!(!handler.body.is_empty());
     assert!(!aborted.transport_error.is_empty());
-    http.fetch("/after", GetOptions::with_auth(Auth::None)).expect("after");
+    http.fetch("/after", GetOptions::with_auth(Auth::None))
+        .expect("after");
     let exchanges = server.exchanges();
     assert_eq!(exchanges.len(), 4, "{exchanges:?}");
-    assert!(exchanges[0].request.contains("authorization: Bearer test-key\r\n"));
+    assert!(
+        exchanges[0]
+            .request
+            .contains("authorization: Bearer test-key\r\n")
+    );
     assert!(!has_field(&exchanges[1].request, "authorization"));
     assert!(exchanges[2].request.starts_with("POST /chat "));
     assert!(exchanges[3].request.starts_with("GET /after "));
@@ -807,7 +896,10 @@ fn an_interrupt_stops_a_stream_and_a_get_before_anything_is_sent() {
     set_interrupt_for_test(false);
     assert!(streamed.interrupted);
     assert_eq!(streamed.transport_error, "");
-    assert_eq!(fetched.map_err(|error| error.code).err(), Some(Exit::Interrupted));
+    assert_eq!(
+        fetched.map_err(|error| error.code).err(),
+        Some(Exit::Interrupted)
+    );
     assert!(server.requests().is_empty());
 }
 
@@ -829,7 +921,9 @@ fn a_call_interrupted_before_it_starts_sends_nothing() {
 /// held it open after `patience`.
 fn time_until_closed(stream: &mut TcpStream, patience: Duration) -> Option<Duration> {
     let started = Instant::now();
-    stream.set_read_timeout(Some(patience)).expect("read timeout");
+    stream
+        .set_read_timeout(Some(patience))
+        .expect("read timeout");
     let mut rest = [0_u8; 64];
     match stream.read(&mut rest) {
         Ok(0) => Some(started.elapsed()),
@@ -857,7 +951,10 @@ fn accept_with_deadline(listener: &TcpListener) -> TcpStream {
 #[test]
 fn a_call_the_caller_gave_up_on_is_cut_off_while_the_client_is_still_in_use() {
     let (listener, port) = listen();
-    let config = Config { idle_timeout_seconds: 1, ..config_for(port) };
+    let config = Config {
+        idle_timeout_seconds: 1,
+        ..config_for(port)
+    };
     let http = client(&config);
     // The server reads the request and then says nothing.
     let server = std::thread::spawn(move || {
@@ -868,9 +965,16 @@ fn a_call_the_caller_gave_up_on_is_cut_off_while_the_client_is_still_in_use() {
     let result = http.post_stream("/chat", b"{}".to_vec(), &mut Counter::default());
     assert!(result.idle_timeout, "{}", result.transport_error);
     let (request, closed_after) = server.join().expect("the server finishes");
-    assert!(text(&request).starts_with("POST /chat "), "{}", text(&request));
+    assert!(
+        text(&request).starts_with("POST /chat "),
+        "{}",
+        text(&request)
+    );
     // The client object outlives the call, as it does while the cost is being recorded.
-    assert!(closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW), "{closed_after:?}");
+    assert!(
+        closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW),
+        "{closed_after:?}"
+    );
     drop(http);
 }
 
@@ -885,13 +989,24 @@ fn a_lookup_the_caller_gave_up_on_is_closed_when_its_window_ends() {
         let request = receive_request(&mut stream);
         (request, time_until_closed(&mut stream, LOOKUP_LIMIT * 2))
     });
-    let options = GetOptions { auth: Auth::None, retry_404_for: Duration::from_secs(1) };
-    http.fetch("/generation?id=x", options).expect_err("no reply inside the window");
+    let options = GetOptions {
+        auth: Auth::None,
+        retry_404_for: Duration::from_secs(1),
+    };
+    http.fetch("/generation?id=x", options)
+        .expect_err("no reply inside the window");
     let (request, closed_after) = server.join().expect("the server finishes");
-    assert!(text(&request).starts_with("GET /generation"), "{}", text(&request));
+    assert!(
+        text(&request).starts_with("GET /generation"),
+        "{}",
+        text(&request)
+    );
     // Without a limit of its own the transfer would hold the shared connection for the
     // agent's whole backstop, long after the window.
-    assert!(closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW), "{closed_after:?}");
+    assert!(
+        closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW),
+        "{closed_after:?}"
+    );
     drop(http);
 }
 
@@ -913,8 +1028,18 @@ fn an_expired_get_worker_sends_no_request() {
     let http = client(&config);
     let outgoing = get_for_worker_test(&http, Instant::now());
     let (sender, receiver) = sync_channel(EVENT_QUEUE);
-    transfer(http.pooled_agent().expect("pooled agent"), outgoing, &sender);
-    assert!(matches!(receiver.try_recv(), Ok(Event::Failed { retryable: true, .. })));
+    transfer(
+        http.pooled_agent().expect("pooled agent"),
+        outgoing,
+        &sender,
+    );
+    assert!(matches!(
+        receiver.try_recv(),
+        Ok(Event::Failed {
+            retryable: true,
+            ..
+        })
+    ));
     assert!(server.requests().is_empty());
 }
 
@@ -932,7 +1057,11 @@ fn a_get_worker_stops_reading_at_the_first_excess_byte() {
     let mut count = 0;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
-        match worker.events.recv_timeout(remaining).expect("worker finishes") {
+        match worker
+            .events
+            .recv_timeout(remaining)
+            .expect("worker finishes")
+        {
             Event::Head { .. } => {}
             Event::Body(bytes) => count += bytes.len(),
             Event::Done => break,
@@ -949,9 +1078,13 @@ fn a_reply_that_is_not_utf8_is_kept_as_received_and_refused_where_text_is_needed
     let server = Server::new(vec![reply(), reply()]);
     let config = server.config();
     let http = client(&config);
-    let fetched = http.fetch("/models", GetOptions::with_auth(Auth::None)).expect("a reply");
+    let fetched = http
+        .fetch("/models", GetOptions::with_auth(Auth::None))
+        .expect("a reply");
     assert_eq!(fetched.body, body);
-    let error = http.get("/models", GetOptions::with_auth(Auth::None)).expect_err("not text");
+    let error = http
+        .get("/models", GetOptions::with_auth(Auth::None))
+        .expect_err("not text");
     assert_eq!(error.code, Exit::Api);
     assert_eq!(error.message, "GET /models: the response is not UTF-8 text");
 }

@@ -41,7 +41,13 @@ fn malformed_timestamps_and_dates_are_refused() {
         assert_eq!(parse_iso_utc(text), None, "{text}");
     }
     assert_eq!(parse_date("2026-11-08"), Some(days_from_civil(2026, 11, 8)));
-    for text in ["2026-11-08junk", "2026-00-10", "2026-11-31", "2025-02-29", "2026-11-8"] {
+    for text in [
+        "2026-11-08junk",
+        "2026-00-10",
+        "2026-11-31",
+        "2025-02-29",
+        "2026-11-8",
+    ] {
         assert_eq!(parse_date(text), None, "{text}");
     }
     assert_eq!(format_date(days_from_civil(2026, 11, 8) - 8), "2026-10-31");
@@ -73,7 +79,11 @@ fn leap_days_follow_the_gregorian_century_rule() {
 
 #[test]
 fn non_ascii_text_never_reaches_a_slice() {
-    for text in ["2026-10-26T07:33:2\u{e9}", "\u{e9}026-10-26T07:33:20Z", "2026-1\u{e9}-26"] {
+    for text in [
+        "2026-10-26T07:33:2\u{e9}",
+        "\u{e9}026-10-26T07:33:20Z",
+        "2026-1\u{e9}-26",
+    ] {
         assert_eq!(parse_iso_utc(text), None, "{text}");
         assert_eq!(parse_date(text), None, "{text}");
     }

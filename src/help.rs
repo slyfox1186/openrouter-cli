@@ -52,7 +52,10 @@ pub struct HelpStyle {
 
 impl Default for HelpStyle {
     fn default() -> Self {
-        Self { color: false, width: DEFAULT_HELP_WIDTH }
+        Self {
+            color: false,
+            width: DEFAULT_HELP_WIDTH,
+        }
     }
 }
 
@@ -92,7 +95,11 @@ struct Line {
 
 impl Line {
     const fn new(color: bool) -> Self {
-        Self { color, text: String::new(), width: 0 }
+        Self {
+            color,
+            text: String::new(),
+            width: 0,
+        }
     }
 
     fn add(mut self, text: &str, tone: Tone) -> Self {
@@ -164,7 +171,10 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 fn render_paragraph(out: &mut String, text: &str, indent: usize, tone: Tone, style: HelpStyle) {
     let room = style.width.saturating_sub(indent).max(MIN_WRAP_WIDTH);
     for piece in wrap(text, room) {
-        Line::new(style.color).pad_to(indent).add(&piece, tone).emit(out);
+        Line::new(style.color)
+            .pad_to(indent)
+            .add(&piece, tone)
+            .emit(out);
     }
 }
 
@@ -186,11 +196,16 @@ fn option_placeholder(option: &Opt) -> String {
 }
 
 fn positional_name(positional: &Positional) -> String {
-    positional.display.map_or_else(|| placeholder_name(positional.name), str::to_owned)
+    positional
+        .display
+        .map_or_else(|| placeholder_name(positional.name), str::to_owned)
 }
 
 fn has_options(command: &Command) -> bool {
-    command.options.iter().any(|option| option.role != Role::Help && !option.group.is_empty())
+    command
+        .options
+        .iter()
+        .any(|option| option.role != Role::Help && !option.group.is_empty())
 }
 
 fn listed_commands(command: &Command) -> impl DoubleEndedIterator<Item = &Command> {
@@ -206,7 +221,9 @@ fn command_cell(command: &Command, path: &str, color: bool) -> Line {
         cell = cell.plain(" ").add("[OPTIONS]", Tone::Placeholder);
     }
     for positional in &command.positionals {
-        cell = cell.plain(" ").add(&positional_name(positional), Tone::Placeholder);
+        cell = cell
+            .plain(" ")
+            .add(&positional_name(positional), Tone::Placeholder);
     }
     cell
 }
@@ -228,7 +245,9 @@ fn option_cell(option: &Opt, color: bool) -> Line {
         first = false;
     }
     if option.takes_value {
-        cell = cell.plain(" ").add(&option_placeholder(option), Tone::Placeholder);
+        cell = cell
+            .plain(" ")
+            .add(&option_placeholder(option), Tone::Placeholder);
     }
     cell
 }
@@ -236,8 +255,10 @@ fn option_cell(option: &Opt, color: bool) -> Line {
 /// Leaf commands in definition order, each with its path relative to the page; commands that
 /// only group others get no row.
 fn command_rows(command: &Command, color: bool) -> Vec<Row> {
-    let mut stack: Vec<(&Command, String)> =
-        listed_commands(command).rev().map(|child| (child, child.name.to_owned())).collect();
+    let mut stack: Vec<(&Command, String)> = listed_commands(command)
+        .rev()
+        .map(|child| (child, child.name.to_owned()))
+        .collect();
     let mut rows = Vec::new();
     while let Some((next, path)) = stack.pop() {
         if listed_commands(next).next().is_some() {
@@ -245,13 +266,19 @@ fn command_rows(command: &Command, color: bool) -> Vec<Row> {
             stack.extend(children.map(|child| (child, format!("{path} {}", child.name))));
             continue;
         }
-        rows.push(Row { left: command_cell(next, &path, color), description: next.about.clone() });
+        rows.push(Row {
+            left: command_cell(next, &path, color),
+            description: next.about.clone(),
+        });
     }
     rows
 }
 
 fn group_section(command: &Command, group: &str, color: bool) -> Section {
-    let options = command.options.iter().filter(|option| option.group == group);
+    let options = command
+        .options
+        .iter()
+        .filter(|option| option.group == group);
     Section {
         title: group.to_ascii_uppercase(),
         rows: options
@@ -278,8 +305,11 @@ fn sections_of(command: &Command, color: bool) -> Vec<Section> {
             .collect(),
     };
     let mut sections = vec![arguments];
-    let help_group =
-        command.options.iter().find(|option| option.role == Role::Help).map_or("", |help| help.group);
+    let help_group = command
+        .options
+        .iter()
+        .find(|option| option.role == Role::Help)
+        .map_or("", |help| help.group);
     let mut groups: Vec<&str> = Vec::new();
     for option in &command.options {
         if !option.group.is_empty() && option.group != help_group && !groups.contains(&option.group)
@@ -287,8 +317,15 @@ fn sections_of(command: &Command, color: bool) -> Vec<Section> {
             groups.push(option.group);
         }
     }
-    sections.extend(groups.into_iter().map(|group| group_section(command, group, color)));
-    sections.push(Section { title: "COMMANDS".to_owned(), rows: command_rows(command, color) });
+    sections.extend(
+        groups
+            .into_iter()
+            .map(|group| group_section(command, group, color)),
+    );
+    sections.push(Section {
+        title: "COMMANDS".to_owned(),
+        rows: command_rows(command, color),
+    });
     if !help_group.is_empty() {
         sections.push(group_section(command, help_group, color));
     }
@@ -297,18 +334,35 @@ fn sections_of(command: &Command, color: bool) -> Vec<Section> {
 }
 
 fn geometry_of(sections: &[Section], width: usize) -> Geometry {
-    let widths = sections.iter().flat_map(|section| &section.rows).map(|row| row.left.width);
-    let widest = widths.filter(|width| *width <= MAX_LEFT_CELL).max().unwrap_or(0);
+    let widths = sections
+        .iter()
+        .flat_map(|section| &section.rows)
+        .map(|row| row.left.width);
+    let widest = widths
+        .filter(|width| *width <= MAX_LEFT_CELL)
+        .max()
+        .unwrap_or(0);
     let column = PAGE_INDENT + widest + COLUMN_GAP;
     if width < column + MIN_DESCRIPTION_ROOM {
-        return Geometry { width, column: STACKED_INDENT, stacked: true };
+        return Geometry {
+            width,
+            column: STACKED_INDENT,
+            stacked: true,
+        };
     }
-    Geometry { width, column, stacked: false }
+    Geometry {
+        width,
+        column,
+        stacked: false,
+    }
 }
 
 fn render_row(out: &mut String, row: &Row, geometry: &Geometry, color: bool) {
     let mut line = Line::new(color).pad_to(PAGE_INDENT).append(&row.left);
-    let room = geometry.width.saturating_sub(geometry.column).max(MIN_WRAP_WIDTH);
+    let room = geometry
+        .width
+        .saturating_sub(geometry.column)
+        .max(MIN_WRAP_WIDTH);
     let pieces = wrap(&row.description, room);
     let mut remaining = pieces.as_slice();
     let beside = !geometry.stacked && line.width + COLUMN_GAP <= geometry.column;
@@ -318,7 +372,10 @@ fn render_row(out: &mut String, row: &Row, geometry: &Geometry, color: bool) {
     }
     line.emit(out);
     for piece in remaining {
-        Line::new(color).pad_to(geometry.column).plain(piece).emit(out);
+        Line::new(color)
+            .pad_to(geometry.column)
+            .plain(piece)
+            .emit(out);
     }
 }
 
@@ -326,7 +383,10 @@ fn render_usage(out: &mut String, command: &Command, path: &str, color: bool) {
     render_header(out, "USAGE", color);
     let has_commands = listed_commands(command).next().is_some();
     if !command.positionals.is_empty() || !has_commands {
-        Line::new(color).pad_to(PAGE_INDENT).append(&command_cell(command, path, color)).emit(out);
+        Line::new(color)
+            .pad_to(PAGE_INDENT)
+            .append(&command_cell(command, path, color))
+            .emit(out);
     }
     if has_commands {
         Line::new(color)
@@ -350,7 +410,10 @@ fn render_examples(out: &mut String, examples: &[HelpExample], style: HelpStyle)
         }
         render_paragraph(out, &example.caption, PAGE_INDENT, Tone::Caption, style);
         for command in &example.commands {
-            Line::new(style.color).pad_to(EXAMPLE_INDENT).plain(command).emit(out);
+            Line::new(style.color)
+                .pad_to(EXAMPLE_INDENT)
+                .plain(command)
+                .emit(out);
         }
     }
 }
@@ -374,7 +437,9 @@ fn render_command_hint(out: &mut String, path: &str, style: HelpStyle) {
 pub fn help_width(terminal_columns: Option<usize>, columns_env: &str) -> usize {
     let digits = !columns_env.is_empty() && columns_env.bytes().all(|byte| byte.is_ascii_digit());
     let from_env = || columns_env.parse::<usize>().ok().filter(|_| digits);
-    let columns = terminal_columns.filter(|columns| *columns > 0).or_else(from_env);
+    let columns = terminal_columns
+        .filter(|columns| *columns > 0)
+        .or_else(from_env);
     columns
         .filter(|columns| *columns > 0)
         .unwrap_or(DEFAULT_HELP_WIDTH)
@@ -406,8 +471,12 @@ pub fn render_help(
     style: HelpStyle,
 ) -> String {
     let mut out = String::new();
-    let title = content.map(|content| content.title.as_str()).filter(|title| !title.is_empty());
-    Line::new(style.color).add(title.unwrap_or(path), Tone::Title).emit(&mut out);
+    let title = content
+        .map(|content| content.title.as_str())
+        .filter(|title| !title.is_empty());
+    Line::new(style.color)
+        .add(title.unwrap_or(path), Tone::Title)
+        .emit(&mut out);
     render_paragraph(&mut out, &command.about, 0, Tone::Plain, style);
     out.push('\n');
     render_usage(&mut out, command, path, style.color);

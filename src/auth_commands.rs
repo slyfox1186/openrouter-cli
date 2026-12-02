@@ -52,9 +52,15 @@ const fn set_command(kind: KeyKind) -> &'static str {
 /// Trimming in place keeps the key in one buffer, which is wiped in full (up to its capacity)
 /// when released, so no stray copy is left in freed memory.
 fn trim_in_place(text: &mut Vec<u8>) {
-    let end = text.iter().rposition(|byte| !BLANK.contains(byte)).map_or(0, |last| last + 1);
+    let end = text
+        .iter()
+        .rposition(|byte| !BLANK.contains(byte))
+        .map_or(0, |last| last + 1);
     text.truncate(end);
-    let start = text.iter().position(|byte| !BLANK.contains(byte)).unwrap_or(0);
+    let start = text
+        .iter()
+        .position(|byte| !BLANK.contains(byte))
+        .unwrap_or(0);
     text.drain(..start);
 }
 
@@ -62,12 +68,20 @@ fn trim_in_place(text: &mut Vec<u8>) {
 /// key type, so the key's own record decides.
 fn verify_key(config: &Config, kind: KeyKind, key: &SecretString) -> Result<()> {
     let (keys, auth) = match kind {
-        KeyKind::Inference => {
-            (HttpKeys { inference: key.duplicate(), ..HttpKeys::default() }, Auth::Inference)
-        }
-        KeyKind::Management => {
-            (HttpKeys { management: key.duplicate(), ..HttpKeys::default() }, Auth::Management)
-        }
+        KeyKind::Inference => (
+            HttpKeys {
+                inference: key.duplicate(),
+                ..HttpKeys::default()
+            },
+            Auth::Inference,
+        ),
+        KeyKind::Management => (
+            HttpKeys {
+                management: key.duplicate(),
+                ..HttpKeys::default()
+            },
+            Auth::Management,
+        ),
     };
     let response = Http::new(config, keys).fetch("/key", GetOptions::with_auth(auth))?;
     if !http_success(response.status) {
@@ -144,7 +158,10 @@ fn read_hidden_line(kind: KeyKind) -> Result<Vec<u8>> {
             "cannot turn off terminal echo; pipe the key on standard input instead",
         );
     };
-    let prompt = format!("Paste the OpenRouter {} (input is hidden): ", kind_label(kind));
+    let prompt = format!(
+        "Paste the OpenRouter {} (input is hidden): ",
+        kind_label(kind)
+    );
     if !write_stderr(&prompt) {
         return fail(Exit::Config, "cannot write the key prompt");
     }
@@ -206,7 +223,10 @@ fn read_code() -> Result<SecretString> {
     trim_in_place(&mut code);
     let code = SecretString::new(code_text(code));
     if code.is_empty() {
-        return fail(Exit::Usage, "no code was pasted; run `openrouter-cli login` again");
+        return fail(
+            Exit::Usage,
+            "no code was pasted; run `openrouter-cli login` again",
+        );
     }
     Ok(code)
 }
@@ -248,7 +268,11 @@ fn print_minted_key_hint(label: &str, certainly_created: bool) {
     diagnostic(&format!(
         "openrouter-cli: OpenRouter {} the key '{label}'; if https://openrouter.ai/settings/keys \
          lists it, revoke it",
-        if certainly_created { "created" } else { "may have created" }
+        if certainly_created {
+            "created"
+        } else {
+            "may have created"
+        }
     ));
 }
 
@@ -261,7 +285,10 @@ fn precheck_store(config: &Config, kind: KeyKind, replace: bool) -> Result<Creds
             KeyKind::Management => "a Management key",
             KeyKind::Inference => "an API key",
         };
-        return fail(Exit::Refused, format!("{what} is already stored; pass --replace"));
+        return fail(
+            Exit::Refused,
+            format!("{what} is already stored; pass --replace"),
+        );
     }
     Ok(tool)
 }
@@ -315,8 +342,11 @@ pub fn cmd_login(config: &Config, replace: bool) -> i32 {
     // OpenRouter's OAuth guide sends the exchange without an Authorization header, while the
     // generated API reference lists bearer security for it; this follows the guide.
     let http = Http::new(config, HttpKeys::default());
-    let response =
-        http.post_json("/auth/keys", exchange_body(code.expose(), &pkce.verifier), Auth::None);
+    let response = http.post_json(
+        "/auth/keys",
+        exchange_body(code.expose(), &pkce.verifier),
+        Auth::None,
+    );
     drop(code);
     let key = match response {
         Ok(body) => parse_exchange(&body),
@@ -341,7 +371,14 @@ pub fn cmd_login(config: &Config, replace: bool) -> i32 {
     };
 
     let verify = |key: &SecretString| verify_key(config, KeyKind::Inference, key);
-    match store_key(&tool, &config.state_dir, KeyKind::Inference, &key, replace, &verify) {
+    match store_key(
+        &tool,
+        &config.state_dir,
+        KeyKind::Inference,
+        &key,
+        replace,
+        &verify,
+    ) {
         Ok(stored) => warn_if_not_durable(KeyKind::Inference, stored, "openrouter-cli login"),
         Err(error) => {
             let status = report(&error);
@@ -356,7 +393,11 @@ pub fn cmd_login(config: &Config, replace: bool) -> i32 {
 }
 
 pub fn cmd_auth_set(config: &Config, management: bool, replace: bool) -> i32 {
-    let kind = if management { KeyKind::Management } else { KeyKind::Inference };
+    let kind = if management {
+        KeyKind::Management
+    } else {
+        KeyKind::Inference
+    };
     let stored = precheck_store(config, kind, replace).and_then(|tool| {
         let key = read_key(kind)?;
         let verify = |key: &SecretString| verify_key(config, kind, key);
@@ -381,7 +422,10 @@ pub fn cmd_logout(config: &Config, management_only: bool) -> i32 {
         Err(error) => return report(&error),
     };
     for kind in &removed {
-        diagnostic(&format!("openrouter-cli: removed the stored {}", kind_label(*kind)));
+        diagnostic(&format!(
+            "openrouter-cli: removed the stored {}",
+            kind_label(*kind)
+        ));
     }
     if removed.is_empty() {
         diagnostic("openrouter-cli: already logged out");

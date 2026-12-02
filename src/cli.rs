@@ -66,26 +66,61 @@ pub struct ShowFilters {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Invocation {
-    Ask(AskArgs),
-    Find { name: String, refresh: bool },
-    Show { name: String, filters: ShowFilters },
-    Save { alias: String, model_id: String },
-    Remove { alias: String },
+    Ask(Box<AskArgs>),
+    Find {
+        name: String,
+        refresh: bool,
+    },
+    Show {
+        name: String,
+        filters: ShowFilters,
+    },
+    Save {
+        alias: String,
+        model_id: String,
+    },
+    Remove {
+        alias: String,
+    },
     List,
-    Pin { name: String, tags: Vec<String> },
-    Unpin { name: String },
-    GroupAdd { name: String, list: String },
-    GroupRemove { name: String, list: String, list_given: bool },
+    Pin {
+        name: String,
+        tags: Vec<String>,
+    },
+    Unpin {
+        name: String,
+    },
+    GroupAdd {
+        name: String,
+        list: String,
+    },
+    GroupRemove {
+        name: String,
+        list: String,
+        list_given: bool,
+    },
     GroupList,
-    Spend { since: String, resolve: bool },
-    Login { replace: bool },
-    Logout { management: bool },
-    AuthSet { management: bool, replace: bool },
+    Spend {
+        since: String,
+        resolve: bool,
+    },
+    Login {
+        replace: bool,
+    },
+    Logout {
+        management: bool,
+    },
+    AuthSet {
+        management: bool,
+        replace: bool,
+    },
     Status,
     AccountBalance,
     AccountKeys,
     AccountCredits,
-    AccountActivity { days: i32 },
+    AccountActivity {
+        days: i32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,10 +189,12 @@ fn model_commands() -> Vec<Command> {
                 .many()
                 .display("TAG..."),
         ),
-        Command::new("unpin", "Clear a model's saved provider (exit 4 when none is saved)", help)
-            .positional(
-                Positional::new("model", "Alias, id, name, or an id from `list`").required(),
-            ),
+        Command::new(
+            "unpin",
+            "Clear a model's saved provider (exit 4 when none is saved)",
+            help,
+        )
+        .positional(Positional::new("model", "Alias, id, name, or an id from `list`").required()),
     ]
 }
 
@@ -175,16 +212,22 @@ fn question_options() -> Vec<Opt> {
             "Ask every model in a saved group at once; one billed call per member",
         )
         .value_name("NAME"),
-        Opt::value("-f,--file", "File or quoted pattern to attach with line numbers (repeatable)")
-            .repeatable(),
+        Opt::value(
+            "-f,--file",
+            "File or quoted pattern to attach with line numbers (repeatable)",
+        )
+        .repeatable(),
         Opt::value(
             "--role",
             "plain (default) asks as written; review adds reviewer instructions",
         )
         .check(Check::OneOf(&["review", "plain"])),
         Opt::value("-s,--system-prompt", "Extra system prompt text, or @FILE").value_name("TEXT"),
-        Opt::value("-e,--effort", "Reasoning effort: max, xhigh, high, medium, low, minimal, none")
-            .value_name("LEVEL"),
+        Opt::value(
+            "-e,--effort",
+            "Reasoning effort: max, xhigh, high, medium, low, minimal, none",
+        )
+        .value_name("LEVEL"),
         Opt::value(
             "--max-output-tokens",
             format!(
@@ -192,7 +235,10 @@ fn question_options() -> Vec<Opt> {
                  {DEFAULT_MAX_OUTPUT_TOKENS}; `show MODEL` prints the configured budget)"
             ),
         )
-        .check(Check::WholeNumber { min: 1, max: i64::MAX })
+        .check(Check::WholeNumber {
+            min: 1,
+            max: i64::MAX,
+        })
         .value_name("N"),
         Opt::value(
             "-p,--provider",
@@ -231,14 +277,20 @@ pub fn grammar() -> Command {
         "GENERAL",
     )
     .option(
-        Opt::flag("-v,--version", "Show the version and exit").role(Role::Version).group("GENERAL"),
+        Opt::flag("-v,--version", "Show the version and exit")
+            .role(Role::Version)
+            .group("GENERAL"),
     )
-    .positional(Positional::new("query", "The question; - reads it from stdin"));
+    .positional(Positional::new(
+        "query",
+        "The question; - reads it from stdin",
+    ));
     root.options.extend(question_options());
     root.commands.extend(model_commands());
 
-    let mut models =
-        Command::new("models", "Find, inspect and save model ids", help).command_required().unlisted();
+    let mut models = Command::new("models", "Find, inspect and save model ids", help)
+        .command_required()
+        .unlisted();
     models.commands.extend(model_commands());
 
     let group = Command::new(
@@ -271,24 +323,43 @@ pub fn grammar() -> Command {
         .positional(Positional::new("name", "Group name").required())
         .positional(Positional::new("models", "Members separated by commas").display("[MODELS]")),
     )
-    .command(Command::new("list", "Every group and its members (offline)", help));
+    .command(Command::new(
+        "list",
+        "Every group and its members (offline)",
+        help,
+    ));
 
-    let auth = Command::new("auth", "Store an API or Management key you already have", help)
-        .command_required()
-        .command(
-            Command::new(
-                "set",
-                "Store an existing key, read from a hidden prompt or from stdin",
-                help,
-            )
-            .option(Opt::flag("--management", "The key is a Management key"))
-            .option(Opt::flag("--replace", "Replace a stored key of the same kind")),
-        );
+    let auth = Command::new(
+        "auth",
+        "Store an API or Management key you already have",
+        help,
+    )
+    .command_required()
+    .command(
+        Command::new(
+            "set",
+            "Store an existing key, read from a hidden prompt or from stdin",
+            help,
+        )
+        .option(Opt::flag("--management", "The key is a Management key"))
+        .option(Opt::flag(
+            "--replace",
+            "Replace a stored key of the same kind",
+        )),
+    );
 
     let account = Command::new("account", "OpenRouter account information", help)
         .command_required()
-        .command(Command::new("balance", "Usage and limit of the stored API key", help))
-        .command(Command::new("keys", "Every API key (needs a Management key)", help))
+        .command(Command::new(
+            "balance",
+            "Usage and limit of the stored API key",
+            help,
+        ))
+        .command(Command::new(
+            "keys",
+            "Every API key (needs a Management key)",
+            help,
+        ))
         .command(Command::new(
             "credits",
             "Credits bought and used (needs a Management key)",
@@ -302,7 +373,10 @@ pub fn grammar() -> Command {
             )
             .option(
                 Opt::value("--days", "Completed UTC days to show, 1 to 30 (default 30)")
-                    .check(Check::WholeNumber { min: 1, max: MAX_ACTIVITY_DAYS })
+                    .check(Check::WholeNumber {
+                        min: 1,
+                        max: MAX_ACTIVITY_DAYS,
+                    })
                     .value_name("N"),
             ),
         );
@@ -353,7 +427,10 @@ fn note(title: &str, entries: &[(&str, &str)]) -> HelpNoteSection {
 }
 
 fn example(caption: &str, command: &str) -> HelpExample {
-    HelpExample { caption: caption.to_owned(), commands: vec![command.to_owned()] }
+    HelpExample {
+        caption: caption.to_owned(),
+        commands: vec![command.to_owned()],
+    }
 }
 
 /// Example commands are copied verbatim and must fit a 60-column terminal.
@@ -362,7 +439,10 @@ pub fn root_help() -> HelpContent {
     HelpContent {
         title: VERSION_TEXT.to_owned(),
         examples: vec![
-            example("Ask a question", r#"openrouter-cli -m openai/gpt-4o "What is FP8?""#),
+            example(
+                "Ask a question",
+                r#"openrouter-cli -m openai/gpt-4o "What is FP8?""#,
+            ),
             example(
                 "List FP8 endpoints with zero data retention",
                 "openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on",
@@ -381,14 +461,23 @@ pub fn root_help() -> HelpContent {
                         "Place question options before the query. Subcommands use their own \
                          options.",
                     ),
-                    ("--", "Use before a query that starts with - or matches a command name."),
+                    (
+                        "--",
+                        "Use before a query that starts with - or matches a command name.",
+                    ),
                 ],
             ),
             note(
                 "API KEY",
                 &[
-                    ("login", "Sign in and store a key encrypted (systemd 256 or newer)."),
-                    ("OPENROUTER_API_KEY", "Environment variable used when no key is stored."),
+                    (
+                        "login",
+                        "Sign in and store a key encrypted (systemd 256 or newer).",
+                    ),
+                    (
+                        "OPENROUTER_API_KEY",
+                        "Environment variable used when no key is stored.",
+                    ),
                 ],
             ),
             note(
@@ -414,14 +503,23 @@ pub fn root_help() -> HelpContent {
                         "Unsupported variants",
                         ":nitro, :floor, :exacto, :online, :thinking, :extended, :batch",
                     ),
-                    ("Other suffixes", "The text after the last colon selects the provider tag."),
+                    (
+                        "Other suffixes",
+                        "The text after the last colon selects the provider tag.",
+                    ),
                 ],
             ),
             note(
                 "GROUP REQUESTS",
                 &[
-                    ("-g NAME", "Ask all members at once. Each member incurs one billed call."),
-                    ("Output", "Each answer appears under ===== MEMBER ===== as it finishes."),
+                    (
+                        "-g NAME",
+                        "Ask all members at once. Each member incurs one billed call.",
+                    ),
+                    (
+                        "Output",
+                        "Each answer appears under ===== MEMBER ===== as it finishes.",
+                    ),
                     ("--session NAME", "Each member keeps its own history."),
                     ("Follow-up", "Repeat -g and --session. Omit --role and -s."),
                 ],
@@ -436,7 +534,11 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         model: root.value("model"),
         files: root.values("file"),
         role_given: root.given_count("role") > 0,
-        role: if role.is_empty() { "plain".to_owned() } else { role },
+        role: if role.is_empty() {
+            "plain".to_owned()
+        } else {
+            role
+        },
         system: root.value("system-prompt"),
         effort: root.value("effort"),
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
@@ -454,7 +556,9 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
 /// query that happens to be a subcommand name.
 fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
     let command_used = root.child.is_some();
-    let question_used = QUESTION_INPUTS.iter().any(|name| root.given_count(name) > 0);
+    let question_used = QUESTION_INPUTS
+        .iter()
+        .any(|name| root.given_count(name) > 0);
     if command_used && question_used {
         return Err(Refusal::Grammar(
             "question options cannot be combined with a subcommand; put a query that is a \
@@ -484,21 +588,36 @@ fn invocation(root: &Matches<'_>, ask: AskArgs) -> Invocation {
     };
     let since = leaf.value("since");
     match names {
-        ["find"] => Invocation::Find { name: leaf.value("name"), refresh: leaf.flag("refresh") },
+        ["find"] => Invocation::Find {
+            name: leaf.value("name"),
+            refresh: leaf.flag("refresh"),
+        },
         ["show"] => Invocation::Show {
             name: leaf.value("model"),
-            filters: ShowFilters { zdr: leaf.value("zdr"), quantization: leaf.value("quant") },
+            filters: ShowFilters {
+                zdr: leaf.value("zdr"),
+                quantization: leaf.value("quant"),
+            },
         },
-        ["save"] => {
-            Invocation::Save { alias: leaf.value("alias"), model_id: leaf.value("model_id") }
-        }
-        ["remove"] => Invocation::Remove { alias: leaf.value("alias") },
+        ["save"] => Invocation::Save {
+            alias: leaf.value("alias"),
+            model_id: leaf.value("model_id"),
+        },
+        ["remove"] => Invocation::Remove {
+            alias: leaf.value("alias"),
+        },
         ["list"] => Invocation::List,
-        ["pin"] => Invocation::Pin { name: leaf.value("model"), tags: leaf.values("tags") },
-        ["unpin"] => Invocation::Unpin { name: leaf.value("model") },
-        ["group", "add"] => {
-            Invocation::GroupAdd { name: leaf.value("name"), list: leaf.value("models") }
-        }
+        ["pin"] => Invocation::Pin {
+            name: leaf.value("model"),
+            tags: leaf.values("tags"),
+        },
+        ["unpin"] => Invocation::Unpin {
+            name: leaf.value("model"),
+        },
+        ["group", "add"] => Invocation::GroupAdd {
+            name: leaf.value("name"),
+            list: leaf.value("models"),
+        },
         ["group", "remove"] => Invocation::GroupRemove {
             name: leaf.value("name"),
             list: leaf.value("models"),
@@ -506,11 +625,19 @@ fn invocation(root: &Matches<'_>, ask: AskArgs) -> Invocation {
         },
         ["group", "list"] => Invocation::GroupList,
         ["spend"] => Invocation::Spend {
-            since: if since.is_empty() { "all".to_owned() } else { since },
+            since: if since.is_empty() {
+                "all".to_owned()
+            } else {
+                since
+            },
             resolve: leaf.flag("resolve"),
         },
-        ["login"] => Invocation::Login { replace: leaf.flag("replace") },
-        ["logout"] => Invocation::Logout { management: leaf.flag("management") },
+        ["login"] => Invocation::Login {
+            replace: leaf.flag("replace"),
+        },
+        ["logout"] => Invocation::Logout {
+            management: leaf.flag("management"),
+        },
         ["auth", "set"] => Invocation::AuthSet {
             management: leaf.flag("management"),
             replace: leaf.flag("replace"),
@@ -522,7 +649,7 @@ fn invocation(root: &Matches<'_>, ask: AskArgs) -> Invocation {
         ["account", "activity"] => Invocation::AccountActivity {
             days: leaf.value("days").parse().unwrap_or(DEFAULT_ACTIVITY_DAYS),
         },
-        _ => Invocation::Ask(ask),
+        _ => Invocation::Ask(Box::new(ask)),
     }
 }
 
@@ -534,7 +661,12 @@ pub fn parse_command_line(args: Vec<String>) -> Result<CommandLine, Refusal> {
         Ok(Parsed::Help(command, path)) => {
             let content = root_help();
             let content = std::ptr::eq(command, &raw const grammar).then_some(&content);
-            return Ok(CommandLine::Print(render_help(command, &path, content, detect_help_style())));
+            return Ok(CommandLine::Print(render_help(
+                command,
+                &path,
+                content,
+                detect_help_style(),
+            )));
         }
         Ok(Parsed::Version) => return Ok(CommandLine::Print(format!("{VERSION_TEXT}\n"))),
         Err(UsageError(text)) => return Err(Refusal::Syntax(text)),

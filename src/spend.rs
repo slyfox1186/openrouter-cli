@@ -36,11 +36,17 @@ pub fn cmd_spend(config: &Config, since: &str) -> i32 {
         Err(error) => return report(&error),
     };
     if contents.is_empty() {
-        out_line(&format!("no calls logged yet ({})", config.cost_log.display()));
+        out_line(&format!(
+            "no calls logged yet ({})",
+            config.cost_log.display()
+        ));
         return Exit::Ok.code();
     }
     let since_iso = since_cutoff(since);
-    out(&format_spend(&fold_log(&SpendQuery { contents: &contents, since_iso: &since_iso })));
+    out(&format_spend(&fold_log(&SpendQuery {
+        contents: &contents,
+        since_iso: &since_iso,
+    })));
     Exit::Ok.code()
 }
 
@@ -106,7 +112,10 @@ fn resolve_one(
         if error.code == Exit::Interrupted {
             return Err(error);
         }
-        return fail(Exit::Persist, format!("cost log write failed: {}", error.message));
+        return fail(
+            Exit::Persist,
+            format!("cost log write failed: {}", error.message),
+        );
     }
     out_line(&format!(
         "{}  {}  {}",
@@ -128,7 +137,10 @@ pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
         Err(error) => return report(&error),
     };
     let since_iso = since_cutoff(since);
-    let folded = fold_log(&SpendQuery { contents: &contents, since_iso: &since_iso });
+    let folded = fold_log(&SpendQuery {
+        contents: &contents,
+        since_iso: &since_iso,
+    });
     if !folded.corrupt_lines.is_empty() {
         diagnostic(&format!(
             "openrouter-cli: ignored {} corrupt cost-log records",
@@ -144,7 +156,13 @@ pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
         Ok(key) => key,
         Err(error) => return report(&error),
     };
-    let http = Http::new(config, HttpKeys { inference: key, management: SecretString::default() });
+    let http = Http::new(
+        config,
+        HttpKeys {
+            inference: key,
+            management: SecretString::default(),
+        },
+    );
 
     let mut resolved = 0;
     let mut failed = 0;
@@ -168,5 +186,9 @@ pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
         still_unknown.len(),
         candidates.len()
     ));
-    if failed > 0 { Exit::Api.code() } else { Exit::Ok.code() }
+    if failed > 0 {
+        Exit::Api.code()
+    } else {
+        Exit::Ok.code()
+    }
 }

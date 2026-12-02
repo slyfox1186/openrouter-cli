@@ -45,9 +45,9 @@ pub fn parse_model_list(text: &str) -> Result<Vec<String>> {
 /// 32-bit FNV-1a as eight lowercase hex digits.
 #[must_use]
 pub fn fnv1a_hex(text: &str) -> String {
-    let hash = text
-        .bytes()
-        .fold(FNV_OFFSET, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME));
+    let hash = text.bytes().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME)
+    });
     format!("{hash:08x}")
 }
 
@@ -117,7 +117,10 @@ pub fn outcome_of_exit(exit_code: i32) -> MemberOutcome {
         EXIT_NOT_RUNNABLE => MemberState::Crashed,
         _ => MemberState::Failed,
     };
-    MemberOutcome { state, code: exit_code }
+    MemberOutcome {
+        state,
+        code: exit_code,
+    }
 }
 
 /// 8 when the parent was cancelled or any member was interrupted; 1 when any member crashed;
@@ -160,14 +163,17 @@ pub struct ChildResult {
     pub out: Vec<u8>,
 }
 
+type StderrLineCallback<'a> = Box<dyn FnMut(usize, &[u8]) + 'a>;
+type ChildFinishedCallback<'a> = Box<dyn FnMut(usize, &ChildResult) + 'a>;
+
 /// Callbacks the supervisor makes while children run; an absent one is skipped.
 #[derive(Default)]
 pub struct ChildEvents<'a> {
     /// One complete stderr line (without its newline) from child `index`, as it arrives. A
     /// final fragment without a newline is delivered at EOF.
-    pub stderr_line: Option<Box<dyn FnMut(usize, &[u8]) + 'a>>,
+    pub stderr_line: Option<StderrLineCallback<'a>>,
     /// Child `index` has exited and both of its output streams are at EOF.
-    pub finished: Option<Box<dyn FnMut(usize, &ChildResult) + 'a>>,
+    pub finished: Option<ChildFinishedCallback<'a>>,
 }
 
 /// Longer than the 2 s a question child may spend recording an interrupted call's cost.
@@ -183,7 +189,10 @@ pub struct SuperviseOptions<'a> {
 
 impl Default for SuperviseOptions<'_> {
     fn default() -> Self {
-        Self { input: &[], grace: DEFAULT_STOP_GRACE }
+        Self {
+            input: &[],
+            grace: DEFAULT_STOP_GRACE,
+        }
     }
 }
 
@@ -228,7 +237,10 @@ fn nonblocking_pipes(child: &mut Child) -> Option<(ChildStdin, ChildStdout, Chil
 
 fn spawn_child(spec: &ChildSpec) -> Result<Running> {
     let Some((program, arguments)) = spec.argv.split_first() else {
-        return fail(Exit::Config, "cannot start a group member: Invalid argument");
+        return fail(
+            Exit::Config,
+            "cannot start a group member: Invalid argument",
+        );
     };
     let mut child = Command::new(program)
         .args(arguments)
@@ -237,7 +249,10 @@ fn spawn_child(spec: &ChildSpec) -> Result<Running> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| {
-            Error::new(Exit::Config, format!("cannot start {program}: {}", os_message(&error)))
+            Error::new(
+                Exit::Config,
+                format!("cannot start {program}: {}", os_message(&error)),
+            )
         })?;
     let Some((input, output, errors)) = nonblocking_pipes(&mut child) else {
         // Without its pipes a member's answer would be lost after the call was paid for, so
@@ -245,7 +260,10 @@ fn spawn_child(spec: &ChildSpec) -> Result<Running> {
         // before it can send, so nothing has gone out.
         let _ = child.kill();
         let _ = child.wait();
-        return fail(Exit::Config, format!("cannot start {program}: its pipes could not be set up"));
+        return fail(
+            Exit::Config,
+            format!("cannot start {program}: its pipes could not be set up"),
+        );
     };
     Ok(Running {
         input: Some(input),
@@ -299,7 +317,9 @@ impl Running {
 
     fn deliver_lines(&mut self, index: usize, events: &mut ChildEvents<'_>, at_end: bool) {
         let mut start = 0;
-        while let Some(length) = self.pending_line[start..].iter().position(|byte| *byte == b'\n')
+        while let Some(length) = self.pending_line[start..]
+            .iter()
+            .position(|byte| *byte == b'\n')
         {
             if let Some(line) = &mut events.stderr_line {
                 line(index, &self.pending_line[start..start + length]);
@@ -361,7 +381,8 @@ impl Supervisor<'_> {
 
     fn stop_all(&mut self, abandon_io: bool) {
         self.signal_live(Signal::SIGINT);
-        self.kill_at.get_or_insert_with(|| Instant::now() + self.options.grace);
+        self.kill_at
+            .get_or_insert_with(|| Instant::now() + self.options.grace);
         if abandon_io {
             for child in &mut self.running {
                 child.input = None;
@@ -420,7 +441,10 @@ impl Supervisor<'_> {
             self.cancelled = true;
             self.stop_all(false);
         }
-        if self.kill_at.is_some_and(|kill_at| Instant::now() >= kill_at) {
+        if self
+            .kill_at
+            .is_some_and(|kill_at| Instant::now() >= kill_at)
+        {
             self.signal_live(Signal::SIGKILL);
         }
     }

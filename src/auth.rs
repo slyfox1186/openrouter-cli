@@ -42,7 +42,9 @@ pub fn percent_encode(text: &str) -> String {
 
 /// base64url(SHA-256(ASCII bytes of verifier)).
 pub fn pkce_challenge(verifier: &str) -> Result<String> {
-    Ok(base64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref()))
+    Ok(base64url(
+        ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref(),
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +65,10 @@ pub fn new_pkce() -> Result<Pkce> {
     let verifier = base64url(&random);
     random.zeroize();
     let challenge = pkce_challenge(&verifier)?;
-    Ok(Pkce { verifier, challenge })
+    Ok(Pkce {
+        verifier,
+        challenge,
+    })
 }
 
 /// "openrouter-cli-on-HOST-XXXXXXXX": the name OpenRouter gives the key this login creates.

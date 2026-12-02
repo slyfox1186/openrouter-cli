@@ -74,7 +74,10 @@ pub fn resolve_choice_with_aliases(
 ) -> Result<Choice> {
     let split = split_model_choice(value, &catalog.models)?;
     let model = resolve_with_aliases(aliases, catalog, &split.model)?;
-    Ok(Choice { model, tag: split.provider })
+    Ok(Choice {
+        model,
+        tag: split.provider,
+    })
 }
 
 pub fn resolve_choice(config: &Config, catalog: &Catalog, value: &str) -> Result<Choice> {

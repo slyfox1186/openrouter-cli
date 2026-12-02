@@ -34,7 +34,10 @@ const REALISTIC_STREAM: &str = concat!(
 );
 
 fn texts(events: Vec<Vec<u8>>) -> Vec<String> {
-    events.into_iter().map(|event| String::from_utf8(event).unwrap()).collect()
+    events
+        .into_iter()
+        .map(|event| String::from_utf8(event).unwrap())
+        .collect()
 }
 
 fn feed_ok(parser: &mut SseParser, bytes: &[u8]) -> Vec<String> {
@@ -52,7 +55,10 @@ fn feed_failing(parser: &mut SseParser, bytes: &[u8]) -> Vec<String> {
 }
 
 fn feed_all(parser: &mut SseParser, pieces: &[&str]) -> Vec<String> {
-    pieces.iter().flat_map(|piece| feed_ok(parser, piece.as_bytes())).collect()
+    pieces
+        .iter()
+        .flat_map(|piece| feed_ok(parser, piece.as_bytes()))
+        .collect()
 }
 
 fn parse_events(stream: &str) -> Vec<String> {
@@ -130,13 +136,22 @@ fn crlf_and_lone_cr_end_lines() {
 #[test]
 fn cr_at_the_end_of_a_chunk_and_lf_at_the_start_of_the_next_are_one_line_break() {
     let mut parser = SseParser::default();
-    assert_eq!(feed_all(&mut parser, &["data: a\r", "\ndata: b\r", "\n\r", "\n"]), ["a\nb"]);
-    assert_eq!(feed_all(&mut parser, &["data: c\r", "", "\n", "\r", "\n"]), ["c"]);
+    assert_eq!(
+        feed_all(&mut parser, &["data: a\r", "\ndata: b\r", "\n\r", "\n"]),
+        ["a\nb"]
+    );
+    assert_eq!(
+        feed_all(&mut parser, &["data: c\r", "", "\n", "\r", "\n"]),
+        ["c"]
+    );
 }
 
 #[test]
 fn multi_line_data_is_joined_with_lf() {
-    assert_eq!(parse_events("data: one\ndata: two\ndata\n\n"), ["one\ntwo\n"]);
+    assert_eq!(
+        parse_events("data: one\ndata: two\ndata\n\n"),
+        ["one\ntwo\n"]
+    );
 }
 
 #[test]
@@ -191,7 +206,9 @@ fn an_event_larger_than_the_limit_fails() {
 #[test]
 fn the_size_limit_error_names_no_payload() {
     let mut parser = SseParser::new(SMALL_LIMIT);
-    let error = parser.feed(b"data: secret-payload-text", &mut Vec::new()).unwrap_err();
+    let error = parser
+        .feed(b"data: secret-payload-text", &mut Vec::new())
+        .unwrap_err();
     assert_eq!(error.message, "server-sent event exceeds the size limit");
 }
 
@@ -206,10 +223,22 @@ fn done_marks_the_stream_done_and_adds_no_text() {
 #[test]
 fn content_accumulates_across_chunks() {
     let mut chat = ChatStream::default();
-    assert_eq!(apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"ab"}}]}"#), "ab");
+    assert_eq!(
+        apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"ab"}}]}"#),
+        "ab"
+    );
     assert!(apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":null}}]}"#).is_empty());
-    assert!(apply_ok(&mut chat, r#"{"choices":[{"delta":{"reasoning":"hidden"}}]}"#).is_empty());
-    assert_eq!(apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"cd"}}]}"#), "cd");
+    assert!(
+        apply_ok(
+            &mut chat,
+            r#"{"choices":[{"delta":{"reasoning":"hidden"}}]}"#
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"cd"}}]}"#),
+        "cd"
+    );
     assert_eq!(chat.outcome().text, "abcd");
 }
 
@@ -271,7 +300,10 @@ fn fields_of_unexpected_types_are_ignored() {
 
 #[test]
 fn the_first_generation_id_is_kept() {
-    let outcome = apply_all(&[r#"{"id":"gen-1","choices":[]}"#, r#"{"id":"gen-2","choices":[]}"#]);
+    let outcome = apply_all(&[
+        r#"{"id":"gen-1","choices":[]}"#,
+        r#"{"id":"gen-2","choices":[]}"#,
+    ]);
     assert_eq!(outcome.generation_id.as_deref(), Some("gen-1"));
 }
 
@@ -309,7 +341,10 @@ fn an_error_object_blocks_completion_even_with_a_string_code_and_no_message() {
         "[DONE]",
     ]);
     assert_eq!(outcome.error_code, None);
-    assert_eq!(outcome.error_message.as_deref(), Some("OpenRouter reported an error"));
+    assert_eq!(
+        outcome.error_message.as_deref(),
+        Some("OpenRouter reported an error")
+    );
     assert_eq!(outcome.error_type.as_deref(), Some("provider_error"));
     assert!(!stream_complete(&outcome));
 }
@@ -323,19 +358,20 @@ fn stop_without_done_is_not_complete() {
 
 #[test]
 fn empty_text_with_stop_and_done_is_not_complete() {
-    let outcome =
-        apply_all(&[r#"{"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}"#, "[DONE]"]);
+    let outcome = apply_all(&[
+        r#"{"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}"#,
+        "[DONE]",
+    ]);
     assert!(outcome.done);
     assert!(!stream_complete(&outcome));
 }
 
 #[test]
 fn length_finish_with_done_is_not_complete() {
-    let outcome =
-        apply_all(&[
-            r#"{"choices":[{"delta":{"content":"a"},"finish_reason":"length"}]}"#,
-            "[DONE]",
-        ]);
+    let outcome = apply_all(&[
+        r#"{"choices":[{"delta":{"content":"a"},"finish_reason":"length"}]}"#,
+        "[DONE]",
+    ]);
     assert!(!stream_complete(&outcome));
 }
 
@@ -368,7 +404,9 @@ fn invalid_json_payload_fails_without_echoing_it() {
 #[test]
 fn a_payload_that_is_not_utf8_is_invalid_json() {
     let mut chat = ChatStream::default();
-    let error = chat.on_data(b"{\"choices\":[{\"delta\":{\"content\":\"\xff\"}}]}").unwrap_err();
+    let error = chat
+        .on_data(b"{\"choices\":[{\"delta\":{\"content\":\"\xff\"}}]}")
+        .unwrap_err();
     assert_eq!(error.code, Exit::Api);
     assert_eq!(error.message, "invalid JSON object in stream");
     assert!(chat.outcome().text.is_empty());
@@ -421,27 +459,36 @@ fn provider_error_types_are_replaced_with_a_local_classification() {
         r"line\nbreak",
         r"\u00e9t\u00e9",
     ] {
-        assert_eq!(error_type_of(escaped).as_deref(), Some("provider_error"), "{escaped}");
+        assert_eq!(
+            error_type_of(escaped).as_deref(),
+            Some("provider_error"),
+            "{escaped}"
+        );
     }
 }
 
 #[test]
 fn error_types_shaped_like_known_keys_are_rejected() {
     let openrouter_key = format!("sk-or-v1-{}", "a".repeat(MAX_ERROR_TYPE_LENGTH));
-    for escaped in [&openrouter_key, "sk-ant-api03-0123456789abcdefghij", "AKIA0123456789ABCDEF"]
-    {
-        assert_eq!(error_type_of(escaped).as_deref(), Some("provider_error"), "{escaped}");
+    for escaped in [
+        &openrouter_key,
+        "sk-ant-api03-0123456789abcdefghij",
+        "AKIA0123456789ABCDEF",
+    ] {
+        assert_eq!(
+            error_type_of(escaped).as_deref(),
+            Some("provider_error"),
+            "{escaped}"
+        );
     }
 }
 
 #[test]
 fn a_mid_stream_error_type_is_sanitized() {
-    let outcome = apply_all(&[
-        concat!(
-            r#"{"error":{"code":500,"message":"x","metadata":{"error_type":"bad\u0007type"}},"#,
-            r#""choices":[]}"#,
-        ),
-    ]);
+    let outcome = apply_all(&[concat!(
+        r#"{"error":{"code":500,"message":"x","metadata":{"error_type":"bad\u0007type"}},"#,
+        r#""choices":[]}"#,
+    )]);
     assert_eq!(outcome.error_type.as_deref(), Some("provider_error"));
 }
 
@@ -521,7 +568,10 @@ fn events_completed_before_a_bad_byte_in_the_same_slice_are_still_returned() {
 #[test]
 fn nothing_after_done_changes_the_outcome() {
     let mut chat = ChatStream::default();
-    apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]}"#);
+    apply_ok(
+        &mut chat,
+        r#"{"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]}"#,
+    );
     apply_ok(&mut chat, "[DONE]");
     assert!(apply_ok(&mut chat, r#"{"choices":[{"delta":{"content":"late"}}]}"#).is_empty());
     apply_ok(&mut chat, r#"{"error":{"code":500,"message":"late"}}"#);
@@ -537,14 +587,20 @@ fn the_first_errors_code_and_message_survive_a_later_error() {
         r#"{"error":{"code":503,"message":"No route"},"choices":[]}"#,
     ]);
     assert_eq!(outcome.error_code.as_deref(), Some("429"));
-    assert_eq!(outcome.error_message.as_deref(), Some("Rate limit exceeded"));
+    assert_eq!(
+        outcome.error_message.as_deref(),
+        Some("Rate limit exceeded")
+    );
 }
 
 #[test]
 fn an_error_without_a_message_gets_a_fallback() {
     let mut outcome = StreamOutcome::default();
     assert!(parse_error_body(r#"{"error":{"code":502}}"#, &mut outcome));
-    assert_eq!(outcome.error_message.as_deref(), Some("OpenRouter reported an error"));
+    assert_eq!(
+        outcome.error_message.as_deref(),
+        Some("OpenRouter reported an error")
+    );
     assert_eq!(outcome.error_type.as_deref(), Some("provider_error"));
 }
 

@@ -112,7 +112,11 @@ impl StreamProgress {
             return Some(format!("{seconds}s, waiting for the response stream"));
         }
         let Some(last_text) = self.last_text else {
-            let hidden = if self.reasoning_excluded { " (reasoning is not shown)" } else { "" };
+            let hidden = if self.reasoning_excluded {
+                " (reasoning is not shown)"
+            } else {
+                ""
+            };
             return Some(format!(
                 "{seconds}s, no answer text yet{hidden}, {} bytes received",
                 self.received
@@ -150,7 +154,11 @@ pub struct AnswerSpacing {
 impl AnswerSpacing {
     #[must_use]
     pub const fn new(shared_destination: bool) -> Self {
-        Self { shared: shared_destination, mid_line: false, last: Last::Nothing }
+        Self {
+            shared: shared_destination,
+            mid_line: false,
+            last: Last::Nothing,
+        }
     }
 
     /// Call before writing a status line. After answer text this ends an unfinished line and
@@ -173,7 +181,11 @@ impl AnswerSpacing {
         let after_status = self.last == Last::Status;
         self.last = Last::Answer;
         self.mid_line = !text.ends_with('\n');
-        if self.shared && after_status { "\n" } else { "" }
+        if self.shared && after_status {
+            "\n"
+        } else {
+            ""
+        }
     }
 
     /// The caller ended the answer's last line itself, as it does when the answer is complete.

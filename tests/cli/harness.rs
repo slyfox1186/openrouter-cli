@@ -103,9 +103,15 @@ impl Default for Checks {
 
 impl Drop for Checks {
     fn drop(&mut self) {
-        let failures = FAILURES.with(|failures| failures.borrow_mut().take()).unwrap_or_default();
+        let failures = FAILURES
+            .with(|failures| failures.borrow_mut().take())
+            .unwrap_or_default();
         if !failures.is_empty() && !thread::panicking() {
-            panic!("{} check(s) failed:\n{}", failures.len(), failures.join("\n"));
+            panic!(
+                "{} check(s) failed:\n{}",
+                failures.len(),
+                failures.join("\n")
+            );
         }
     }
 }
@@ -206,7 +212,9 @@ pub fn bearer(key: &str) -> String {
 
 /// The file's text, or "" when it cannot be read.
 pub fn read_text(path: &Path) -> String {
-    fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+    fs::read(path)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default()
 }
 
 pub fn write_text(path: &Path, text: &str) {
@@ -232,12 +240,17 @@ pub fn lines_of(text: &str) -> Vec<String> {
 
 /// The first line starting with prefix, or an empty string.
 pub fn line_starting(text: &str, prefix: &str) -> String {
-    text.split_terminator('\n').find(|line| line.starts_with(prefix)).unwrap_or_default().to_owned()
+    text.split_terminator('\n')
+        .find(|line| line.starts_with(prefix))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The member `key` of a JSON object; panics when it is absent.
 pub fn at<'a>(object: &'a Value, key: &str) -> &'a Value {
-    object.get(key).unwrap_or_else(|| panic!("no {key:?} in {object}"))
+    object
+        .get(key)
+        .unwrap_or_else(|| panic!("no {key:?} in {object}"))
 }
 
 /// The string member `key` of a JSON object; panics when it is absent or not a string.
@@ -263,7 +276,10 @@ pub fn offset_param(request: &RecordedRequest) -> i64 {
 }
 
 pub fn data_reply(data: &Value) -> Reply {
-    Reply { status: HTTP_OK, body: json!({"data": data}).to_string() }
+    Reply {
+        status: HTTP_OK,
+        body: json!({"data": data}).to_string(),
+    }
 }
 
 /// A full members page of people other than the key's creator.
@@ -271,7 +287,10 @@ pub fn other_members(offset: usize, count: usize) -> Value {
     Value::Array(
         (offset..offset + count)
             .map(|number| {
-                mock::member(&format!("user_other_{number}"), &format!("other{number}@example.com"))
+                mock::member(
+                    &format!("user_other_{number}"),
+                    &format!("other{number}@example.com"),
+                )
             })
             .collect(),
     )
@@ -302,7 +321,11 @@ pub fn log_unpriced_call(sandbox: &Sandbox, call_id: &str, generation: &str) {
         CostLog, GenerationInfo, PendingInfo, ResultInfo, generation_record, pending_record,
         result_record,
     };
-    let log_dir = sandbox.cost_log().parent().map(Path::to_path_buf).unwrap_or_default();
+    let log_dir = sandbox
+        .cost_log()
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     make_private_dir(&log_dir);
     let ledger = CostLog::new(sandbox.cost_log(), log_dir.join("costs.lock"));
     let pending = PendingInfo {
@@ -325,11 +348,21 @@ pub fn log_unpriced_call(sandbox: &Sandbox, call_id: &str, generation: &str) {
         outcome: "complete".to_owned(),
         ..ResultInfo::default()
     };
-    ledger.append(&pending_record(&pending), None).expect("append pending record");
     ledger
-        .append(&generation_record(&GenerationInfo { call_id, generation_id: generation }), None)
+        .append(&pending_record(&pending), None)
+        .expect("append pending record");
+    ledger
+        .append(
+            &generation_record(&GenerationInfo {
+                call_id,
+                generation_id: generation,
+            }),
+            None,
+        )
         .expect("append generation record");
-    ledger.append(&result_record(&result), None).expect("append result record");
+    ledger
+        .append(&result_record(&result), None)
+        .expect("append result record");
 }
 
 /// Help descriptions wrap at the terminal width; joining the lines lets a check match a
@@ -366,8 +399,12 @@ pub fn strip_escapes(text: &str) -> String {
 
 /// Opens `path` with `flags` (and close-on-exec), creating it owner-only when asked to.
 pub fn open_fd(path: &Path, flags: OFlag) -> OwnedFd {
-    nix::fcntl::open(path, flags | OFlag::O_CLOEXEC, Mode::from_bits_truncate(PRIVATE_FILE_MODE))
-        .unwrap_or_else(|error| panic!("open {}: {error}", path.display()))
+    nix::fcntl::open(
+        path,
+        flags | OFlag::O_CLOEXEC,
+        Mode::from_bits_truncate(PRIVATE_FILE_MODE),
+    )
+    .unwrap_or_else(|error| panic!("open {}: {error}", path.display()))
 }
 
 /// An exclusive `flock` on `path`, taken without waiting and held until the value is dropped.
@@ -403,7 +440,9 @@ pub fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
 pub fn with_label_token(login: &RunResult) -> String {
     const LABEL_FIELD: &str = "key_label=";
     let plain_out = strip_escapes(&login.out);
-    let start = plain_out.find(LABEL_FIELD).expect("the login output names a key label");
+    let start = plain_out
+        .find(LABEL_FIELD)
+        .expect("the login output names a key label");
     let value_start = start + LABEL_FIELD.len();
     let value_end = plain_out[value_start..]
         .find(['&', '\n'])
@@ -421,11 +460,17 @@ pub fn key_variable(key: &str) -> String {
 }
 
 pub fn asked_for_endpoints(server: &MockServer) -> bool {
-    server.requests().iter().any(|request| request.path.ends_with("/endpoints"))
+    server
+        .requests()
+        .iter()
+        .any(|request| request.path.ends_with("/endpoints"))
 }
 
 pub fn only_of(body: &Value) -> String {
-    match body.get("provider").and_then(|provider| provider.get("only")) {
+    match body
+        .get("provider")
+        .and_then(|provider| provider.get("only"))
+    {
         Some(only) => only.to_string(),
         None => "none".to_owned(),
     }
@@ -442,8 +487,11 @@ pub fn member_block(typed: &str, id: &str) -> String {
 }
 
 pub fn posted_models(server: &MockServer) -> Vec<String> {
-    let mut models: Vec<String> =
-        server.posts().iter().map(|body| text_at(body, "model")).collect();
+    let mut models: Vec<String> = server
+        .posts()
+        .iter()
+        .map(|body| text_at(body, "model"))
+        .collect();
     models.sort();
     models
 }
@@ -471,13 +519,19 @@ impl Child {
     /// Exit status, or 128 + signal number for a process killed by a signal. Panics when the
     /// process has not exited within `CHILD_TIME_LIMIT`.
     pub fn wait(&mut self) -> i32 {
-        let process = self.process.as_mut().expect("the child was already waited for");
+        let process = self
+            .process
+            .as_mut()
+            .expect("the child was already waited for");
         let deadline = Instant::now() + CHILD_TIME_LIMIT;
         let status = loop {
             if let Some(status) = process.try_wait().expect("waitpid") {
                 break status;
             }
-            assert!(Instant::now() < deadline, "openrouter-cli did not exit in time");
+            assert!(
+                Instant::now() < deadline,
+                "openrouter-cli did not exit in time"
+            );
             thread::sleep(POLL_INTERVAL);
         };
         self.process = None;
@@ -574,7 +628,10 @@ impl Launch {
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        Self { args: argv(args), ..Self::default() }
+        Self {
+            args: argv(args),
+            ..Self::default()
+        }
     }
 }
 
@@ -608,8 +665,16 @@ impl Sandbox {
     }
 
     fn with_layout(port: u16, legacy: bool) -> Self {
-        let root = tempfile::Builder::new().prefix("orcli-it-").tempdir().expect("temporary root");
-        let sandbox = Self { root, port, legacy, runs: AtomicU32::new(0) };
+        let root = tempfile::Builder::new()
+            .prefix("orcli-it-")
+            .tempdir()
+            .expect("temporary root");
+        let sandbox = Self {
+            root,
+            port,
+            legacy,
+            runs: AtomicU32::new(0),
+        };
         for dir in [
             sandbox.home(),
             sandbox.project(),
@@ -655,14 +720,21 @@ impl Sandbox {
     }
 
     pub fn settings_file(&self) -> PathBuf {
-        if self.legacy { self.project().join(".env") } else { self.config_dir().join("config.env") }
+        if self.legacy {
+            self.project().join(".env")
+        } else {
+            self.config_dir().join("config.env")
+        }
     }
 
     pub fn state_dir(&self) -> PathBuf {
         if self.legacy {
             self.project().join("state")
         } else {
-            self.home().join(".local").join("state").join("openrouter-cli")
+            self.home()
+                .join(".local")
+                .join("state")
+                .join("openrouter-cli")
         }
     }
 
@@ -671,11 +743,17 @@ impl Sandbox {
     }
 
     pub fn management_credential(&self) -> PathBuf {
-        self.state_dir().join("credentials").join("management-key.cred")
+        self.state_dir()
+            .join("credentials")
+            .join("management-key.cred")
     }
 
     pub fn cost_log(&self) -> PathBuf {
-        self.home().join(".local").join("state").join("openrouter-cli").join("costs.jsonl")
+        self.home()
+            .join(".local")
+            .join("state")
+            .join("openrouter-cli")
+            .join("costs.jsonl")
     }
 
     /// The settings every test needs, followed by extra_lines.
@@ -728,7 +806,11 @@ impl Sandbox {
             }
         };
         let err_file: OwnedFd = if launch.failed_stderr {
-            OpenOptions::new().write(true).open("/dev/full").expect("open /dev/full").into()
+            OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .expect("open /dev/full")
+                .into()
         } else {
             create_private(&err_path).into()
         };
@@ -766,7 +848,10 @@ impl Sandbox {
             command.env("OPENROUTER_CLI_HOME", self.project());
         }
         if launch.creds_tool {
-            command.env("PATH", format!("{}:/usr/bin:/bin", self.tools_bin().display()));
+            command.env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", self.tools_bin().display()),
+            );
         } else {
             command.env("PATH", self.empty_bin());
         }
@@ -785,14 +870,26 @@ impl Sandbox {
             .spawn()
             .unwrap_or_else(|error| panic!("start {}: {error}", BINARY.display()));
         let pid = i32::try_from(process.id()).expect("process id fits a pid");
-        Child { process: Some(process), pid, out: out_path, err: err_path }
+        Child {
+            process: Some(process),
+            pid,
+            out: out_path,
+            err: err_path,
+        }
     }
 
     pub fn run_with(&self, launch: Launch) -> RunResult {
-        assert!(launch.stdout_descriptor.is_none(), "run_with captures stdout itself");
+        assert!(
+            launch.stdout_descriptor.is_none(),
+            "run_with captures stdout itself"
+        );
         let mut child = self.spawn(launch);
         let code = child.wait();
-        RunResult { code, out: child.out(), err: child.err() }
+        RunResult {
+            code,
+            out: child.out(),
+            err: child.err(),
+        }
     }
 
     pub fn run<I, S>(&self, args: I) -> RunResult
@@ -807,7 +904,11 @@ impl Sandbox {
     pub fn auth_set(&self, key: &str, flags: &[&str]) -> RunResult {
         let mut args = argv(["auth", "set"]);
         args.extend(argv(flags.iter().copied()));
-        self.run_with(Launch { args, stdin_text: Some(format!("{key}\n")), ..Launch::default() })
+        self.run_with(Launch {
+            args,
+            stdin_text: Some(format!("{key}\n")),
+            ..Launch::default()
+        })
     }
 
     pub fn store_api_key(&self) {
@@ -841,7 +942,12 @@ impl Sandbox {
 
     pub fn answer_files(&self) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = fs::read_dir(self.state_dir().join("answers"))
-            .map(|entries| entries.filter_map(Result::ok).map(|entry| entry.path()).collect())
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .collect()
+            })
             .unwrap_or_default();
         files.sort();
         files
@@ -857,5 +963,6 @@ impl Sandbox {
 /// Writes all of `text` to `fd`, for a test that feeds a pipe or FIFO it holds open.
 pub fn write_all_to(fd: &OwnedFd, text: &str) {
     let mut file = File::from(fd.try_clone().expect("duplicate descriptor"));
-    file.write_all(text.as_bytes()).expect("write to descriptor");
+    file.write_all(text.as_bytes())
+        .expect("write to descriptor");
 }

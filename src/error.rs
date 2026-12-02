@@ -38,7 +38,10 @@ pub struct Error {
 
 impl Error {
     pub fn new(code: Exit, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self {
+            code,
+            message: message.into(),
+        }
     }
 }
 

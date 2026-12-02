@@ -31,7 +31,13 @@ fn ask(args: &crate::cli::AskArgs, config: &Config) -> i32 {
         Ok(key) => key,
         Err(error) => return report(&error),
     };
-    let http = Http::new(config, HttpKeys { inference: key, management: SecretString::default() });
+    let http = Http::new(
+        config,
+        HttpKeys {
+            inference: key,
+            management: SecretString::default(),
+        },
+    );
     if args.group.is_empty() {
         return cmd_ask(args, config, &http);
     }
@@ -43,7 +49,10 @@ fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
     // login are how keys move out of the settings file, logout is how stored keys are removed.
     match invocation {
         Invocation::Login { replace } => return cmd_login(config, *replace),
-        Invocation::AuthSet { management, replace } => {
+        Invocation::AuthSet {
+            management,
+            replace,
+        } => {
             return cmd_auth_set(config, *management, *replace);
         }
         Invocation::Logout { management } => return cmd_logout(config, *management),
@@ -65,8 +74,14 @@ fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
         Invocation::AccountKeys => cmd_account_keys(config),
         Invocation::AccountCredits => cmd_account_credits(config),
         Invocation::AccountActivity { days } => cmd_account_activity(config, *days),
-        Invocation::Spend { since, resolve: true } => cmd_spend_resolve(config, since),
-        Invocation::Spend { since, resolve: false } => cmd_spend(config, since),
+        Invocation::Spend {
+            since,
+            resolve: true,
+        } => cmd_spend_resolve(config, since),
+        Invocation::Spend {
+            since,
+            resolve: false,
+        } => cmd_spend(config, since),
         Invocation::Find { name, refresh } => {
             finish(model_commands::find(config, &public(), name, *refresh))
         }
@@ -78,14 +93,22 @@ fn dispatch(invocation: &Invocation, config: &Config) -> i32 {
         }
         Invocation::Remove { alias } => finish(model_commands::remove(config, alias)),
         Invocation::List => finish(model_commands::list(config)),
-        Invocation::Pin { name, tags } => finish(model_commands::pin(config, &public(), name, tags)),
+        Invocation::Pin { name, tags } => {
+            finish(model_commands::pin(config, &public(), name, tags))
+        }
         Invocation::Unpin { name } => finish(model_commands::unpin(config, &public(), name)),
         Invocation::GroupAdd { name, list } => {
             finish(group_commands::add(config, &public(), name, list))
         }
-        Invocation::GroupRemove { name, list, list_given } => {
-            finish(group_commands::remove(config, name, list_given.then_some(list.as_str())))
-        }
+        Invocation::GroupRemove {
+            name,
+            list,
+            list_given,
+        } => finish(group_commands::remove(
+            config,
+            name,
+            list_given.then_some(list.as_str()),
+        )),
         Invocation::GroupList => finish(group_commands::list(config)),
         Invocation::Ask(args) => ask(args, config),
     }
@@ -108,7 +131,10 @@ fn text_arguments(args: Vec<OsString>) -> Result<Vec<String>> {
         .map(|(index, arg)| {
             arg.into_string().map_err(|_| {
                 let place = index + 1;
-                Error::new(Exit::Usage, format!("argument {place} is not valid UTF-8 text"))
+                Error::new(
+                    Exit::Usage,
+                    format!("argument {place} is not valid UTF-8 text"),
+                )
             })
         })
         .collect()
@@ -116,7 +142,9 @@ fn text_arguments(args: Vec<OsString>) -> Result<Vec<String>> {
 
 /// A directory named by the environment, with exactly the bytes it was given.
 fn environment_path(name: &str) -> PathBuf {
-    std::env::var_os(name).map(PathBuf::from).unwrap_or_default()
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .unwrap_or_default()
 }
 
 /// Runs the command line `args` (without the program name) and returns the exit status.

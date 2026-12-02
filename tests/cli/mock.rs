@@ -354,7 +354,11 @@ impl MockServer {
         });
         let accepting = Arc::clone(&shared);
         let listener = thread::spawn(move || accept_loop(&accepting, &socket));
-        Self { shared, address, listener: Some(listener) }
+        Self {
+            shared,
+            address,
+            listener: Some(listener),
+        }
     }
 
     pub fn port(&self) -> u16 {
@@ -367,7 +371,10 @@ impl MockServer {
 
     /// The scenario for chat requests naming model_id, overriding set_scenario for them.
     pub fn set_model_scenario(&self, model_id: &str, scenario: Scenario) {
-        self.shared.state().model_scenarios.insert(model_id.to_owned(), scenario);
+        self.shared
+            .state()
+            .model_scenarios
+            .insert(model_id.to_owned(), scenario);
     }
 
     /// Streams send only keepalives until this many chat requests have arrived, so a test
@@ -394,12 +401,18 @@ impl MockServer {
     where
         F: Fn(&RecordedRequest) -> Reply + Send + Sync + 'static,
     {
-        self.shared.state().routes.insert(path.to_owned(), Arc::new(responder));
+        self.shared
+            .state()
+            .routes
+            .insert(path.to_owned(), Arc::new(responder));
     }
 
     /// The same, with a responder already shared (for example one taken from a table).
     pub fn set_route_shared(&self, path: &str, responder: Responder) {
-        self.shared.state().routes.insert(path.to_owned(), responder);
+        self.shared
+            .state()
+            .routes
+            .insert(path.to_owned(), responder);
     }
 
     pub fn release_gate(&self) {
@@ -412,7 +425,12 @@ impl MockServer {
 
     pub fn requests_to(&self, path: &str) -> Vec<RecordedRequest> {
         let state = self.shared.state();
-        state.requests.iter().filter(|request| request.path == path).cloned().collect()
+        state
+            .requests
+            .iter()
+            .filter(|request| request.path == path)
+            .cloned()
+            .collect()
     }
 
     /// POST /chat/completions
@@ -439,7 +457,10 @@ impl MockServer {
 
     /// Of the last completion POST.
     pub fn last_authorization(&self) -> String {
-        self.requests_to(CHAT_PATH).pop().map(|request| request.authorization).unwrap_or_default()
+        self.requests_to(CHAT_PATH)
+            .pop()
+            .map(|request| request.authorization)
+            .unwrap_or_default()
     }
 
     pub fn last_generation_id(&self) -> String {
@@ -522,7 +543,9 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Head> {
         if total > MAX_HEAD_BYTES {
             return None;
         }
-        let text = String::from_utf8_lossy(&line).trim_end_matches(['\r', '\n']).to_owned();
+        let text = String::from_utf8_lossy(&line)
+            .trim_end_matches(['\r', '\n'])
+            .to_owned();
         if text.is_empty() {
             if lines.is_empty() {
                 continue;
@@ -541,7 +564,12 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Head> {
         .filter_map(|line| line.split_once(':'))
         .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
         .collect();
-    Some(Head { method, target, version, headers })
+    Some(Head {
+        method,
+        target,
+        version,
+        headers,
+    })
 }
 
 fn read_chunked(reader: &mut BufReader<TcpStream>) -> Option<Vec<u8>> {
@@ -583,7 +611,9 @@ fn read_body(reader: &mut BufReader<TcpStream>, headers: &[(String, String)]) ->
 }
 
 fn hex_value(byte: u8) -> Option<u8> {
-    char::from(byte).to_digit(16).and_then(|digit| u8::try_from(digit).ok())
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|digit| u8::try_from(digit).ok())
 }
 
 fn percent_decode(text: &str, plus_is_space: bool) -> String {
@@ -601,7 +631,11 @@ fn percent_decode(text: &str, plus_is_space: bool) -> String {
             index += 3;
             continue;
         }
-        decoded.push(if plus_is_space && byte == b'+' { b' ' } else { byte });
+        decoded.push(if plus_is_space && byte == b'+' {
+            b' '
+        } else {
+            byte
+        });
         index += 1;
     }
     String::from_utf8_lossy(&decoded).into_owned()
@@ -676,7 +710,11 @@ fn serve_requests(shared: &Arc<Shared>, reader: &mut BufReader<TcpStream>, write
         let Some(head) = read_head(reader) else {
             return;
         };
-        if reader.get_ref().set_read_timeout(Some(REQUEST_READ_TIMEOUT)).is_err() {
+        if reader
+            .get_ref()
+            .set_read_timeout(Some(REQUEST_READ_TIMEOUT))
+            .is_err()
+        {
             return;
         }
         let expects_continue = header_in(&head.headers, "Expect")
@@ -704,11 +742,17 @@ fn handle(
     writer: &mut TcpStream,
     keep_alive: bool,
 ) -> bool {
-    let (raw_path, query) = head.target.split_once('?').unwrap_or((head.target.as_str(), ""));
+    let (raw_path, query) = head
+        .target
+        .split_once('?')
+        .unwrap_or((head.target.as_str(), ""));
     let path = percent_decode(raw_path, false);
     let routed = (head.method == "GET" || head.method == "POST") && path.starts_with("/api/v1/");
     if !routed {
-        let reply = Reply { status: HTTP_NOT_FOUND, body: String::new() };
+        let reply = Reply {
+            status: HTTP_NOT_FOUND,
+            body: String::new(),
+        };
         return write_reply(writer, &reply, keep_alive);
     }
     let recorded = RecordedRequest {
@@ -716,7 +760,9 @@ fn handle(
         path: path[API_PREFIX.len()..].to_owned(),
         params: parse_query(query),
         headers: head.headers.clone(),
-        authorization: header_in(&head.headers, "Authorization").unwrap_or_default().to_owned(),
+        authorization: header_in(&head.headers, "Authorization")
+            .unwrap_or_default()
+            .to_owned(),
         body: String::from_utf8_lossy(&body).into_owned(),
     };
     let responder = {
@@ -752,7 +798,10 @@ fn owned(events: &[&str]) -> Vec<String> {
 fn large_events() -> Vec<String> {
     let mut events = vec![PROCESSING.to_owned()];
     let chunk = content_chunk(&"x".repeat(LARGE_CHUNK_BYTES));
-    events.extend(std::iter::repeat_n(chunk, LARGE_ANSWER_BYTES.div_ceil(LARGE_CHUNK_BYTES)));
+    events.extend(std::iter::repeat_n(
+        chunk,
+        LARGE_ANSWER_BYTES.div_ceil(LARGE_CHUNK_BYTES),
+    ));
     events.extend(owned(&[STOP_CHUNK, USAGE_CHUNK, DONE_EVENT]));
     events
 }
@@ -760,9 +809,14 @@ fn large_events() -> Vec<String> {
 /// The events sent after any drip or gate phase.
 fn events_for(scenario: Scenario) -> Vec<String> {
     match scenario {
-        Scenario::Success | Scenario::Drip | Scenario::HoldAfterDone => {
-            owned(&[PROCESSING, HELLO_CHUNK, WORLD_CHUNK, STOP_CHUNK, USAGE_CHUNK, DONE_EVENT])
-        }
+        Scenario::Success | Scenario::Drip | Scenario::HoldAfterDone => owned(&[
+            PROCESSING,
+            HELLO_CHUNK,
+            WORLD_CHUNK,
+            STOP_CHUNK,
+            USAGE_CHUNK,
+            DONE_EVENT,
+        ]),
         Scenario::ProviderFirst => owned(&[
             PROCESSING,
             ROUTED_CHUNK,
@@ -781,13 +835,14 @@ fn events_for(scenario: Scenario) -> Vec<String> {
             USAGE_NO_COST_CHUNK,
             DONE_EVENT,
         ]),
-        Scenario::MidstreamError => {
-            owned(&[PROCESSING, PARTIAL_CHUNK, ERROR_CHUNK, USAGE_AFTER_ERROR_CHUNK])
-        }
+        Scenario::MidstreamError => owned(&[
+            PROCESSING,
+            PARTIAL_CHUNK,
+            ERROR_CHUNK,
+            USAGE_AFTER_ERROR_CHUNK,
+        ]),
         Scenario::EarlyEof | Scenario::Slow => owned(&[PROCESSING, HELLO_CHUNK]),
-        Scenario::LengthEmpty => {
-            owned(&[PROCESSING, LENGTH_CHUNK, USAGE_LENGTH_CHUNK, DONE_EVENT])
-        }
+        Scenario::LengthEmpty => owned(&[PROCESSING, LENGTH_CHUNK, USAGE_LENGTH_CHUNK, DONE_EVENT]),
         Scenario::Large => large_events(),
         Scenario::HttpError | Scenario::ErrorIn200 => Vec::new(),
     }
@@ -822,8 +877,10 @@ fn endpoint(tag: &str, provider: &str) -> Value {
 
 fn endpoints_body(path: &str) -> String {
     let model_id = &path[MODELS_PREFIX.len()..path.len() - ENDPOINTS_SUFFIX.len()];
-    let endpoints =
-        json!([endpoint("mockcloud/fp8", "MockCloud"), endpoint("othercloud", "OtherCloud")]);
+    let endpoints = json!([
+        endpoint("mockcloud/fp8", "MockCloud"),
+        endpoint("othercloud", "OtherCloud")
+    ]);
     json!({"data": {"id": model_id, "name": model_id, "endpoints": endpoints}}).to_string()
 }
 
@@ -900,7 +957,11 @@ fn utc_date_before(days_back: i64) -> String {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_index = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
 }
@@ -919,7 +980,10 @@ fn activity_body() -> String {
 }
 
 fn ok(body: String) -> Reply {
-    Reply { status: HTTP_OK, body }
+    Reply {
+        status: HTTP_OK,
+        body,
+    }
 }
 
 fn built_in(shared: &Shared, request: &RecordedRequest) -> Reply {
@@ -950,8 +1014,15 @@ fn built_in(shared: &Shared, request: &RecordedRequest) -> Reply {
             state.generation_served += 1;
             status
         };
-        let body = if status == HTTP_OK { GENERATION_BODY } else { GENERATION_MISSING_BODY };
-        return Reply { status, body: body.to_owned() };
+        let body = if status == HTTP_OK {
+            GENERATION_BODY
+        } else {
+            GENERATION_MISSING_BODY
+        };
+        return Reply {
+            status,
+            body: body.to_owned(),
+        };
     }
     if path == "/keys" {
         return ok(keys_page(offset_of(request)));
@@ -968,7 +1039,10 @@ fn built_in(shared: &Shared, request: &RecordedRequest) -> Reply {
     if path == "/auth/keys" {
         return ok(json!({"key": login_key(), "user_id": CREATOR_USER_ID}).to_string());
     }
-    Reply { status: HTTP_NOT_FOUND, body: NOT_FOUND_BODY.to_owned() }
+    Reply {
+        status: HTTP_NOT_FOUND,
+        body: NOT_FOUND_BODY.to_owned(),
+    }
 }
 
 fn handle_chat(
@@ -978,19 +1052,33 @@ fn handle_chat(
     keep_alive: bool,
 ) -> bool {
     let body: Value = serde_json::from_str(&request.body).unwrap_or(Value::Null);
-    let model = body.get("model").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let model = body
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let (scenario, hold) = {
         let state = shared.state();
-        let scenario = state.model_scenarios.get(&model).copied().unwrap_or(state.scenario);
+        let scenario = state
+            .model_scenarios
+            .get(&model)
+            .copied()
+            .unwrap_or(state.scenario);
         (scenario, state.hold)
     };
     shared.chat_posts.fetch_add(1, Ordering::SeqCst);
     if scenario == Scenario::HttpError {
-        let reply = Reply { status: HTTP_PAYMENT_REQUIRED, body: payment_error_body() };
+        let reply = Reply {
+            status: HTTP_PAYMENT_REQUIRED,
+            body: payment_error_body(),
+        };
         return write_reply(writer, &reply, keep_alive);
     }
     if scenario == Scenario::ErrorIn200 {
-        let reply = Reply { status: HTTP_OK, body: PROVIDER_ERROR_BODY.to_owned() };
+        let reply = Reply {
+            status: HTTP_OK,
+            body: PROVIDER_ERROR_BODY.to_owned(),
+        };
         return write_reply(writer, &reply, keep_alive);
     }
     let head = format!(
@@ -1001,7 +1089,10 @@ fn handle_chat(
     if writer.write_all(head.as_bytes()).is_err() {
         return false;
     }
-    let mut sink = Sink { stream: writer, shared };
+    let mut sink = Sink {
+        stream: writer,
+        shared,
+    };
     sink.stream_scenario(scenario, hold)
 }
 

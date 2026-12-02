@@ -86,11 +86,17 @@ pub fn ensure_private_dir(dir: &Path) -> Result<()> {
     if info.file_type().is_symlink() {
         return fail(
             Exit::Config,
-            format!("{} is a symlink; it must be a real directory", dir.display()),
+            format!(
+                "{} is a symlink; it must be a real directory",
+                dir.display()
+            ),
         );
     }
     if !info.is_dir() {
-        return fail(Exit::Config, format!("{} exists but is not a directory", dir.display()));
+        return fail(
+            Exit::Config,
+            format!("{} exists but is not a directory", dir.display()),
+        );
     }
     check_private(dir, &info, "chmod 700")
 }
@@ -104,7 +110,10 @@ pub fn check_private_file(file: &Path) -> Result<()> {
         Err(error) => return Err(sys_fail("inspect", file, &error)),
     };
     if !info.is_file() {
-        return fail(Exit::Config, format!("{} is not a regular file", file.display()));
+        return fail(
+            Exit::Config,
+            format!("{} is not a regular file", file.display()),
+        );
     }
     check_private(file, &info, "chmod 600")
 }
@@ -156,7 +165,9 @@ impl FileLock {
             .custom_flags(O_NOFOLLOW | O_NONBLOCK)
             .open(lock_file)
             .map_err(|error| sys_fail("open", lock_file, &error))?;
-        let info = file.metadata().map_err(|error| sys_fail("inspect", lock_file, &error))?;
+        let info = file
+            .metadata()
+            .map_err(|error| sys_fail("inspect", lock_file, &error))?;
         if !info.is_file() || info.nlink() != 1 {
             return fail(Exit::Config, "lock must be a regular file with one link");
         }
@@ -167,7 +178,10 @@ impl FileLock {
                 Some(deadline) => Instant::now() >= deadline,
             };
             if expired {
-                return fail(Exit::Interrupted, "interrupted while waiting for a file lock");
+                return fail(
+                    Exit::Interrupted,
+                    "interrupted while waiting for a file lock",
+                );
             }
             match file.try_lock() {
                 Ok(()) => return Ok(Self { file }),
@@ -216,10 +230,11 @@ pub fn random_hex(bytes: usize) -> String {
     ring::rand::SystemRandom::new()
         .fill(&mut raw)
         .expect("the operating system must supply random bytes");
-    raw.iter().fold(String::with_capacity(bytes * 2), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    })
+    raw.iter()
+        .fold(String::with_capacity(bytes * 2), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 fn sync_directory(dir: &Path) -> Result<()> {
@@ -228,7 +243,9 @@ fn sync_directory(dir: &Path) -> Result<()> {
         .custom_flags(O_DIRECTORY)
         .open(dir)
         .map_err(|error| sys_fail("open", dir, &error))?;
-    handle.sync_all().map_err(|error| sys_fail("fsync", dir, &error))?;
+    handle
+        .sync_all()
+        .map_err(|error| sys_fail("fsync", dir, &error))?;
     close_checked(handle, dir)
 }
 
@@ -239,8 +256,10 @@ pub(crate) fn close_checked(file: File, path: &Path) -> Result<()> {
 }
 
 fn write_and_sync(mut file: File, data: &[u8], path: &Path) -> Result<()> {
-    file.write_all(data).map_err(|error| sys_fail("write", path, &error))?;
-    file.sync_all().map_err(|error| sys_fail("fsync", path, &error))?;
+    file.write_all(data)
+        .map_err(|error| sys_fail("write", path, &error))?;
+    file.sync_all()
+        .map_err(|error| sys_fail("fsync", path, &error))?;
     close_checked(file, path)
 }
 
@@ -256,7 +275,11 @@ pub struct Replaced {
 /// `target` was not replaced (the temp file is removed); a value means it was.
 pub fn atomic_replace(target: &Path, data: &[u8]) -> Result<Replaced> {
     let mut temp = target.as_os_str().to_owned();
-    temp.push(format!(".tmp.{}.{}", std::process::id(), random_hex(TEMP_SUFFIX_BYTES)));
+    temp.push(format!(
+        ".tmp.{}.{}",
+        std::process::id(),
+        random_hex(TEMP_SUFFIX_BYTES)
+    ));
     let temp = PathBuf::from(temp);
     let file = create_exclusive(&temp)?;
     let published = write_and_sync(file, data, &temp).and_then(|()| {
@@ -268,7 +291,9 @@ pub fn atomic_replace(target: &Path, data: &[u8]) -> Result<Replaced> {
     }
     // Past the rename the new content is visible, so reporting an error would make callers
     // believe the old content survived.
-    Ok(Replaced { durable: sync_directory(parent_dir(target)).is_ok() })
+    Ok(Replaced {
+        durable: sync_directory(parent_dir(target)).is_ok(),
+    })
 }
 
 /// `atomic_replace` for callers that need durability: `durable == false` becomes an error.
@@ -324,7 +349,8 @@ fn repair_trailing_newline(file: &mut File, path: &Path, size: u64) -> Result<()
     if last[0] == b'\n' {
         return Ok(());
     }
-    file.write_all(b"\n").map_err(|error| sys_fail("write", path, &error))
+    file.write_all(b"\n")
+        .map_err(|error| sys_fail("write", path, &error))
 }
 
 /// Appends `data` (which must end in a newline) under `lock_file`. If the file does not end
@@ -332,7 +358,10 @@ fn repair_trailing_newline(file: &mut File, path: &Path, size: u64) -> Result<()
 /// the lock is released. Creates the file 0600 when missing.
 pub fn append_record(paths: &AppendPaths, data: &[u8], deadline: LockDeadline) -> Result<()> {
     if data.last() != Some(&b'\n') {
-        return fail(Exit::Usage, "internal error: an appended record must end with a newline");
+        return fail(
+            Exit::Usage,
+            "internal error: an appended record must end with a newline",
+        );
     }
     let _lock = FileLock::acquire(&paths.lock_file, paths.wait, deadline)?;
     check_private_file(&paths.file)?;
@@ -344,7 +373,9 @@ pub fn append_record(paths: &AppendPaths, data: &[u8], deadline: LockDeadline) -
         .custom_flags(O_NOFOLLOW | O_NONBLOCK)
         .open(&paths.file)
         .map_err(|error| sys_fail("open", &paths.file, &error))?;
-    let info = file.metadata().map_err(|error| sys_fail("inspect", &paths.file, &error))?;
+    let info = file
+        .metadata()
+        .map_err(|error| sys_fail("inspect", &paths.file, &error))?;
     if !info.is_file() {
         return fail(Exit::Config, "accounting file must be a regular file");
     }
@@ -356,7 +387,8 @@ pub fn append_record(paths: &AppendPaths, data: &[u8], deadline: LockDeadline) -
 
 /// Synchronizes a completed file's contents and the publication of its directory entry.
 pub fn sync_file(file: &File, path: &Path) -> Result<()> {
-    file.sync_all().map_err(|error| sys_fail("fsync", path, &error))?;
+    file.sync_all()
+        .map_err(|error| sys_fail("fsync", path, &error))?;
     sync_directory(parent_dir(path))
 }
 
@@ -373,8 +405,10 @@ fn read_file(
     absent_empty: bool,
     require_private: bool,
 ) -> Result<Vec<u8>> {
-    let opened =
-        OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(file);
+    let opened = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+        .open(file);
     let mut handle = match opened {
         Ok(handle) => handle,
         Err(error) if absent_empty && error.kind() == ErrorKind::NotFound => {
@@ -382,9 +416,14 @@ fn read_file(
         }
         Err(error) => return Err(sys_fail("open", file, &error)),
     };
-    let info = handle.metadata().map_err(|error| sys_fail("inspect", file, &error))?;
+    let info = handle
+        .metadata()
+        .map_err(|error| sys_fail("inspect", file, &error))?;
     if !info.is_file() {
-        return fail(Exit::Config, format!("{} is not a regular file", file.display()));
+        return fail(
+            Exit::Config,
+            format!("{} is not a regular file", file.display()),
+        );
     }
     if require_private {
         check_private(file, &info, "chmod 600")?;
@@ -463,7 +502,10 @@ fn read_input_into(
     let unreadable = || Error::new(Exit::Config, "cannot read standard input");
     loop {
         if interrupt_requested() {
-            return fail(Exit::Interrupted, "interrupted while reading standard input");
+            return fail(
+                Exit::Interrupted,
+                "interrupted while reading standard input",
+            );
         }
         let mut input = [PollFd::new(stdin.as_fd(), PollFlags::POLLIN)];
         match nix::poll::poll(&mut input, PollTimeout::from(INPUT_POLL_MILLISECONDS)) {

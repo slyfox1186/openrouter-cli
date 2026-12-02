@@ -89,7 +89,10 @@ pub struct GetOptions {
 impl GetOptions {
     #[must_use]
     pub const fn with_auth(auth: Auth) -> Self {
-        Self { auth, retry_404_for: Duration::ZERO }
+        Self {
+            auth,
+            retry_404_for: Duration::ZERO,
+        }
     }
 }
 
@@ -147,7 +150,11 @@ pub struct ActivityClock {
 impl ActivityClock {
     #[must_use]
     pub const fn new(start: Instant, limit: Duration) -> Self {
-        Self { last: start, limit, uploaded: 0 }
+        Self {
+            last: start,
+            limit,
+            uploaded: 0,
+        }
     }
 
     pub const fn received(&mut self, now: Instant) {
@@ -203,7 +210,9 @@ fn interruptible_sleep(duration: Duration) -> bool {
 }
 
 fn io_is_tls(error: &std::io::Error) -> bool {
-    error.get_ref().is_some_and(|inner| inner.is::<rustls::Error>())
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<rustls::Error>())
 }
 
 fn is_tls_failure(error: &ureq::Error) -> bool {
@@ -281,10 +290,18 @@ const fn retryable_status(status: u16) -> bool {
 /// What a transfer thread reports, in order: the response head, its body in pieces, then how
 /// it ended. A failure may come at any point.
 enum Event {
-    Head { status: u16, event_stream: bool, generation_id: Option<String>, retry_after: Option<u64> },
+    Head {
+        status: u16,
+        event_stream: bool,
+        generation_id: Option<String>,
+        retry_after: Option<u64>,
+    },
     Body(Zeroizing<Vec<u8>>),
     Done,
-    Failed { retryable: bool, message: String },
+    Failed {
+        retryable: bool,
+        message: String,
+    },
 }
 
 /// Everything one request needs, in a form that can be handed to its thread.
@@ -309,10 +326,16 @@ impl Outgoing {
                 // A stated length keeps the request a plain Content-Length POST.
                 headers.insert(CONTENT_LENGTH, HeaderValue::from(data.len() as u64));
                 let data = std::io::Cursor::new(data);
-                SendBody::from_owned_reader(CountedBody { data, sent: self.sent })
+                SendBody::from_owned_reader(CountedBody {
+                    data,
+                    sent: self.sent,
+                })
             }
         };
-        let mut request = Request::builder().method(self.method).uri(self.uri).body(body)?;
+        let mut request = Request::builder()
+            .method(self.method)
+            .uri(self.uri)
+            .body(body)?;
         *request.headers_mut() = headers;
         Ok(request)
     }
@@ -327,15 +350,22 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
             if limit.is_zero() {
                 return Err(ureq::Error::Timeout(Timeout::Global));
             }
-            agent.run(agent.configure_request(request).timeout_global(Some(limit)).build())
+            agent.run(
+                agent
+                    .configure_request(request)
+                    .timeout_global(Some(limit))
+                    .build(),
+            )
         }
         None => agent.run(request),
     });
     let response = match sent {
         Ok(response) => response,
         Err(error) => {
-            let failed =
-                Event::Failed { retryable: retryable_failure(&error), message: describe(&error) };
+            let failed = Event::Failed {
+                retryable: retryable_failure(&error),
+                message: describe(&error),
+            };
             let _ = events.send(failed);
             return;
         }
@@ -373,7 +403,10 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
             Ok(0) => Event::Done,
             Ok(count) => Event::Body(Zeroizing::new(buffer[..count].to_vec())),
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-            Err(error) => Event::Failed { retryable: true, message: describe_body(&error) },
+            Err(error) => Event::Failed {
+                retryable: true,
+                message: describe_body(&error),
+            },
         };
         let last = !matches!(event, Event::Body(_));
         if events.send(event).is_err() || last {
@@ -446,11 +479,18 @@ fn retry_after_seconds(headers: &HeaderMap) -> Option<u64> {
 
 /// Seconds since the epoch for an IMF-fixdate such as `Sun, 06 Nov 1994 08:49:37 GMT`.
 fn parse_http_date(text: &str) -> Option<i64> {
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     let mut parts = text.split_ascii_whitespace();
-    let (_weekday, day, month, year, clock, zone) =
-        (parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let (_weekday, day, month, year, clock, zone) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
     if zone != "GMT" || parts.next().is_some() || day.len() != 2 || year.len() != 4 {
         return None;
     }
@@ -460,9 +500,18 @@ fn parse_http_date(text: &str) -> Option<i64> {
 
 /// One finished GET or JSON POST attempt.
 enum Attempt {
-    Complete { status: u16, retry_after: Option<u64>, body: Vec<u8> },
-    TooLarge { limit: usize },
-    Failed { retryable: bool, message: String },
+    Complete {
+        status: u16,
+        retry_after: Option<u64>,
+        body: Vec<u8>,
+    },
+    TooLarge {
+        limit: usize,
+    },
+    Failed {
+        retryable: bool,
+        message: String,
+    },
 }
 
 fn header_value(text: &str) -> Result<HeaderValue> {
@@ -522,7 +571,9 @@ impl<'a> Http<'a> {
     /// `backstop` ends a transfer thread nobody is listening to any more; the limits callers
     /// see are enforced where the transfer is watched, and are shorter.
     fn build_agent(pooled: bool, backstop: Duration, proxy: Option<Proxy>) -> Agent {
-        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
+        let tls = TlsConfig::builder()
+            .root_certs(RootCerts::PlatformVerifier)
+            .build();
         let mut config = Agent::config_builder()
             .user_agent(USER_AGENT)
             .accept_encoding(AutoHeaderValue::None)
@@ -543,7 +594,9 @@ impl<'a> Http<'a> {
 
     fn pooled_agent(&self) -> std::result::Result<&Agent, String> {
         let proxy = self.proxy.clone()?;
-        Ok(self.pooled.get_or_init(|| Self::build_agent(true, GET_TIMEOUT, proxy)))
+        Ok(self
+            .pooled
+            .get_or_init(|| Self::build_agent(true, GET_TIMEOUT, proxy)))
     }
 
     fn own_agent(&self) -> std::result::Result<Agent, String> {
@@ -585,7 +638,10 @@ impl<'a> Http<'a> {
             headers.insert(REFERER_HEADER, header_value(&self.config.app_referer)?);
         }
         headers.insert(TITLE_HEADER, header_value(&self.config.app_title)?);
-        headers.insert(CATEGORIES_HEADER, header_value(&self.config.app_categories)?);
+        headers.insert(
+            CATEGORIES_HEADER,
+            header_value(&self.config.app_categories)?,
+        );
         Ok(headers)
     }
 
@@ -604,11 +660,17 @@ impl<'a> Http<'a> {
         limit: usize,
         deadline: Instant,
     ) -> Result<Attempt> {
-        let failed = |message: String| Attempt::Failed { retryable: false, message };
+        let failed = |message: String| Attempt::Failed {
+            retryable: false,
+            message,
+        };
         let transfer = match Transfer::start(connection, outgoing) {
             Ok(transfer) => transfer,
             Err(error) => {
-                return Ok(failed(format!("could not start the transfer: {}", os_message(&error))));
+                return Ok(failed(format!(
+                    "could not start the transfer: {}",
+                    os_message(&error)
+                )));
             }
         };
         let mut limit = limit;
@@ -621,11 +683,18 @@ impl<'a> Http<'a> {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 let message = "the transfer timed out".to_owned();
-                return Ok(Attempt::Failed { retryable: true, message });
+                return Ok(Attempt::Failed {
+                    retryable: true,
+                    message,
+                });
             }
             match transfer.next(remaining.min(TICK)) {
                 None => {}
-                Some(Event::Head { status, retry_after, .. }) => {
+                Some(Event::Head {
+                    status,
+                    retry_after,
+                    ..
+                }) => {
                     if !http_success(status) {
                         limit = limit.min(MAX_ERROR_BODY_BYTES);
                     }
@@ -645,7 +714,11 @@ impl<'a> Http<'a> {
                         return Ok(failed("the transfer stopped without a result".to_owned()));
                     };
                     let body = std::mem::take(&mut *body);
-                    return Ok(Attempt::Complete { status, retry_after, body });
+                    return Ok(Attempt::Complete {
+                        status,
+                        retry_after,
+                        body,
+                    });
                 }
                 Some(Event::Failed { retryable, message }) => {
                     return Ok(Attempt::Failed { retryable, message });
@@ -704,7 +777,11 @@ impl<'a> Http<'a> {
                         };
                     }
                 }
-                Attempt::Complete { status, retry_after, body } => {
+                Attempt::Complete {
+                    status,
+                    retry_after,
+                    body,
+                } => {
                     let retry = if status == 404 {
                         window.is_some()
                     } else {
@@ -763,10 +840,16 @@ impl<'a> Http<'a> {
             get_deadline: Some(deadline),
         };
         match self.pooled_agent() {
-            Ok(agent) => {
-                Self::perform(Connection::Pooled(agent), outgoing, MAX_GET_BODY_BYTES, deadline)
-            }
-            Err(message) => Ok(Attempt::Failed { retryable: false, message }),
+            Ok(agent) => Self::perform(
+                Connection::Pooled(agent),
+                outgoing,
+                MAX_GET_BODY_BYTES,
+                deadline,
+            ),
+            Err(message) => Ok(Attempt::Failed {
+                retryable: false,
+                message,
+            }),
         }
     }
 
@@ -775,10 +858,16 @@ impl<'a> Http<'a> {
     pub fn get(&self, path_and_query: &str, options: GetOptions) -> Result<String> {
         let response = self.fetch(path_and_query, options)?;
         if !http_success(response.status) {
-            return fail(Exit::Api, format!("GET {path_and_query}: HTTP {}", response.status));
+            return fail(
+                Exit::Api,
+                format!("GET {path_and_query}: HTTP {}", response.status),
+            );
         }
         String::from_utf8(response.body).map_err(|_| {
-            Error::new(Exit::Api, format!("GET {path_and_query}: the response is not UTF-8 text"))
+            Error::new(
+                Exit::Api,
+                format!("GET {path_and_query}: the response is not UTF-8 text"),
+            )
         })
     }
 
@@ -807,8 +896,12 @@ impl<'a> Http<'a> {
         let agent = self
             .own_agent()
             .map_err(|cause| Error::new(Exit::Api, format!("POST {path}: {cause}")))?;
-        let attempt =
-            Self::perform(Connection::Own(agent), outgoing, MAX_JSON_POST_BODY_BYTES, deadline)?;
+        let attempt = Self::perform(
+            Connection::Own(agent),
+            outgoing,
+            MAX_JSON_POST_BODY_BYTES,
+            deadline,
+        )?;
         if interrupt_requested() {
             if let Attempt::Complete { mut body, .. } = attempt {
                 body.zeroize();
@@ -821,7 +914,9 @@ impl<'a> Http<'a> {
                 format!("POST {path}: response larger than {MAX_JSON_POST_BODY_BYTES} bytes"),
             ),
             Attempt::Failed { message, .. } => fail(Exit::Api, format!("POST {path}: {message}")),
-            Attempt::Complete { status, mut body, .. } if !http_success(status) => {
+            Attempt::Complete {
+                status, mut body, ..
+            } if !http_success(status) => {
                 body.zeroize();
                 fail(Exit::Api, format!("POST {path}: HTTP {status}"))
             }
@@ -853,7 +948,9 @@ impl<'a> Http<'a> {
         let sent = Arc::new(AtomicU64::new(0));
         let started = Instant::now();
         let transfer = self.stream_request(path, body, &sent).and_then(|outgoing| {
-            let agent = self.own_agent().map_err(|cause| Error::new(Exit::Api, cause))?;
+            let agent = self
+                .own_agent()
+                .map_err(|cause| Error::new(Exit::Api, cause))?;
             Transfer::start(Connection::Own(agent), outgoing).map_err(|error| {
                 let cause = os_message(&error);
                 Error::new(Exit::Api, format!("could not start the transfer: {cause}"))
@@ -881,12 +978,7 @@ impl<'a> Http<'a> {
         result
     }
 
-    fn stream_request(
-        &self,
-        path: &str,
-        body: Vec<u8>,
-        sent: &Arc<AtomicU64>,
-    ) -> Result<Outgoing> {
+    fn stream_request(&self, path: &str, body: Vec<u8>, sent: &Arc<AtomicU64>) -> Result<Outgoing> {
         let key = self.key_for(Auth::Inference)?;
         let mut headers = self.base_headers(key)?;
         headers.insert(CONTENT_TYPE, JSON_TYPE);
@@ -910,8 +1002,15 @@ fn is_event_stream(status: u16, headers: &HeaderMap) -> bool {
     let (Some(only), None) = (types.next(), types.next()) else {
         return false;
     };
-    let media_type = only.as_bytes().split(|byte| *byte == b';').next().unwrap_or_default();
-    http_success(status) && media_type.trim_ascii().eq_ignore_ascii_case(b"text/event-stream")
+    let media_type = only
+        .as_bytes()
+        .split(|byte| *byte == b';')
+        .next()
+        .unwrap_or_default();
+    http_success(status)
+        && media_type
+            .trim_ascii()
+            .eq_ignore_ascii_case(b"text/event-stream")
 }
 
 struct StreamRun<'a> {
@@ -931,7 +1030,8 @@ impl StreamRun<'_> {
             return true;
         }
         let now = Instant::now();
-        self.activity.uploaded(self.sent.load(Ordering::Relaxed), now);
+        self.activity
+            .uploaded(self.sent.load(Ordering::Relaxed), now);
         if self.activity.idle(now) {
             self.result.idle_timeout = true;
             return true;
@@ -960,7 +1060,12 @@ impl StreamRun<'_> {
             }
             match transfer.next(TICK) {
                 None => {}
-                Some(Event::Head { status, event_stream, generation_id, .. }) => {
+                Some(Event::Head {
+                    status,
+                    event_stream,
+                    generation_id,
+                    ..
+                }) => {
                     self.activity.received(Instant::now());
                     self.result.status = status;
                     self.result.event_stream = event_stream;

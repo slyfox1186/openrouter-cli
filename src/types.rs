@@ -43,5 +43,7 @@ pub fn valid_generation_id(value: &str) -> bool {
     const MAX_ID_LENGTH: usize = 256;
     !value.is_empty()
         && value.len() <= MAX_ID_LENGTH
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }

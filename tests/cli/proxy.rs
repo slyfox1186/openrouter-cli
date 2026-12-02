@@ -16,7 +16,10 @@ fn find_with(environment: &[&str]) -> (RunResult, usize) {
     let sandbox = Sandbox::new(server.port());
     let result = sandbox.run_with(Launch {
         args: argv(["find", "alpha"]),
-        extra_env: environment.iter().map(|entry| (*entry).to_owned()).collect(),
+        extra_env: environment
+            .iter()
+            .map(|entry| (*entry).to_owned())
+            .collect(),
         ..Launch::default()
     });
     let seen = server.requests().len();
@@ -38,17 +41,30 @@ fn a_proxy_that_cannot_be_reached_stops_the_request() {
         &["ALL_PROXY=", "all_proxy=http://127.0.0.1:1"],
         &["http_proxy=http://127.0.0.1:1", "ALL_PROXY=::bad::"],
         &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY=.0.0.1"],
-        &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY=localhost,example.com"],
-        &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY=example.com 127.0.0.1"],
+        &[
+            "ALL_PROXY=http://127.0.0.1:1",
+            "NO_PROXY=localhost,example.com",
+        ],
+        &[
+            "ALL_PROXY=http://127.0.0.1:1",
+            "NO_PROXY=example.com 127.0.0.1",
+        ],
         &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY=[127.0.0.1]"],
         &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY= * "],
-        &["ALL_PROXY=http://127.0.0.1:1", "NO_PROXY=127.0.0.1:1,127.0.0.1/+32,128.0.0.0/1"],
+        &[
+            "ALL_PROXY=http://127.0.0.1:1",
+            "NO_PROXY=127.0.0.1:1,127.0.0.1/+32,128.0.0.0/1",
+        ],
     ];
     // Each run spends several seconds on retries, so they run side by side.
     let outcomes: Vec<(RunResult, usize)> = std::thread::scope(|scope| {
-        let runs: Vec<_> =
-            environments.iter().map(|environment| scope.spawn(|| find_with(environment))).collect();
-        runs.into_iter().map(|run| run.join().expect("the run finishes")).collect()
+        let runs: Vec<_> = environments
+            .iter()
+            .map(|environment| scope.spawn(|| find_with(environment)))
+            .collect();
+        runs.into_iter()
+            .map(|run| run.join().expect("the run finishes"))
+            .collect()
     });
     for (environment, (result, seen)) in environments.iter().zip(outcomes) {
         check_eq!(result.code, EXIT_API, "{environment:?}: {}", result.err);
@@ -60,7 +76,10 @@ fn a_proxy_that_cannot_be_reached_stops_the_request() {
 #[test]
 fn a_proxy_value_that_cannot_be_used_stops_the_request_instead_of_going_direct() {
     let _checks = Checks::new();
-    for environment in [&["ALL_PROXY=::not a proxy::"][..], &["http_proxy=::not a proxy::"]] {
+    for environment in [
+        &["ALL_PROXY=::not a proxy::"][..],
+        &["http_proxy=::not a proxy::"],
+    ] {
         let (result, seen) = find_with(environment);
         check_eq!(result.code, EXIT_API, "{environment:?}: {}", result.err);
         check_eq!(seen, 0, "{environment:?}");

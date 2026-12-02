@@ -59,8 +59,10 @@ check 'manifest version read' test "$(manifest_version)" = 9.8.7
 printf '[package]\nname = "openrouter-cli"\n' > "$ROOT/Cargo.toml"
 check 'missing manifest version rejected' reject manifest_version
 
-parse_options --bin-dir "$SCRATCH/bin"
-check 'first binary install' install_binary
+parse_options
+check 'default binary directory is missing before install' test ! -e "$HOME/.local/bin"
+check 'first binary install creates the default directory' install_binary
+check 'binary installed at the default path' cmp -s -- "$BINARY" "$HOME/.local/bin/openrouter-cli"
 check 'owned binary recognized' owned_binary "$BIN_DIR/openrouter-cli"
 printf 'release two\n' > "$BINARY"
 check 'owned binary upgrade' install_binary

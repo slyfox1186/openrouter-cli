@@ -41,7 +41,11 @@ fn find_show_save_and_list_run_without_the_models_prefix() {
     check_eq!(listed.code, EXIT_OK, "{}", listed.err);
     check_eq!(listed.out, sandbox.run(["models", "list"]).out);
     check!(listed.out.contains("mine -> test/beta-2"), "{}", listed.out);
-    check!(listed.out.contains(&format!("show -> {ALPHA}")), "{}", listed.out);
+    check!(
+        listed.out.contains(&format!("show -> {ALPHA}")),
+        "{}",
+        listed.out
+    );
     check!(!listed.out.contains("list -> "), "{}", listed.out);
 
     check_eq!(sandbox.run(["save", "mine"]).code, EXIT_USAGE);
@@ -65,11 +69,19 @@ fn remove_deletes_one_saved_alias_and_refuses_a_name_that_is_not_saved() {
     check_eq!(removed.out, "removed alias mine (was test/beta-2)\n");
     let listed = sandbox.run(["list"]);
     check!(!listed.out.contains("mine -> "), "{}", listed.out);
-    check!(listed.out.contains(&format!("other -> {ALPHA}")), "{}", listed.out);
+    check!(
+        listed.out.contains(&format!("other -> {ALPHA}")),
+        "{}",
+        listed.out
+    );
 
     let again = sandbox.run(["remove", "mine"]);
     check_eq!(again.code, EXIT_MODEL, "{}", again.err);
-    check!(again.err.contains("no saved alias is named \"mine\""), "{}", again.err);
+    check!(
+        again.err.contains("no saved alias is named \"mine\""),
+        "{}",
+        again.err
+    );
     check!(again.out.is_empty(), "{}", again.out);
 
     check_eq!(sandbox.run(["models", "remove", "other"]).code, EXIT_OK);
@@ -95,10 +107,19 @@ fn command_line_grammar() {
     check_eq!(sandbox.run(["-m", "x", "logout"]).code, EXIT_USAGE);
     check!(file_exists(&sandbox.api_credential()));
     check_eq!(sandbox.run(["-m", "x", "spend"]).code, EXIT_USAGE);
-    for command in ["find", "show", "save", "remove", "list", "pin", "unpin", "group"] {
-        check_eq!(sandbox.run(["-m", "x", command]).code, EXIT_USAGE, "{command}");
+    for command in [
+        "find", "show", "save", "remove", "list", "pin", "unpin", "group",
+    ] {
+        check_eq!(
+            sandbox.run(["-m", "x", command]).code,
+            EXIT_USAGE,
+            "{command}"
+        );
     }
-    check_eq!(sandbox.run(["-g", "coding", "group", "list"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox.run(["-g", "coding", "group", "list"]).code,
+        EXIT_USAGE
+    );
     check_eq!(sandbox.run(["--any-provider", "list"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(["-p", "mockcloud", "status"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(NO_ARGS).code, EXIT_USAGE);
@@ -122,7 +143,10 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     let sandbox = Sandbox::new(server.port());
 
     let pages: [(&[&str], &str); 31] = [
-        (&[], "  openrouter-cli [OPTIONS] QUERY\n  openrouter-cli COMMAND\n"),
+        (
+            &[],
+            "  openrouter-cli [OPTIONS] QUERY\n  openrouter-cli COMMAND\n",
+        ),
         (&["find"], "  openrouter-cli find [OPTIONS] NAME\n"),
         (&["show"], "  openrouter-cli show [OPTIONS] MODEL\n"),
         (&["save"], "  openrouter-cli save ALIAS MODEL_ID\n"),
@@ -130,17 +154,41 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         (&["list"], "  openrouter-cli list\n"),
         (&["pin"], "  openrouter-cli pin MODEL TAG...\n"),
         (&["unpin"], "  openrouter-cli unpin MODEL\n"),
-        (&["models", "pin"], "  openrouter-cli models pin MODEL TAG...\n"),
-        (&["models", "unpin"], "  openrouter-cli models unpin MODEL\n"),
+        (
+            &["models", "pin"],
+            "  openrouter-cli models pin MODEL TAG...\n",
+        ),
+        (
+            &["models", "unpin"],
+            "  openrouter-cli models unpin MODEL\n",
+        ),
         (&["group"], "  openrouter-cli group COMMAND\n"),
-        (&["group", "add"], "  openrouter-cli group add NAME MODELS\n"),
-        (&["group", "remove"], "  openrouter-cli group remove NAME [MODELS]\n"),
+        (
+            &["group", "add"],
+            "  openrouter-cli group add NAME MODELS\n",
+        ),
+        (
+            &["group", "remove"],
+            "  openrouter-cli group remove NAME [MODELS]\n",
+        ),
         (&["group", "list"], "  openrouter-cli group list\n"),
         (&["models"], "  openrouter-cli models COMMAND\n"),
-        (&["models", "find"], "  openrouter-cli models find [OPTIONS] NAME\n"),
-        (&["models", "show"], "  openrouter-cli models show [OPTIONS] MODEL\n"),
-        (&["models", "save"], "  openrouter-cli models save ALIAS MODEL_ID\n"),
-        (&["models", "remove"], "  openrouter-cli models remove ALIAS\n"),
+        (
+            &["models", "find"],
+            "  openrouter-cli models find [OPTIONS] NAME\n",
+        ),
+        (
+            &["models", "show"],
+            "  openrouter-cli models show [OPTIONS] MODEL\n",
+        ),
+        (
+            &["models", "save"],
+            "  openrouter-cli models save ALIAS MODEL_ID\n",
+        ),
+        (
+            &["models", "remove"],
+            "  openrouter-cli models remove ALIAS\n",
+        ),
         (&["models", "list"], "  openrouter-cli models list\n"),
         (&["spend"], "  openrouter-cli spend [OPTIONS]\n"),
         (&["login"], "  openrouter-cli login [OPTIONS]\n"),
@@ -149,10 +197,19 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         (&["auth", "set"], "  openrouter-cli auth set [OPTIONS]\n"),
         (&["status"], "  openrouter-cli status\n"),
         (&["account"], "  openrouter-cli account COMMAND\n"),
-        (&["account", "balance"], "  openrouter-cli account balance\n"),
+        (
+            &["account", "balance"],
+            "  openrouter-cli account balance\n",
+        ),
         (&["account", "keys"], "  openrouter-cli account keys\n"),
-        (&["account", "credits"], "  openrouter-cli account credits\n"),
-        (&["account", "activity"], "  openrouter-cli account activity [OPTIONS]\n"),
+        (
+            &["account", "credits"],
+            "  openrouter-cli account credits\n",
+        ),
+        (
+            &["account", "activity"],
+            "  openrouter-cli account activity [OPTIONS]\n",
+        ),
     ];
     for (path, usage) in pages {
         let mut long_form = argv(path.iter().copied());
@@ -165,13 +222,20 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         check_eq!(by_short.code, EXIT_OK, "{usage}");
         check!(by_long.err.is_empty(), "{usage}{}", by_long.err);
         check_eq!(by_short.out, by_long.out, "{usage}");
-        check!(by_long.out.contains(&format!("\nUSAGE\n{usage}")), "{usage}{}", by_long.out);
+        check!(
+            by_long.out.contains(&format!("\nUSAGE\n{usage}")),
+            "{usage}{}",
+            by_long.out
+        );
         check!(!by_long.out.contains('\x1b'), "{usage}");
     }
 
     let root = sandbox.run(["--help"]).out;
     check!(root.starts_with("openrouter-cli "), "{root}");
-    check!(line_starting(&root, "  -h, --help ").ends_with("Show this help and exit"), "{root}");
+    check!(
+        line_starting(&root, "  -h, --help ").ends_with("Show this help and exit"),
+        "{root}"
+    );
     check!(
         line_starting(&root, "  -v, --version ").ends_with("Show the version and exit"),
         "{root}"
@@ -194,9 +258,8 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         "{spaced}"
     );
     check!(
-        spaced.contains(
-            "Ignore the saved provider for this question; privacy settings still apply"
-        ),
+        spaced
+            .contains("Ignore the saved provider for this question; privacy settings still apply"),
         "{spaced}"
     );
     check!(!root.contains("expect-model-id"), "{root}");
@@ -213,7 +276,10 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
             check!(line.len() <= 4 + 56, "{line}");
         }
     }
-    check!(spaced.contains("The text after the last colon selects the provider tag."), "{spaced}");
+    check!(
+        spaced.contains("The text after the last colon selects the provider tag."),
+        "{spaced}"
+    );
     check!(
         spaced.contains(
             "Output budget including reasoning (built-in default 64000; `show MODEL` prints the \
@@ -229,7 +295,10 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         line_starting(&root, "  save ALIAS MODEL_ID ").ends_with("Save an alias for a model id"),
         "{root}"
     );
-    check!(line_starting(&root, "  list ").ends_with("List saved aliases and providers"), "{root}");
+    check!(
+        line_starting(&root, "  list ").ends_with("List saved aliases and providers"),
+        "{root}"
+    );
     check!(root.contains("  find [OPTIONS] NAME "), "{root}");
     check!(root.contains("  show [OPTIONS] MODEL "), "{root}");
     check!(root.contains("  remove ALIAS "), "{root}");

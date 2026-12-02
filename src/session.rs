@@ -24,7 +24,8 @@ pub fn valid_session_name(name: &str) -> bool {
     if name.is_empty() || name.len() > MAX_SESSION_NAME_LENGTH || name == "." || name == ".." {
         return false;
     }
-    name.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"._-".contains(&letter))
+    name.bytes()
+        .all(|letter| letter.is_ascii_alphanumeric() || b"._-".contains(&letter))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -82,14 +83,14 @@ fn parse_history(root: &Value) -> Option<Vec<Message>> {
 }
 
 fn lowercase_hex(text: &str) -> bool {
-    text.bytes().all(|letter| letter.is_ascii_digit() || (b'a'..=b'f').contains(&letter))
+    text.bytes()
+        .all(|letter| letter.is_ascii_digit() || (b'a'..=b'f').contains(&letter))
 }
 
 fn parse_session(text: &[u8]) -> Option<SessionData> {
     let root = parse_json(text)?;
     let version = root.as_object()?.get("v")?;
-    if !(version.is_i64() || version.is_u64()) || version.as_i64() != Some(SESSION_FORMAT_VERSION)
-    {
+    if !(version.is_i64() || version.is_u64()) || version.as_i64() != Some(SESSION_FORMAT_VERSION) {
         return None;
     }
     let model_id = string_at(&root, "model_id").filter(|model_id| !model_id.is_empty())?;
@@ -97,7 +98,12 @@ fn parse_session(text: &[u8]) -> Option<SessionData> {
     let session_uuid = string_at(&root, "session_uuid")
         .filter(|uuid| uuid.len() == UUID_BYTES * 2 && lowercase_hex(uuid))?;
     let history = parse_history(&root)?;
-    Some(SessionData { model_id, system_prompt, session_uuid, history })
+    Some(SessionData {
+        model_id,
+        system_prompt,
+        session_uuid,
+        history,
+    })
 }
 
 fn serialize(data: &SessionData) -> String {
@@ -167,8 +173,17 @@ impl Session {
                 );
             }
         };
-        let data = if present { load_session(&file)? } else { SessionData::default() };
-        Ok(Self { _lock: lock, file, exists: present, data })
+        let data = if present {
+            load_session(&file)?
+        } else {
+            SessionData::default()
+        };
+        Ok(Self {
+            _lock: lock,
+            file,
+            exists: present,
+            data,
+        })
     }
 
     #[must_use]
@@ -206,7 +221,10 @@ impl Session {
     /// the session, in memory and on disk, is unchanged.
     pub fn commit(&mut self, user: &Message, assistant: &Message) -> Result<()> {
         if self.data.session_uuid.is_empty() {
-            return fail(Exit::Usage, "internal error: a new session was committed before create");
+            return fail(
+                Exit::Usage,
+                "internal error: a new session was committed before create",
+            );
         }
         if user.role != "user" || assistant.role != "assistant" {
             return fail(

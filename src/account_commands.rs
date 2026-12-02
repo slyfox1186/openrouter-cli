@@ -34,11 +34,23 @@ const SEEN_BY_ORGANIZATION: &str = " (as seen by the Management key's organizati
 const NOT_AVAILABLE: &str = "n/a";
 
 fn inference_http(config: &Config, key: SecretString) -> Http<'_> {
-    Http::new(config, HttpKeys { inference: key, management: SecretString::default() })
+    Http::new(
+        config,
+        HttpKeys {
+            inference: key,
+            management: SecretString::default(),
+        },
+    )
 }
 
 fn management_http(config: &Config, key: SecretString) -> Http<'_> {
-    Http::new(config, HttpKeys { inference: SecretString::default(), management: key })
+    Http::new(
+        config,
+        HttpKeys {
+            inference: SecretString::default(),
+            management: key,
+        },
+    )
 }
 
 /// "HTTP 403" plus OpenRouter's own reason when the body carries one.
@@ -64,9 +76,21 @@ fn fetch_body(http: &Http<'_>, path: &str, auth: Auth) -> Result<Vec<u8>> {
             Exit::Api,
             format!(
                 "OpenRouter rejected the {} for GET {endpoint} ({status}); {RETRY_THEN} `{}`{}",
-                if management { "stored Management key" } else { "API key" },
-                if management { MANAGEMENT_REPLACE_HINT } else { LOGIN_REPLACE_HINT },
-                if management { "" } else { ", or correct OPENROUTER_API_KEY if you use it" },
+                if management {
+                    "stored Management key"
+                } else {
+                    "API key"
+                },
+                if management {
+                    MANAGEMENT_REPLACE_HINT
+                } else {
+                    LOGIN_REPLACE_HINT
+                },
+                if management {
+                    ""
+                } else {
+                    ", or correct OPENROUTER_API_KEY if you use it"
+                },
             ),
         );
     }
@@ -101,7 +125,10 @@ fn fetch_all_keys(http: &Http<'_>) -> Result<Vec<KeyEntry>> {
         }
         keys.extend(rows);
     }
-    fail(Exit::Api, format!("GET /keys did not finish within {MAX_PAGES} pages; no keys printed"))
+    fail(
+        Exit::Api,
+        format!("GET /keys did not finish within {MAX_PAGES} pages; no keys printed"),
+    )
 }
 
 fn text_or(text: Option<&String>, fallback: &str) -> String {
@@ -114,23 +141,50 @@ fn usd_or(amount: Option<f64>, fallback: &str) -> String {
 
 fn print_key_lines(status: &KeyStatus) {
     out_line("logged in: yes");
-    out_line(&format!("key creator: {}", text_or(status.creator_user_id.as_ref(), NOT_AVAILABLE)));
+    out_line(&format!(
+        "key creator: {}",
+        text_or(status.creator_user_id.as_ref(), NOT_AVAILABLE)
+    ));
     match &status.organization_id {
         Some(organization) => {
-            out_line(&format!("owner: organization {}", display_metadata(organization)));
+            out_line(&format!(
+                "owner: organization {}",
+                display_metadata(organization)
+            ));
         }
         None => {
             out_line("owner: individual account");
         }
     }
-    out_line(&format!("workspace: {}", text_or(status.workspace_id.as_ref(), NOT_AVAILABLE)));
+    out_line(&format!(
+        "workspace: {}",
+        text_or(status.workspace_id.as_ref(), NOT_AVAILABLE)
+    ));
     out_line(&format!("key label: {}", display_metadata(&status.label)));
-    out_line(&format!("key expires: {}", text_or(status.expires_at.as_ref(), "never")));
-    out_line(&format!("free tier: {}", if status.is_free_tier { "yes" } else { "no" }));
-    out_line(&format!("usage today: {}", usd_or(status.usage_daily, NOT_AVAILABLE)));
-    out_line(&format!("usage this week: {}", usd_or(status.usage_weekly, NOT_AVAILABLE)));
-    out_line(&format!("usage this month: {}", usd_or(status.usage_monthly, NOT_AVAILABLE)));
-    out_line(&format!("usage total: {}", usd_or(status.usage, NOT_AVAILABLE)));
+    out_line(&format!(
+        "key expires: {}",
+        text_or(status.expires_at.as_ref(), "never")
+    ));
+    out_line(&format!(
+        "free tier: {}",
+        if status.is_free_tier { "yes" } else { "no" }
+    ));
+    out_line(&format!(
+        "usage today: {}",
+        usd_or(status.usage_daily, NOT_AVAILABLE)
+    ));
+    out_line(&format!(
+        "usage this week: {}",
+        usd_or(status.usage_weekly, NOT_AVAILABLE)
+    ));
+    out_line(&format!(
+        "usage this month: {}",
+        usd_or(status.usage_monthly, NOT_AVAILABLE)
+    ));
+    out_line(&format!(
+        "usage total: {}",
+        usd_or(status.usage, NOT_AVAILABLE)
+    ));
     // No limit means nothing remains to count down, so all three lines say "none".
     out_line(&format!("limit: {}", usd_or(status.limit, "none")));
     let remaining = match status.limit {
@@ -138,7 +192,10 @@ fn print_key_lines(status: &KeyStatus) {
         None => "none".to_owned(),
     };
     out_line(&format!("limit remaining: {remaining}"));
-    out_line(&format!("limit reset: {}", text_or(status.limit_reset.as_ref(), "none")));
+    out_line(&format!(
+        "limit reset: {}",
+        text_or(status.limit_reset.as_ref(), "none")
+    ));
 }
 
 struct LoginOutcome {
@@ -178,7 +235,10 @@ fn show_login(config: &Config) -> LoginOutcome {
         Err(error) => {
             // An interrupted request ends `status` at once: no further lines, exit 8.
             if error.code != Exit::Interrupted {
-                out_line(&format!("logged in: unknown (lookup failed: {})", error.message));
+                out_line(&format!(
+                    "logged in: unknown (lookup failed: {})",
+                    error.message
+                ));
             }
             return failed_login(error.code.code());
         }
@@ -191,16 +251,25 @@ fn show_login(config: &Config) -> LoginOutcome {
         return failed_login(Exit::Api.code());
     }
     if !http_success(response.status) {
-        out_line(&format!("logged in: unknown (lookup failed: {})", status_reason(&response)));
+        out_line(&format!(
+            "logged in: unknown (lookup failed: {})",
+            status_reason(&response)
+        ));
         return failed_login(Exit::Api.code());
     }
     match parse_key_status(&response.body) {
         Ok(status) => {
             print_key_lines(&status);
-            LoginOutcome { code: Exit::Ok.code(), status: Some(status) }
+            LoginOutcome {
+                code: Exit::Ok.code(),
+                status: Some(status),
+            }
         }
         Err(error) => {
-            out_line(&format!("logged in: unknown (lookup failed: {})", error.message));
+            out_line(&format!(
+                "logged in: unknown (lookup failed: {})",
+                error.message
+            ));
             failed_login(Exit::Api.code())
         }
     }
@@ -217,9 +286,18 @@ fn full_name(member: &MemberEntry) -> String {
 }
 
 fn print_member(member: &MemberEntry) {
-    out_line(&format!("email: {}{SEEN_BY_ORGANIZATION}", display_metadata(&member.email)));
-    out_line(&format!("name: {}{SEEN_BY_ORGANIZATION}", display_metadata(&full_name(member))));
-    out_line(&format!("role: {}{SEEN_BY_ORGANIZATION}", display_metadata(&member.role)));
+    out_line(&format!(
+        "email: {}{SEEN_BY_ORGANIZATION}",
+        display_metadata(&member.email)
+    ));
+    out_line(&format!(
+        "name: {}{SEEN_BY_ORGANIZATION}",
+        display_metadata(&full_name(member))
+    ));
+    out_line(&format!(
+        "role: {}{SEEN_BY_ORGANIZATION}",
+        display_metadata(&member.role)
+    ));
 }
 
 fn print_management_rejected() -> i32 {
@@ -296,7 +374,9 @@ fn show_management(config: &Config, login: Option<&KeyStatus>) -> i32 {
     };
     let http = management_http(config, key);
     let failed = |reason: &str| {
-        out_line(&format!("management key: stored (credits lookup failed: {reason})"));
+        out_line(&format!(
+            "management key: stored (credits lookup failed: {reason})"
+        ));
         Exit::Api.code()
     };
     let response = match http.fetch("/credits", GetOptions::with_auth(Auth::Management)) {
@@ -335,7 +415,10 @@ fn show_management(config: &Config, login: Option<&KeyStatus>) -> i32 {
 
 pub fn cmd_status(config: &Config) -> i32 {
     if !uses_environment_key(config).unwrap_or(false) {
-        out_line(&format!("credentials: systemd-creds --user on {}", host_name()));
+        out_line(&format!(
+            "credentials: systemd-creds --user on {}",
+            host_name()
+        ));
     }
     let login = show_login(config);
     if login.code == Exit::Interrupted.code() || interrupt_requested() {
@@ -373,7 +456,9 @@ fn with_management<T>(
 }
 
 pub fn cmd_account_keys(config: &Config) -> i32 {
-    shown(with_management(config, |http| Ok(format_keys(&fetch_all_keys(http)?))))
+    shown(with_management(config, |http| {
+        Ok(format_keys(&fetch_all_keys(http)?))
+    }))
 }
 
 pub fn cmd_account_credits(config: &Config) -> i32 {

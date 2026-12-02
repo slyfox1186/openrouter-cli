@@ -10,7 +10,10 @@ const SMALL_MODEL_LIMIT: i64 = 32_000;
 const LARGE_MODEL_LIMIT: i64 = 128_000;
 
 fn plain_model() -> ModelInfo {
-    ModelInfo { id: "openai/plain-model".to_owned(), ..ModelInfo::default() }
+    ModelInfo {
+        id: "openai/plain-model".to_owned(),
+        ..ModelInfo::default()
+    }
 }
 
 fn reasoning_model(support: EffortSupport) -> ModelInfo {
@@ -26,8 +29,14 @@ fn input_for<'a>(model: &'a ModelInfo, effort: &str) -> RequestInput<'a> {
     RequestInput {
         model: Some(model),
         messages: vec![
-            Message { role: "system".to_owned(), content: "system text".to_owned() },
-            Message { role: "user".to_owned(), content: "user text".to_owned() },
+            Message {
+                role: "system".to_owned(),
+                content: "system text".to_owned(),
+            },
+            Message {
+                role: "user".to_owned(),
+                content: "user text".to_owned(),
+            },
         ],
         effort: effort.to_owned(),
         max_output_tokens: BUDGET,
@@ -146,7 +155,10 @@ fn unknown_effort_name_is_a_usage_error() {
 fn every_documented_effort_name_is_accepted() {
     let model = reasoning_model(EffortSupport::Any);
     for effort in ["max", "xhigh", "high", "medium", "low", "minimal", "none"] {
-        assert!(build_request(&input_for(&model, effort)).is_ok(), "{effort}");
+        assert!(
+            build_request(&input_for(&model, effort)).is_ok(),
+            "{effort}"
+        );
     }
 }
 
@@ -229,14 +241,23 @@ fn provider_restriction() {
 
     input.providers = vec!["google-vertex".to_owned(), "anthropic".to_owned()];
     let two = build_ok(&input);
-    assert_eq!(two.body["provider"]["only"], json!(["google-vertex", "anthropic"]));
+    assert_eq!(
+        two.body["provider"]["only"],
+        json!(["google-vertex", "anthropic"])
+    );
     assert_eq!(two.body["provider"]["data_collection"], json!("deny"));
     assert_eq!(two.body["provider"]["require_parameters"], json!(true));
     assert_eq!(two.body["provider"]["zdr"], json!(true));
 
-    input.providers =
-        vec!["anthropic".to_owned(), "google-vertex".to_owned(), "anthropic".to_owned()];
-    assert_eq!(build_ok(&input).body["provider"]["only"], json!(["anthropic", "google-vertex"]));
+    input.providers = vec![
+        "anthropic".to_owned(),
+        "google-vertex".to_owned(),
+        "anthropic".to_owned(),
+    ];
+    assert_eq!(
+        build_ok(&input).body["provider"]["only"],
+        json!(["anthropic", "google-vertex"])
+    );
 }
 
 #[test]
@@ -255,7 +276,10 @@ fn web_and_context_compression_plugins_are_disabled() {
 #[test]
 fn session_id_appears_only_for_sessions_and_no_model_gets_vendor_fields() {
     for model_id in ["anthropic/claude-model", "test/plain-model"] {
-        let model = ModelInfo { id: model_id.to_owned(), ..ModelInfo::default() };
+        let model = ModelInfo {
+            id: model_id.to_owned(),
+            ..ModelInfo::default()
+        };
 
         let one_shot = build_ok(&input_for(&model, "high"));
         assert!(one_shot.body.get("session_id").is_none());
@@ -273,8 +297,10 @@ fn session_id_appears_only_for_sessions_and_no_model_gets_vendor_fields() {
 fn the_body_serializes_compactly_with_sorted_keys() {
     let model = reasoning_model(EffortSupport::Any);
     let mut input = input_for(&model, "low");
-    input.messages =
-        vec![Message { role: "user".to_owned(), content: "a\u{1}\"b\u{fffd}".to_owned() }];
+    input.messages = vec![Message {
+        role: "user".to_owned(),
+        content: "a\u{1}\"b\u{fffd}".to_owned(),
+    }];
     input.session_id = Some("s".to_owned());
     let text = serde_json::to_string(&build_ok(&input).body).expect("serializes");
     assert_eq!(
@@ -320,7 +346,11 @@ const LOWEST: i64 = i64::MIN;
 const HIGHEST: i64 = i64::MAX;
 
 fn usage_of(completion: Option<i64>, reasoning: Option<i64>) -> Usage {
-    Usage { completion_tokens: completion, reasoning_tokens: reasoning, ..Usage::default() }
+    Usage {
+        completion_tokens: completion,
+        reasoning_tokens: reasoning,
+        ..Usage::default()
+    }
 }
 
 fn stop_reason(sent: i64, completion: Option<i64>, reasoning: Option<i64>) -> String {
@@ -339,17 +369,29 @@ fn stop_reason_with_limit(
 #[test]
 fn length_stop_the_whole_sent_budget_used_reports_reasoning_and_answer_tokens() {
     assert_eq!(
-        stop_reason(INCIDENT_BUDGET, Some(INCIDENT_BUDGET), Some(INCIDENT_REASONING)),
+        stop_reason(
+            INCIDENT_BUDGET,
+            Some(INCIDENT_BUDGET),
+            Some(INCIDENT_REASONING)
+        ),
         "the answer used the whole 24000 token output budget after 17465 reasoning tokens, \
          with 6535 answer tokens; retry with a higher --max-output-tokens or a lower --effort"
     );
     assert_eq!(
-        stop_reason(INCIDENT_BUDGET, Some(INCIDENT_BUDGET + 2), Some(INCIDENT_REASONING)),
+        stop_reason(
+            INCIDENT_BUDGET,
+            Some(INCIDENT_BUDGET + 2),
+            Some(INCIDENT_REASONING)
+        ),
         "the answer used the whole 24000 token output budget after 17465 reasoning tokens, \
          with 6537 answer tokens; retry with a higher --max-output-tokens or a lower --effort"
     );
     assert_eq!(
-        stop_reason(INCIDENT_BUDGET, Some(INCIDENT_BUDGET), Some(INCIDENT_BUDGET)),
+        stop_reason(
+            INCIDENT_BUDGET,
+            Some(INCIDENT_BUDGET),
+            Some(INCIDENT_BUDGET)
+        ),
         "the answer used the whole 24000 token output budget after 24000 reasoning tokens, \
          with 0 answer tokens; retry with a higher --max-output-tokens or a lower --effort"
     );
@@ -363,7 +405,11 @@ fn length_stop_the_whole_sent_budget_used_reports_reasoning_and_answer_tokens() 
 #[test]
 fn length_stop_below_the_sent_budget_says_a_higher_budget_will_not_help() {
     assert_eq!(
-        stop_reason(BUDGET, Some(BELOW_BUDGET_COMPLETION), Some(BELOW_BUDGET_REASONING)),
+        stop_reason(
+            BUDGET,
+            Some(BELOW_BUDGET_COMPLETION),
+            Some(BELOW_BUDGET_REASONING)
+        ),
         "the answer stopped at 9000 output tokens, below the 64000 token budget, at a provider \
          or context limit after 8465 reasoning tokens, with 535 answer tokens; a higher \
          --max-output-tokens will not help; retry with a lower --effort or less input"
@@ -442,7 +488,11 @@ fn length_stop_a_budget_at_the_models_listed_maximum_is_not_advised_to_grow() {
             Some(INCIDENT_BUDGET),
             Some(INCIDENT_REASONING)
         ),
-        stop_reason(INCIDENT_BUDGET, Some(INCIDENT_BUDGET), Some(INCIDENT_REASONING))
+        stop_reason(
+            INCIDENT_BUDGET,
+            Some(INCIDENT_BUDGET),
+            Some(INCIDENT_REASONING)
+        )
     );
     assert_eq!(
         stop_reason_with_limit(INCIDENT_BUDGET, BUDGET, None, None),
@@ -455,6 +505,10 @@ fn length_stop_a_budget_at_the_models_listed_maximum_is_not_advised_to_grow() {
             Some(BELOW_BUDGET_COMPLETION),
             Some(BELOW_BUDGET_REASONING)
         ),
-        stop_reason(BUDGET, Some(BELOW_BUDGET_COMPLETION), Some(BELOW_BUDGET_REASONING))
+        stop_reason(
+            BUDGET,
+            Some(BELOW_BUDGET_COMPLETION),
+            Some(BELOW_BUDGET_REASONING)
+        )
     );
 }

@@ -32,7 +32,10 @@ fn models_show_uses_one_catalog_snapshot_and_only_save_persists_aliases() {
     assert_eq!(sandbox.run(["models", "show", "alpha 1"]).code, EXIT_OK);
     check_eq!(server.requests_to("/models").len(), 1);
     check!(!file_exists(&sandbox.state_dir().join("models.json")));
-    assert_eq!(sandbox.run(["models", "save", "preferred", ALPHA]).code, EXIT_OK);
+    assert_eq!(
+        sandbox.run(["models", "save", "preferred", ALPHA]).code,
+        EXIT_OK
+    );
     check!(read_text(&sandbox.state_dir().join("models.json")).contains("preferred"));
 }
 
@@ -69,11 +72,18 @@ fn interrupted_idle_login_preserves_the_parents_stdin_file_status_flags() {
         ..Launch::default()
     });
     wait_until(|| child.err().contains("Paste the code here"));
-    assert!(child.err().contains("Paste the code here"), "{}", child.err());
+    assert!(
+        child.err().contains("Paste the code here"),
+        "{}",
+        child.err()
+    );
     child.signal(Signal::SIGTERM);
 
     check_eq!(child.wait(), EXIT_INTERRUPTED, "{}", child.err());
-    check_eq!(fcntl(&parent_read_end, FcntlArg::F_GETFL).expect("F_GETFL"), flags);
+    check_eq!(
+        fcntl(&parent_read_end, FcntlArg::F_GETFL).expect("F_GETFL"),
+        flags
+    );
     check!(server.requests().is_empty(), "{:?}", server.requests());
 }
 
@@ -114,8 +124,16 @@ fn interrupted_accounting_has_a_bounded_lock_wait_and_preserves_exit_8() {
     child.signal(Signal::SIGTERM);
 
     check_eq!(child.wait(), EXIT_INTERRUPTED, "{}", child.err());
-    check!(started.elapsed() < MAXIMUM_CLEANUP, "{:?}", started.elapsed());
-    check!(child.err().contains("saving the cost record failed"), "{}", child.err());
+    check!(
+        started.elapsed() < MAXIMUM_CLEANUP,
+        "{:?}",
+        started.elapsed()
+    );
+    check!(
+        child.err().contains("saving the cost record failed"),
+        "{}",
+        child.err()
+    );
     check_eq!(sandbox.only_answer(), "Hello");
     check_eq!(server.post_count(), 1);
 }
@@ -166,7 +184,9 @@ fn stored_user_and_assistant_history_holding_a_key_shaped_value_is_resent_unchan
         let sandbox = Sandbox::new(server.port());
         sandbox.store_api_key();
         assert_eq!(
-            sandbox.run(["--session", "key-history", "-m", ALPHA, "first"]).code,
+            sandbox
+                .run(["--session", "key-history", "-m", ALPHA, "first"])
+                .code,
             EXIT_OK,
             "history entry {index}"
         );
@@ -178,11 +198,23 @@ fn stored_user_and_assistant_history_holding_a_key_shaped_value_is_resent_unchan
 
         let result = sandbox.run(["--session", "key-history", "second"]);
 
-        check_eq!(result.code, EXIT_OK, "history entry {index}: {}", result.err);
+        check_eq!(
+            result.code,
+            EXIT_OK,
+            "history entry {index}: {}",
+            result.err
+        );
         check_eq!(server.post_count(), 2, "history entry {index}");
-        let sent = server.last_post()["messages"].as_array().cloned().unwrap_or_default();
+        let sent = server.last_post()["messages"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         assert!(sent.len() > index, "history entry {index}: {sent:?}");
-        check_eq!(text_at(&sent[index], "content"), mock::fake_key('7'), "history entry {index}");
+        check_eq!(
+            text_at(&sent[index], "content"),
+            mock::fake_key('7'),
+            "history entry {index}"
+        );
     }
 }
 
@@ -199,7 +231,9 @@ fn both_spend_modes_report_corrupt_rows_without_rejecting_valid_charges() {
     let spend = sandbox.run(["spend"]);
     check_eq!(spend.code, EXIT_OK, "{}", spend.err);
     check!(
-        spend.out.contains("Corrupt log lines (not valid records, not counted): 1\n"),
+        spend
+            .out
+            .contains("Corrupt log lines (not valid records, not counted): 1\n"),
         "{}",
         spend.out
     );
@@ -207,8 +241,18 @@ fn both_spend_modes_report_corrupt_rows_without_rejecting_valid_charges() {
 
     let resolve = sandbox.run(["spend", "--resolve"]);
     check_eq!(resolve.code, EXIT_OK, "{}", resolve.err);
-    check!(resolve.err.contains("ignored 1 corrupt cost-log records"), "{}", resolve.err);
-    check!(resolve.out.contains("no unresolved calls with a generation id"), "{}", resolve.out);
+    check!(
+        resolve.err.contains("ignored 1 corrupt cost-log records"),
+        "{}",
+        resolve.err
+    );
+    check!(
+        resolve
+            .out
+            .contains("no unresolved calls with a generation id"),
+        "{}",
+        resolve.out
+    );
     check_eq!(read_text(&sandbox.cost_log()), format!("not-json\n{saved}"));
     check_eq!(server.generation_count(), 0);
     check_eq!(server.post_count(), 1);
@@ -229,7 +273,11 @@ fn interrupting_the_pre_send_ledger_lock_preserves_exit_8_and_sends_no_post() {
     child.signal(Signal::SIGTERM);
 
     check_eq!(child.wait(), EXIT_INTERRUPTED, "{}", child.err());
-    check!(sandbox.answer_files().is_empty(), "{:?}", sandbox.answer_files());
+    check!(
+        sandbox.answer_files().is_empty(),
+        "{:?}",
+        sandbox.answer_files()
+    );
     check_eq!(server.post_count(), 0);
 }
 
@@ -244,12 +292,24 @@ fn known_prompt_overhead_refuses_before_waiting_for_stdin_beyond_the_aggregate_b
     let (read_end, _write_end) = pipe_ends();
 
     let mut child = sandbox.spawn(Launch {
-        args: argv(["-m", ALPHA, "--role", "plain", "-s", "larger than the limit", "-"]),
+        args: argv([
+            "-m",
+            ALPHA,
+            "--role",
+            "plain",
+            "-s",
+            "larger than the limit",
+            "-",
+        ]),
         stdin_descriptor: Some(read_end),
         ..Launch::default()
     });
     wait_until(|| child.err().contains("OPENROUTER_CLI_MAX_INPUT_BYTES"));
-    assert!(child.err().contains("OPENROUTER_CLI_MAX_INPUT_BYTES"), "{}", child.err());
+    assert!(
+        child.err().contains("OPENROUTER_CLI_MAX_INPUT_BYTES"),
+        "{}",
+        child.err()
+    );
 
     check_eq!(child.wait(), EXIT_REFUSED, "{}", child.err());
     check_eq!(server.post_count(), 0);
@@ -310,9 +370,17 @@ fn login_stops_before_reading_a_code_when_the_link_or_the_prompt_cannot_be_writt
             ..Launch::default()
         });
 
-        check_eq!(result.code, EXIT_CONFIG, "broken stream: {broken}: {}", result.err);
+        check_eq!(
+            result.code,
+            EXIT_CONFIG,
+            "broken stream: {broken}: {}",
+            result.err
+        );
         check!(server.requests().is_empty(), "broken stream: {broken}");
-        check!(!file_exists(&sandbox.api_credential()), "broken stream: {broken}");
+        check!(
+            !file_exists(&sandbox.api_credential()),
+            "broken stream: {broken}"
+        );
     }
 }
 
@@ -324,19 +392,32 @@ fn saved_state_that_starts_with_a_byte_order_mark_is_still_read() {
     sandbox.store_api_key();
     assert_eq!(sandbox.run(["group", "add", "coding", ALPHA]).code, EXIT_OK);
     assert_eq!(sandbox.run(["pin", ALPHA, "mockcloud"]).code, EXIT_OK);
-    assert_eq!(sandbox.run(["--session", "marked", "-m", ALPHA, "first"]).code, EXIT_OK);
+    assert_eq!(
+        sandbox
+            .run(["--session", "marked", "-m", ALPHA, "first"])
+            .code,
+        EXIT_OK
+    );
 
     // An editor that saves "UTF-8 with BOM" puts these three bytes in front of the text.
     let mark = "\u{feff}";
     let state = sandbox.state_dir();
     let session = state.join("sessions").join("marked.json");
-    for file in [state.join("groups.json"), state.join("providers.json"), session] {
+    for file in [
+        state.join("groups.json"),
+        state.join("providers.json"),
+        session,
+    ] {
         write_text(&file, &format!("{mark}{}", read_text(&file)));
     }
 
     let groups = sandbox.run(["group", "list"]);
     check_eq!(groups.code, EXIT_OK, "{}", groups.err);
-    check!(groups.out.starts_with("coding: test/alpha-1"), "{}", groups.out);
+    check!(
+        groups.out.starts_with("coding: test/alpha-1"),
+        "{}",
+        groups.out
+    );
     let listed = sandbox.run(["list"]);
     check_eq!(listed.code, EXIT_OK, "{}", listed.err);
     check!(listed.out.contains("mockcloud"), "{}", listed.out);
@@ -357,11 +438,16 @@ fn a_state_directory_whose_name_is_not_text_is_used_exactly_as_named() {
 
     let result = sandbox.run_with(Launch {
         args: ask("question"),
-        raw_env: vec![("XDG_STATE_HOME".to_owned(), odd_root.clone().into_os_string())],
+        raw_env: vec![(
+            "XDG_STATE_HOME".to_owned(),
+            odd_root.clone().into_os_string(),
+        )],
         ..Launch::default()
     });
 
     check_eq!(result.code, EXIT_OK, "{}", result.err);
-    check!(file_exists(&odd_root.join("openrouter-cli").join("costs.jsonl")));
+    check!(file_exists(
+        &odd_root.join("openrouter-cli").join("costs.jsonl")
+    ));
     check!(!file_exists(&repaired_root));
 }
