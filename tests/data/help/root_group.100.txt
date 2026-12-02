@@ -1,0 +1,19 @@
+openrouter-cli group
+Save groups of models and ask them all with -g NAME (one billed call each)
+
+USAGE
+  openrouter-cli group COMMAND
+
+COMMANDS
+  add NAME MODELS       Create a group or add models to it: one argument, models separated by commas
+                        (quote it when it has spaces); MODEL:TAG pins that member's provider; at
+                        most 8
+  remove NAME [MODELS]  Remove the listed members (as `group list` prints them), or the whole group
+                        when none are given
+  list                  Every group and its members (offline)
+
+OPTIONS
+  -h, --help            Show this help and exit
+
+For details on a command, run:
+  openrouter-cli group COMMAND --help

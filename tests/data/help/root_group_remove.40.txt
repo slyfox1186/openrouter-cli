@@ -1,0 +1,15 @@
+openrouter-cli group remove
+Remove the listed members (as `group
+list` prints them), or the whole group
+when none are given
+
+USAGE
+  openrouter-cli group remove NAME [MODELS]
+
+ARGUMENTS
+  NAME        Group name
+  [MODELS]    Members separated by
+              commas
+
+OPTIONS
+  -h, --help  Show this help and exit

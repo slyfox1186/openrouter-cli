@@ -1,0 +1,11 @@
+openrouter-cli models remove
+Delete a saved alias
+
+USAGE
+  openrouter-cli models remove ALIAS
+
+ARGUMENTS
+  ALIAS       Alias to delete
+
+OPTIONS
+  -h, --help  Show this help and exit

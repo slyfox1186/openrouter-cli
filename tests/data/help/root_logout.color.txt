@@ -1,0 +1,9 @@
+[1mopenrouter-cli logout[0m
+Delete the stored keys from this PC
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli logout[0m [36m[OPTIONS][0m
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m        Show this help and exit
+      [1;36m--management[0m  Delete only the Management key

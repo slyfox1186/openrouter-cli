@@ -1,0 +1,27 @@
+openrouter-cli models show
+Model prices, limits, efforts and
+providers. Filter by zero data retention
+with --zdr on or --zdr off, and by
+precision with -q or --quant.
+
+USAGE
+  openrouter-cli models show [OPTIONS] MODEL
+
+ARGUMENTS
+  MODEL
+      Alias, id or name
+
+OPTIONS
+  -h, --help
+      Show this help and exit
+      --zdr on|off
+      Show compatible endpoints (on) or
+      incompatible endpoints (off). Omit
+      to list all. Changes the listing
+      only.
+  -q, --quant, --quantization FORMAT
+      List endpoints with this
+      precision, e.g. fp8 (8-bit float),
+      fp4, mxfp4 or unknown. See the
+      QUANTIZATION column. Combine with
+      --zdr.

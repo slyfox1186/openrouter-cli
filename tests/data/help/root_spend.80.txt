@@ -1,0 +1,11 @@
+openrouter-cli spend
+Totals from the global cost log
+
+USAGE
+  openrouter-cli spend [OPTIONS]
+
+OPTIONS
+  -h, --help          Show this help and exit
+      --since PERIOD  today, 7d, 30d or all
+      --resolve       Look up the charge of earlier calls whose cost is still
+                      unknown (free)

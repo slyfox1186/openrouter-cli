@@ -1,0 +1,12 @@
+[1mopenrouter-cli save[0m
+Save an alias for a model id
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli save[0m [36mALIAS[0m [36mMODEL_ID[0m
+
+[1;32mARGUMENTS[0m
+  [36mALIAS[0m       Alias to save
+  [36mMODEL_ID[0m    Exact model id
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m  Show this help and exit

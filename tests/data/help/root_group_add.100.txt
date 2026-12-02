@@ -1,0 +1,13 @@
+openrouter-cli group add
+Create a group or add models to it: one argument, models separated by commas (quote it when it has
+spaces); MODEL:TAG pins that member's provider; at most 8
+
+USAGE
+  openrouter-cli group add NAME MODELS
+
+ARGUMENTS
+  NAME        Group name
+  MODELS      AUTHOR/A,AUTHOR/B (aliases and names work)
+
+OPTIONS
+  -h, --help  Show this help and exit

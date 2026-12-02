@@ -1,0 +1,9 @@
+openrouter-cli logout
+Delete the stored keys from this PC
+
+USAGE
+  openrouter-cli logout [OPTIONS]
+
+OPTIONS
+  -h, --help        Show this help and exit
+      --management  Delete only the Management key

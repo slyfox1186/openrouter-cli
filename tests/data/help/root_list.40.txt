@@ -1,0 +1,8 @@
+openrouter-cli list
+List saved aliases and providers
+
+USAGE
+  openrouter-cli list
+
+OPTIONS
+  -h, --help  Show this help and exit

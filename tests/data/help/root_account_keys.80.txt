@@ -1,0 +1,8 @@
+openrouter-cli account keys
+Every API key (needs a Management key)
+
+USAGE
+  openrouter-cli account keys
+
+OPTIONS
+  -h, --help  Show this help and exit

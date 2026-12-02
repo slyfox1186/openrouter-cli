@@ -1,0 +1,11 @@
+openrouter-cli auth set
+Store an existing key, read from a hidden prompt or from
+stdin
+
+USAGE
+  openrouter-cli auth set [OPTIONS]
+
+OPTIONS
+  -h, --help        Show this help and exit
+      --management  The key is a Management key
+      --replace     Replace a stored key of the same kind

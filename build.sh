@@ -44,26 +44,23 @@ usage() {
         reset=$'\e[0m'
     fi
     printf '%s\n' "${title}build.sh${reset}"
-    printf '%s\n\n' "Builds and installs openrouter-cli with Clang or GCC."
+    printf '%s\n\n' "Builds and installs openrouter-cli with Cargo."
     printf '%s\n' "${header}USAGE${reset}"
     printf '  %s %s\n\n' "${literal}./build.sh${reset}" "${placeholder}[OPTIONS]${reset}"
     printf '%s\n' "With no options it builds release, checks linkage and installs the binary." \
-        "--test adds the offline tests; --check adds them with sanitizer and static checks."
+        "--test adds the offline tests; --check adds them with formatting and lint checks."
     printf '\n%s\n' "${header}OPTIONS${reset}"
     help_row "" --test "" "Also build and run the offline tests before installing"
-    help_row "" --check "" "Run the tests, formatting, debug sanitizers and static" \
-        "analysis, and treat compiler warnings as errors"
-    help_row "" --gcc "" "Force GCC (default: prefer Clang, then GCC)"
-    help_row "" --portable "" "Build for any x86-64 CPU instead of this machine's"
+    help_row "" --check "" "Run the tests, the formatting check and Clippy, and" \
+        "treat compiler warnings as errors"
     help_row "" --force "" "Replace or remove an unrecognized file or symlink"
     help_row "" --bin-dir DIR "Binary directory (default ~/.local/bin)"
     help_row "" --with-skills "" "Also install the optional agent skill links"
     help_row "" --no-skill "" "With --uninstall, leave all skill links in place"
     help_row "" --no-install "" "Run the selected checks and build; install nothing"
     help_row "" --uninstall "" "Remove owned binary and skill links without building"
-    help_row "" --fresh "" "Discard configure caches, including old static OpenSSL"
+    help_row "" --fresh "" "Discard earlier build output and build from scratch"
     help_row "" --jobs N "Parallel build jobs (default: number of CPUs)"
-    help_row "" --list-compilers "" "Show compiler pairs and the selected one, then exit"
     help_row -h --help "" "Show this help and exit"
     printf '\n%s\n' "${header}LOGS${reset}"
     printf '  %s\n' "Each run: build/logs/build-<UTC time>-<unique>.log" "Newest run: build/logs/latest.log"
@@ -76,7 +73,7 @@ usage_error() {
 
 parse_options() {
     FORCE=0 BIN_DIR="${HOME:-}/.local/bin" INSTALL_SKILL=0 REMOVE_SKILL=1
-    INSTALL=1 TEST=0 CHECK=0 FRESH=0 PORTABLE=0 FORCE_GCC=0 JOBS="" LIST_ONLY=0 UNINSTALL=0 HELP=0
+    INSTALL=1 TEST=0 CHECK=0 FRESH=0 JOBS="" UNINSTALL=0 HELP=0
     local build_option="" no_skill=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -96,13 +93,13 @@ parse_options() {
         --test) TEST=1; build_option="$1" ;;
         --check) CHECK=1; build_option="$1" ;;
         --fresh) FRESH=1; build_option="$1" ;;
-        --gcc) FORCE_GCC=1; build_option="$1" ;;
-        --portable) PORTABLE=1; build_option="$1" ;;
         --jobs)
             [[ $# -ge 2 ]] || { usage_error "--jobs needs a number"; return 2; }
             JOBS="$2"; build_option="$1"; shift ;;
         --jobs=*) JOBS="${1#*=}"; build_option="--jobs" ;;
-        --list-compilers) LIST_ONLY=1; build_option="$1" ;;
+        --gcc|--list-compilers|--portable)
+            usage_error "$1 was removed in 0.1.15: the build needs only Cargo, and every build runs on any x86-64 CPU"
+            return 2 ;;
         -h|--help) HELP=1 ;;
         *) usage_error "unknown option: $1"; return 2 ;;
         esac
@@ -237,138 +234,6 @@ install_binary() {
     echo "installed $dest"
 }
 
-compiler_version() {
-    local version banner
-    banner="$(LC_ALL=C "$1" --version 2>/dev/null)" || return 1
-    if [[ "$2" == clang ]]; then
-        [[ "${banner%%$'\n'*}" == *clang* ]] || return 1
-        version="$("$1" -dumpversion 2>/dev/null)" || return 1
-    else
-        [[ "$banner" != *clang* && "$banner" == *"Free Software Foundation"* ]] || return 1
-        version="$("$1" -dumpfullversion 2>/dev/null)" || return 1
-    fi
-    [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
-    printf '%s\n' "$version"
-}
-
-# Preserve PATH order among equally versioned pairs, including ccache wrappers.
-compiler_candidates() {
-    local family="$1" cxx_name="$2"
-    local -A seen=()
-    local -a dirs=()
-    local dir cc name cxx version cxx_version
-    IFS=: read -r -a dirs <<<"$PATH"
-    for dir in "${dirs[@]}"; do
-        [[ -n "$dir" && -d "$dir" ]] || continue
-        for cc in "$dir/$family" "$dir/$family"-[0-9]*; do
-            [[ -f "$cc" && -x "$cc" ]] || continue
-            name="${cc##*/}"
-            [[ "$name" =~ ^${family}(-[0-9]+(\.[0-9]+)*)?$ ]] || continue
-            [[ -z "${seen[$name]:-}" ]] || continue
-            cxx="$dir/$cxx_name${name#"$family"}"
-            [[ -f "$cxx" && -x "$cxx" ]] || continue
-            version="$(compiler_version "$cc" "$family")" || continue
-            cxx_version="$(compiler_version "$cxx" "$family")" || continue
-            [[ "$version" == "$cxx_version" ]] || continue
-            seen[$name]=1
-            printf '%s\t%s\t%s\n' "$version" "$cc" "$cxx"
-        done
-    done
-}
-
-# Highest version first; the stable sort keeps PATH order among equal versions.
-sorted_candidates() {
-    if [[ "$FORCE_GCC" == 0 ]]; then
-        compiler_candidates clang clang++ | sort -t $'\t' -k1,1Vr -s
-    fi
-    compiler_candidates gcc g++ | sort -t $'\t' -k1,1Vr -s
-}
-
-find_tool() {
-    local tool
-    for tool in "$@"; do
-        if [[ -n "$tool" ]] && command -v "$tool" >/dev/null 2>&1; then
-            command -v "$tool"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# launcher_for COMPILER: prints ccache when it is installed and COMPILER is not already one of
-# its PATH wrappers, so a newer unwrapped clang-N is cached too and nothing is cached twice.
-launcher_for() {
-    local ccache
-    ccache="$(find_tool ccache)" || return 0
-    [[ "$(readlink -f -- "$1")" == "$(readlink -f -- "$ccache")" ]] && return 0
-    printf '%s\n' "$ccache"
-}
-
-# Every value is passed on each run, so a setting cached by an earlier run never carries over.
-# Warnings fail only the --check builds, so a newer compiler cannot block a normal install.
-set_common_args() {
-    local native=ON werror=OFF
-    if [[ "$PORTABLE" == 1 ]]; then native=OFF; fi
-    if [[ "$CHECK" == 1 ]]; then werror=ON; fi
-    COMMON_ARGS=("-DCMAKE_C_COMPILER=$CC_PATH" "-DCMAKE_CXX_COMPILER=$CXX_PATH"
-        "-DCMAKE_LINKER_TYPE=$LINKER_TYPE" "-DORCLI_NATIVE=$native" "-DORCLI_WERROR=$werror"
-        "-DCMAKE_C_COMPILER_LAUNCHER=$(launcher_for "$CC_PATH")"
-        "-DCMAKE_CXX_COMPILER_LAUNCHER=$(launcher_for "$CXX_PATH")")
-    if [[ "$FRESH" == 1 ]]; then COMMON_ARGS+=(--fresh); fi
-}
-
-format_check() {
-    if [[ -z "$CLANG_FORMAT" ]]; then
-        echo "clang-format not found"
-        return 1
-    fi
-    echo "using $CLANG_FORMAT"
-    "$CLANG_FORMAT" --dry-run --Werror "${FIRST_PARTY[@]}"
-}
-
-tidy_check() {
-    if [[ -z "$CLANG_TIDY" ]]; then
-        echo "clang-tidy not found"
-        return 1
-    fi
-    if [[ ! -f "$DEBUG_DIR/compile_commands.json" ]]; then
-        echo "no compile_commands.json in $DEBUG_DIR"
-        return 1
-    fi
-    echo "using $CLANG_TIDY with $DEBUG_DIR/compile_commands.json"
-    local source failed=0 checked=0 started
-    for source in "${SOURCES[@]}"; do
-        checked=$((checked + 1))
-        started=$SECONDS
-        printf '[%s/%s] clang-tidy: %s\n' "$checked" "${#SOURCES[@]}" "$source"
-        if "$CLANG_TIDY" -p "$DEBUG_DIR" --quiet "$source"; then
-            printf '%s: ok (%ss)\n' "$source" "$((SECONDS - started))"
-        else
-            printf '%s: FAILED (%ss)\n' "$source" "$((SECONDS - started))"
-            failed=1
-        fi
-    done
-    return "$failed"
-}
-
-cppcheck_check() {
-    if [[ -z "$CPPCHECK" ]]; then
-        echo "cppcheck not found"
-        return 1
-    fi
-    if [[ ! -f "$DEBUG_DIR/compile_commands.json" ]]; then
-        echo "no compile_commands.json in $DEBUG_DIR"
-        return 1
-    fi
-    # uninitMemberVarNoCtor flags aggregates such as Error, whose fields have no default values
-    # on purpose: with -Wextra and --check's warnings as errors, clang then rejects any
-    # designated initializer that omits one, and clang-tidy's
-    # cppcoreguidelines-pro-type-member-init rejects uninitialized use.
-    "$CPPCHECK" --project="$DEBUG_DIR/compile_commands.json" --file-filter="$ROOT/src/*" \
-        --enable=warning,performance,portability --suppress=uninitMemberVarNoCtor \
-        --error-exitcode=1 --quiet -j "$JOBS"
-}
-
 link() {
     local target="$1"
     local link_path="$2"
@@ -437,102 +302,83 @@ run_logged() {
     return "${statuses[0]}"
 }
 
-# The CET compatibility property (IBT and SHSTK) is kept only when every linked object has it.
-# It marks the binary as compatible; the CPU, kernel and loader decide whether CET is enforced.
-cet_check() {
-    local notes line features
-    notes="$(LC_ALL=C readelf -nW -- "$BINARY")" || { echo "readelf -n failed on $BINARY"; return 1; }
+# The version in Cargo.toml is the only place it is written; the binary must report it.
+manifest_version() {
+    local line
     while IFS= read -r line; do
-        [[ "$line" == *'x86 feature: '* ]] || continue
-        features="${line#*x86 feature: }"
-        features="${features%%, x86 *}"
-        if [[ ", $features," == *', IBT,'* && ", $features," == *', SHSTK,'* ]]; then
-            echo "CET property: $features"
+        if [[ "$line" =~ ^version[[:space:]]*=[[:space:]]*\"([0-9]+\.[0-9]+\.[0-9]+)\"$ ]]; then
+            printf '%s\n' "${BASH_REMATCH[1]}"
             return 0
         fi
-    done <<< "$notes"
-    echo "the binary lacks the CET property (IBT and SHSTK): an object was built without"
-    echo "-fcf-protection; link with -Wl,-z,cet-report=warning to name it"
+    done < "$ROOT/Cargo.toml"
     return 1
 }
 
+# The binary may load only the C runtime the system already has: TLS and cryptography are
+# compiled in, so nothing else has to be installed beside it.
 linkage_check() {
-    local deps dynamic line entry resolved expected needed ssl=0 crypto=0
-    local -a selected
-    dynamic="$(readelf -d -- "$BINARY")" || return 1
+    local header dynamic segments stack deps line needed expected reported
+    header="$(LC_ALL=C readelf -hW -- "$BINARY")" || return 1
+    [[ "$header" == *'DYN (Position-Independent Executable file)'* ]] || {
+        echo "the binary is not position independent"; return 1;
+    }
+    dynamic="$(LC_ALL=C readelf -dW -- "$BINARY")" || return 1
     if [[ "$dynamic" == *'(RPATH)'* || "$dynamic" == *'(RUNPATH)'* ]]; then
         echo "embedded RPATH/RUNPATH is not permitted"; return 1
     fi
+    [[ "$dynamic" == *BIND_NOW* ]] || { echo "the binary is not linked with full RELRO"; return 1; }
     while IFS= read -r line; do
         [[ "$line" == *'(NEEDED)'* ]] || continue
         needed="${line#*[}"; needed="${needed%%]*}"
         case "$needed" in
-        libssl.so.[34]|libcrypto.so.[34]|libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|ld-linux*.so.*) ;;
+        libc.so.*|libm.so.*|libgcc_s.so.*|libdl.so.*|libpthread.so.*|librt.so.*|ld-linux*.so.*) ;;
         *) echo "unexpected direct shared dependency: $needed"; return 1 ;;
         esac
     done <<< "$dynamic"
+    segments="$(LC_ALL=C readelf -lW -- "$BINARY")" || return 1
+    [[ "$segments" == *GNU_RELRO* ]] || { echo "the binary has no RELRO segment"; return 1; }
+    # Without a GNU_STACK entry the kernel makes the stack executable.
+    stack="$(grep GNU_STACK <<< "$segments")" || {
+        echo "the binary does not mark its stack as non-executable"; return 1;
+    }
+    [[ "$stack" != *RWE* ]] || { echo "the binary has an executable stack"; return 1; }
     # Ignore session loader overrides: the binary must work with the normal system loader.
     deps="$(env -u LD_LIBRARY_PATH -u LD_PRELOAD ldd "$BINARY" 2>&1)" || return 1
     printf '%s\n' "$deps"
     [[ "$deps" != *'not found'* ]] || return 1
-    mapfile -t selected < "$RELEASE_DIR/openssl-libraries.txt" || return 1
-    [[ ${#selected[@]} == 2 ]] || return 1
-    while IFS= read -r line; do
-        line="${line#"${line%%[![:space:]]*}"}"
-        [[ -n "$line" ]] || continue
-        entry="${line%%[[:space:]]*}"
-        case "${entry##*/}" in
-        libssl.so.[34]) expected="${selected[0]}"; ssl=1 ;;
-        libcrypto.so.[34]) expected="${selected[1]}"; crypto=1 ;;
-        linux-vdso.so.*|libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|ld-linux*.so.*) continue ;;
-        *)
-            # System OpenSSL may itself depend on distro-provided compression libraries.
-            # Direct dependencies above are constrained; all transitive entries must resolve.
-            resolved="${line#*=> }"; resolved="${resolved% (*}"
-            [[ "$resolved" == /* && -f "$resolved" ]] || { echo "unresolved $entry"; return 1; }
-            continue ;;
-        esac
-        resolved="${line#*=> }"; resolved="${resolved% (*}"
-        [[ "$resolved" == /* && -f "$resolved" ]] || { echo "unresolved $entry"; return 1; }
-        [[ "$(readlink -f -- "$resolved")" == "$(readlink -f -- "$expected")" ]] || {
-            echo "$entry does not resolve to the selected system library"; return 1;
-        }
-    done <<< "$deps"
-    [[ "$ssl" == 1 && "$crypto" == 1 ]] || { echo "shared OpenSSL 3 or 4 is missing"; return 1; }
-    cet_check || return 1
-    "$BINARY" --version
+    expected="openrouter-cli $(manifest_version)" || return 1
+    reported="$("$BINARY" --version)" || return 1
+    printf '%s\n' "$reported"
+    [[ "$reported" == "$expected" ]] || { echo "expected $expected"; return 1; }
+}
+
+format_check() { cargo fmt --check; }
+lint_check() { cargo clippy --locked --all-targets -j "$JOBS" -- -D warnings; }
+# The whole suite on the debug build, which keeps overflow and debug assertions on.
+debug_tests() { cargo test --locked -j "$JOBS"; }
+unit_tests() { cargo test --locked -j "$JOBS" --lib; }
+release_build() { cargo build --locked --release -j "$JOBS"; }
+# The integration suite again, this time driving the binary that will be installed.
+release_binary_tests() {
+    local binary="$ROOT/$BINARY"
+    ORCLI_TEST_BINARY="$binary" cargo test --locked -j "$JOBS" --test cli
 }
 
 run_checks() {
     FAILED=()
-    local debug_configured=0 debug_built=0 release_built=0
+    local release_built=0
+    if [[ "$FRESH" == 1 ]]; then step "discard earlier build output" cargo clean; fi
     if [[ "$CHECK" == 1 ]]; then
         step "format check" format_check
-        if step "configure debug" cmake --preset debug -B "$DEBUG_DIR" "${COMMON_ARGS[@]}"; then
-            debug_configured=1
-            if step "build debug" cmake --build "$DEBUG_DIR" -j "$JOBS"; then debug_built=1; fi
-        fi
-        if [[ "$debug_built" == 1 ]]; then
-            step "tests (debug, ASan+UBSan)" ctest --test-dir "$DEBUG_DIR" --output-on-failure --no-tests=error
-        else
-            skipped "debug tests" "debug build failed"
-        fi
-        # A failed configure leaves the previous compile_commands.json in place, whose flags and
-        # file list may no longer match the project. A failed compile still has a current one.
-        if [[ "$debug_configured" == 1 ]]; then
-            step "clang-tidy (src)" tidy_check
-            step "cppcheck (src)" cppcheck_check
-        else
-            skipped "clang-tidy (src)" "debug configure failed"
-            skipped "cppcheck (src)" "debug configure failed"
-        fi
+        step "clippy" lint_check
+        step "tests (debug)" debug_tests
+    elif [[ "$TEST" == 1 ]]; then
+        step "unit tests" unit_tests
     fi
-    if step "configure release" cmake --preset release -B "$RELEASE_DIR" "${COMMON_ARGS[@]}" "-DBUILD_TESTING=$([[ "$TEST" == 1 ]] && echo ON || echo OFF)"; then
-        if step "build release" cmake --build "$RELEASE_DIR" -j "$JOBS"; then release_built=1; fi
-    fi
+    if step "build release" release_build; then release_built=1; fi
     if [[ "$release_built" == 1 ]]; then
         if [[ "$TEST" == 1 ]]; then
-            step "tests (release)" ctest --test-dir "$RELEASE_DIR" --output-on-failure --no-tests=error
+            step "tests (release binary)" release_binary_tests
         fi
         step "linkage check" linkage_check
     else
@@ -550,23 +396,10 @@ run_install() {
     if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then echo "note: $BIN_DIR is not on PATH"; fi
 }
 
-# Only compiler diagnostics (file:line:column: warning:) count; driver and linker warnings and
-# this script's own messages do not.
-warning_note() {
-    local count
-    count="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' -- "$LOG" | grep -cE '^[^:]+:[0-9]+:[0-9]+: warning: ')"
-    if [[ "$count" =~ ^[0-9]+$ && "$count" -gt 0 ]]; then
-        echo "note: $count compiler warnings in this build (see the log);" \
-            "--check fails on warnings in this project's own code"
-    fi
-    return 0
-}
-
 complete_run() {
     if ! run_logged run_checks; then
         echo "build.sh: checks or logging failed; nothing installed" >&2; return 1
     fi
-    if [[ "$CHECK" == 0 ]]; then run_logged warning_note || return 1; fi
     if [[ "$INSTALL" == 1 ]]; then run_logged run_install || return 1; fi
 }
 
@@ -578,46 +411,22 @@ main() {
     if [[ "$HELP" == 1 ]]; then usage; return; fi
     if [[ "$UNINSTALL" == 1 ]]; then uninstall; return; fi
     cd "$ROOT" || return 1
-    local candidates selected version cc cxx found=0
-    candidates="$(sorted_candidates)" || return 1
-    if [[ "$LIST_ONLY" == 1 ]]; then
-        while IFS=$'\t' read -r version cc cxx; do
-            [[ -n "$version" ]] || continue
-            printf '%-10s %s  %s' "$version" "$cc" "$cxx"
-            if [[ "$found" == 0 ]]; then printf '   <- used'; fi
-            printf '\n'; found=1
-        done <<< "$candidates"
-        [[ "$found" == 1 ]] || echo "no matching compiler pair found on PATH (need gcc/g++ with --gcc, otherwise Clang or GCC)"
-        return 0
+    if ! command -v cargo > /dev/null 2>&1; then
+        echo "cargo was not found on PATH; install Rust from your distribution or https://rustup.rs" >&2
+        return 1
     fi
-    selected="${candidates%%$'\n'*}"
-    [[ -n "$selected" ]] || { echo "no matching compiler pair found on PATH (need gcc/g++ with --gcc, otherwise Clang or GCC)" >&2; return 1; }
-    IFS=$'\t' read -r CC_VERSION CC_PATH CXX_PATH <<< "$selected"
-    local family=gcc
-    if [[ "${CC_PATH##*/}" == clang* ]]; then family=clang; fi
-    LINKER_TYPE=DEFAULT
-    local format_tool=clang-format tidy_tool=clang-tidy
-    if [[ "$family" == clang ]]; then
-        LLD_PATH="$("$CC_PATH" -print-prog-name=ld.lld 2>/dev/null || true)"
-        if [[ "$LLD_PATH" == /* && -x "$LLD_PATH" ]]; then LINKER_TYPE=LLD; fi
-        format_tool="clang-format-${CC_VERSION%%.*}"
-        tidy_tool="clang-tidy-${CC_VERSION%%.*}"
-    fi
-    CLANG_FORMAT="$(find_tool "$format_tool" clang-format || true)"
-    CLANG_TIDY="$(find_tool "$tidy_tool" clang-tidy || true)"
-    CPPCHECK="$(find_tool cppcheck || true)"
     [[ -n "$JOBS" ]] || JOBS="$(nproc)"
-    set_common_args
-    DEBUG_DIR="build/debug-$family-$CC_VERSION"
-    RELEASE_DIR="build/release-$family-$CC_VERSION"
-    BINARY="$RELEASE_DIR/openrouter-cli"
-    mapfile -d '' -t FIRST_PARTY < <(find src tests -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | sort -z)
-    mapfile -d '' -t SOURCES < <(find src -type f -name '*.cpp' -print0 | sort -z)
+    BINARY="target/release/openrouter-cli"
+    # Every cargo step writes where the checks and the install read, whatever the caller's
+    # environment or Cargo configuration names, so they never judge an earlier build's binary.
+    CARGO_TARGET_DIR="$ROOT/target"
+    export CARGO_TARGET_DIR
+    unset CARGO_BUILD_TARGET
     local log_dir="$ROOT/build/logs"
     mkdir -p -- "$log_dir" || return 1
     LOG="$(mktemp "$log_dir/build-$(date -u +%Y-%m-%dT%H%M%SZ)-XXXXXX.log")" || return 1
     ln -sfnT -- "${LOG##*/}" "$log_dir/latest.log" || return 1
-    printf 'compiler: %s %s; jobs: %s; log: %s\n' "$family" "$CC_VERSION" "$JOBS" "$LOG"
+    printf 'toolchain: %s; jobs: %s; log: %s\n' "$(cargo --version)" "$JOBS" "$LOG"
     complete_run || return 1
     echo "completed; log: $LOG"
 }

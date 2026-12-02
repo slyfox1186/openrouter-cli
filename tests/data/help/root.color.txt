@@ -1,0 +1,116 @@
+[1mopenrouter-cli 0.1.14[0m
+Ask any OpenRouter model a question, or have it review a plan or code.
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli[0m [36m[OPTIONS][0m [36mQUERY[0m
+  [1;36mopenrouter-cli[0m [36mCOMMAND[0m
+
+[1;32mARGUMENTS[0m
+  [36mQUERY[0m                       The question; - reads it from stdin
+
+[1;32mQUESTION OPTIONS[0m
+  [1;36m-m[0m, [1;36m--model[0m [36mMODEL[:TAG][0m     Model alias, id, ~author/family-latest, or name;
+                              :TAG uses only that provider for this question
+  [1;36m-g[0m, [1;36m--group[0m [36mNAME[0m            Ask every model in a saved group at once; one
+                              billed call per member
+  [1;36m-f[0m, [1;36m--file[0m [36mFILE[0m             File or quoted pattern to attach with line numbers
+                              (repeatable)
+      [1;36m--role[0m [36mROLE[0m             plain (default) asks as written; review adds
+                              reviewer instructions
+  [1;36m-s[0m, [1;36m--system-prompt[0m [36mTEXT[0m    Extra system prompt text, or @FILE
+  [1;36m-e[0m, [1;36m--effort[0m [36mLEVEL[0m          Reasoning effort: max, xhigh, high, medium, low,
+                              minimal, none
+      [1;36m--max-output-tokens[0m [36mN[0m   Output budget including reasoning (built-in
+                              default 64000; `show MODEL` prints the configured
+                              budget)
+  [1;36m-p[0m, [1;36m--provider[0m [36mTAG[0m          Use only this provider (endpoint tag from `show`;
+                              repeatable); replaces a saved provider for this
+                              question
+      [1;36m--any-provider[0m          Ignore the saved provider for this question;
+                              privacy settings still apply
+      [1;36m--privacy[0m [36mMODE[0m          Require zero data retention (zdr, default) or
+                              allow retention (no-training)
+      [1;36m--session[0m [36mNAME[0m          Keep history under this name for follow-ups
+
+[1;32mCOMMANDS[0m
+  [1;36mfind[0m [36m[OPTIONS][0m [36mNAME[0m         List models matching words
+  [1;36mshow[0m [36m[OPTIONS][0m [36mMODEL[0m        Model prices, limits, efforts and providers.
+                              Filter by zero data retention with --zdr on or
+                              --zdr off, and by precision with -q or --quant.
+  [1;36msave[0m [36mALIAS[0m [36mMODEL_ID[0m         Save an alias for a model id
+  [1;36mremove[0m [36mALIAS[0m                Delete a saved alias
+  [1;36mlist[0m                        List saved aliases and providers
+  [1;36mpin[0m [36mMODEL[0m [36mTAG...[0m            Save a provider for a model: every later question
+                              to it uses only these tags (replaces earlier tags)
+  [1;36munpin[0m [36mMODEL[0m                 Clear a model's saved provider (exit 4 when none
+                              is saved)
+  [1;36mgroup add[0m [36mNAME[0m [36mMODELS[0m       Create a group or add models to it: one argument,
+                              models separated by commas (quote it when it has
+                              spaces); MODEL:TAG pins that member's provider; at
+                              most 8
+  [1;36mgroup remove[0m [36mNAME[0m [36m[MODELS][0m  Remove the listed members (as `group list` prints
+                              them), or the whole group when none are given
+  [1;36mgroup list[0m                  Every group and its members (offline)
+  [1;36mspend[0m [36m[OPTIONS][0m             Totals from the global cost log
+  [1;36mlogin[0m [36m[OPTIONS][0m             Sign in with your OpenRouter account in a browser;
+                              stores a new API key
+  [1;36mlogout[0m [36m[OPTIONS][0m            Delete the stored keys from this PC
+  [1;36mauth set[0m [36m[OPTIONS][0m          Store an existing key, read from a hidden prompt
+                              or from stdin
+  [1;36mstatus[0m                      Who is logged in: account identity, key usage and
+                              limits
+  [1;36maccount balance[0m             Usage and limit of the stored API key
+  [1;36maccount keys[0m                Every API key (needs a Management key)
+  [1;36maccount credits[0m             Credits bought and used (needs a Management key)
+  [1;36maccount activity[0m [36m[OPTIONS][0m  Usage per day, model and provider (needs a
+                              Management key)
+
+[1;32mGENERAL[0m
+  [1;36m-h[0m, [1;36m--help[0m                  Show this help and exit
+  [1;36m-v[0m, [1;36m--version[0m               Show the version and exit
+
+[1;32mEXAMPLES[0m
+  [2mAsk a question[0m
+    openrouter-cli -m openai/gpt-4o "What is FP8?"
+
+  [2mList FP8 endpoints with zero data retention[0m
+    openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on
+
+  [2mList endpoints outside the ZDR list[0m
+    openrouter-cli show qwen/qwen3-32b --zdr off
+
+[1;32mQUERY SYNTAX[0m
+  [1;36mOptions[0m                     Place question options before the query.
+                              Subcommands use their own options.
+  [1;36m--[0m                          Use before a query that starts with - or matches a
+                              command name.
+
+[1;32mAPI KEY[0m
+  [1;36mlogin[0m                       Sign in and store a key encrypted (systemd 256 or
+                              newer).
+  [1;36mOPENROUTER_API_KEY[0m          Environment variable used when no key is stored.
+
+[1;32mPROVIDER SELECTION[0m
+  [1;36mpin MODEL TAG[0m               Use this provider for every question to the model,
+                              including session follow-ups.
+  [1;36m-m MODEL:TAG or -p TAG[0m      Override the pin for one question. Choose one of
+                              these forms.
+  [1;36m--any-provider[0m              Ignore the pin for one question.
+
+[1;32mMODEL SUFFIXES[0m
+  [1;36mAUTHOR/MODEL:free[0m           Use the exact ID from the catalog.
+  [1;36mUnsupported variants[0m        :nitro, :floor, :exacto, :online, :thinking,
+                              :extended, :batch
+  [1;36mOther suffixes[0m              The text after the last colon selects the provider
+                              tag.
+
+[1;32mGROUP REQUESTS[0m
+  [1;36m-g NAME[0m                     Ask all members at once. Each member incurs one
+                              billed call.
+  [1;36mOutput[0m                      Each answer appears under ===== MEMBER ===== as it
+                              finishes.
+  [1;36m--session NAME[0m              Each member keeps its own history.
+  [1;36mFollow-up[0m                   Repeat -g and --session. Omit --role and -s.
+
+For details on a command, run:
+  [1;36mopenrouter-cli[0m [36mCOMMAND[0m [1;36m--help[0m

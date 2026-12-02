@@ -1,0 +1,15 @@
+openrouter-cli find
+List models matching words
+
+USAGE
+  openrouter-cli find [OPTIONS] NAME
+
+ARGUMENTS
+  NAME
+      Words to match
+
+OPTIONS
+  -h, --help
+      Show this help and exit
+      --refresh
+      Refetch the catalog first

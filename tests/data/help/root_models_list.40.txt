@@ -1,0 +1,8 @@
+openrouter-cli models list
+List saved aliases and providers
+
+USAGE
+  openrouter-cli models list
+
+OPTIONS
+  -h, --help  Show this help and exit

@@ -1,0 +1,8 @@
+openrouter-cli account balance
+Usage and limit of the stored API key
+
+USAGE
+  openrouter-cli account balance
+
+OPTIONS
+  -h, --help  Show this help and exit

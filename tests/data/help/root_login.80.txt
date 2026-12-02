@@ -1,0 +1,9 @@
+openrouter-cli login
+Sign in with your OpenRouter account in a browser; stores a new API key
+
+USAGE
+  openrouter-cli login [OPTIONS]
+
+OPTIONS
+  -h, --help     Show this help and exit
+      --replace  Replace the stored API key

@@ -1,0 +1,15 @@
+openrouter-cli auth
+Store an API or Management key you already have
+
+USAGE
+  openrouter-cli auth COMMAND
+
+COMMANDS
+  set [OPTIONS]  Store an existing key, read from a hidden
+                 prompt or from stdin
+
+OPTIONS
+  -h, --help     Show this help and exit
+
+For details on a command, run:
+  openrouter-cli auth COMMAND --help

@@ -1,0 +1,9 @@
+[1mopenrouter-cli account activity[0m
+Usage per day, model and provider (needs a Management key)
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli account activity[0m [36m[OPTIONS][0m
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m    Show this help and exit
+      [1;36m--days[0m [36mN[0m  Completed UTC days to show, 1 to 30 (default 30)

@@ -1,0 +1,35 @@
+openrouter-cli models
+Find, inspect and save model ids
+
+USAGE
+  openrouter-cli models COMMAND
+
+COMMANDS
+  find [OPTIONS] NAME
+      List models matching words
+  show [OPTIONS] MODEL
+      Model prices, limits, efforts and
+      providers. Filter by zero data
+      retention with --zdr on or --zdr
+      off, and by precision with -q or
+      --quant.
+  save ALIAS MODEL_ID
+      Save an alias for a model id
+  remove ALIAS
+      Delete a saved alias
+  list
+      List saved aliases and providers
+  pin MODEL TAG...
+      Save a provider for a model: every
+      later question to it uses only
+      these tags (replaces earlier tags)
+  unpin MODEL
+      Clear a model's saved provider
+      (exit 4 when none is saved)
+
+OPTIONS
+  -h, --help
+      Show this help and exit
+
+For details on a command, run:
+  openrouter-cli models COMMAND --help

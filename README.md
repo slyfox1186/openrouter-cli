@@ -4,9 +4,9 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.14](https://img.shields.io/badge/version-0.1.14-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.15](https://img.shields.io/badge/version-0.1.15-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
-[![C++26](https://img.shields.io/badge/C%2B%2B-26-9a6700?style=flat-square)](#reference)
+[![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
 
 [What it does](#what-it-does) ·
@@ -54,20 +54,16 @@ You will need:
 - [ ] A **Linux** computer with a 64-bit Intel or AMD processor (*x86-64*) and the standard GNU C library (*glibc*). Ubuntu, Debian, Fedora and Arch all use glibc.
 - [ ] **systemd 256 or newer** to save your key encrypted. Type `systemctl --version` to see yours. On an older system, such as Debian 12 or Ubuntu 24.04, set `OPENROUTER_API_KEY` instead ([how](#sign-in)).
 - [ ] An **OpenRouter account** from [openrouter.ai](https://openrouter.ai). Paid questions need credits on that account.
-- [ ] These build tools: **git**, **Clang or GCC** with C++26 support, **CMake 4.0 or newer**, **Ninja**, the **OpenSSL 3 or 4** development files, the static C++ runtime library and **binutils**.
-- [ ] An internet connection the first time you build. The build downloads a few libraries from GitHub, pinned to exact versions and checked against known fingerprints (SHA-256).
+- [ ] These build tools: **git**, **Rust 1.99 or newer** with Cargo, a **C compiler** (GCC or Clang, for the cryptography library) and **binutils**.
+- [ ] An internet connection the first time you build. Cargo downloads the libraries from crates.io, pinned to exact versions and checked against the fingerprints (SHA-256) in `Cargo.lock`.
 
-On **Ubuntu 26.04**, this command installs the build tools:
+On **Ubuntu 26.04**, this command installs every build tool except Rust:
 
 ```bash
-sudo apt install git clang cmake ninja-build libssl-dev libstdc++-15-dev binutils
+sudo apt install git gcc binutils
 ```
 
-For a GCC build on Ubuntu, use `g++-15` in place of `clang` and run `./build.sh --gcc`.
-
-On other distributions, install the matching packages with your package manager.
-
-*Not sure your compiler is new enough?* Just try the build. It checks the compiler before it does anything else and stops with a plain message if something is missing.
+Ubuntu 26.04's own `cargo` package is Rust 1.93, which is too old, so install Rust from [rustup.rs](https://rustup.rs). On other distributions, install the matching packages with your package manager, and use rustup when the packaged Rust is older than 1.99. Cargo checks the version before it compiles anything and names the version it needs when yours is too old.
 
 ## Install
 
@@ -81,7 +77,7 @@ cd openrouter-cli
 
 The build script does all of this for you:
 
-1. Selects the newest matching Clang pair on PATH, or the newest GCC pair if Clang is absent. Use `./build.sh --gcc` to force GCC.
+1. Downloads the pinned libraries, the first time only.
 2. Builds the program and checks how it is linked.
 3. Installs the program as `~/.local/bin/openrouter-cli`, but only if every step passed.
 
@@ -93,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.14`.
+You should see `openrouter-cli 0.1.15`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -411,7 +407,7 @@ ln -s "$PWD/commands/LLM_PLAN_SIGNOFF.md" ~/.claude/commands/LLM_PLAN_SIGNOFF.md
 
 If `ln` says *File exists*, you already have a command with that name. Look at it and move it somewhere else first, then run the `ln` line again. Like the skill, the command is a link into your clone, so `git pull` keeps it current.
 
-Start a new Claude Code session and type `/LLM_PLAN_SIGNOFF`, optionally followed by what to work on, for example `/LLM_PLAN_SIGNOFF fix the timeout in src/sse.cpp`. Claude never starts it by itself.
+Start a new Claude Code session and type `/LLM_PLAN_SIGNOFF`, optionally followed by what to work on, for example `/LLM_PLAN_SIGNOFF fix the timeout in src/sse.rs`. Claude never starts it by itself.
 
 Before you use it:
 
@@ -517,11 +513,11 @@ Everything below is optional detail. Click a heading to open it.
 | --- | --- |
 | `-m`, `--model MODEL[:TAG]` | The model: nickname, exact ID, `~author/family-latest` or plain words. `:TAG` after it uses only that provider for this question. |
 | `-g`, `--group NAME` | Ask every model in a saved group at once, one paid question per member. Not combined with `-m` or `-p`. |
-| `-f`, `--file FILE` | Attach a filename or quoted pattern with line numbers. Repeat for additional selections. |
+| `-f`, `--file FILE` | Attach a filename or quoted pattern with line numbers. Repeat for additional selections. A name that is not valid UTF-8 text is refused, as is any other such argument. |
 | `--role ROLE` | `plain` (default) sends your question as written. `review` asks for a structured review. |
 | `-s`, `--system-prompt TEXT` | Extra instructions for the model, sent as its system prompt. `-s @FILE` reads them from a file. |
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |
-| `--max-output-tokens N` | Most tokens the model may write, thinking included, up to the model's own limit. Leave it out to use the default (`OPENROUTER_CLI_MAX_OUTPUT_TOKENS`); a smaller number can cut the answer off while its thinking is still billed. |
+| `--max-output-tokens N` | Most tokens the model may write, thinking included, up to the model's own limit. Leave it out to use the default (`OPENROUTER_CLI_MAX_OUTPUT_TOKENS`); a smaller number can cut the answer off while its thinking is still billed. Write the number in plain digits; one with a leading zero, such as `010`, is refused. |
 | `-p`, `--provider TAG` | Use only this provider for this question, replacing a saved one. Copy tags from `show`. Repeat for more. Not combined with `:TAG`. |
 | `--any-provider` | Ignore the saved provider for this question and let OpenRouter choose. Your privacy setting still applies. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
@@ -541,21 +537,18 @@ A session remembers its first model and instructions, and only complete answers 
 | Option | What it does |
 | --- | --- |
 | `--test` | Also build and run the offline self-tests before installing. |
-| `--check` | Run the self-tests and also formatting checks, debug tests with memory and undefined-behavior sanitizers, `clang-tidy` and `cppcheck`. Needs those tools installed; versioned Clang tools (such as `clang-tidy-23`) are preferred. |
-| `--gcc` | Build with GCC even when Clang is installed. |
-| `--portable` | Build code that runs on any x86-64 processor. Without it, the program is tuned to the processor of the computer that builds it and may not start on an older one. |
+| `--check` | Run the self-tests and also the formatting check (`cargo fmt`) and the Clippy lints, with warnings treated as errors. Needs the `rustfmt` and `clippy` components (`rustup component add rustfmt clippy`). |
 | `--no-install` | Build (and test, with `--test` or `--check`) without installing. |
 | `--with-skills` | Also link the skill for Claude Code and Codex ([details](#install-the-skill)). |
 | `--bin-dir DIR` | Install the program into DIR instead of `~/.local/bin`. |
 | `--force` | Replace or remove a file the script cannot confirm it installed. Look at the file first. |
-| `--fresh` | Throw away earlier build settings. Needed once when upgrading from an older build that used static OpenSSL, in a `--check` run as well, because only `--check` sets up the debug build. |
+| `--fresh` | Throw away earlier build output (`cargo clean`) and build from scratch. |
 | `--jobs N` | Number of parallel build jobs (default: number of CPUs). |
-| `--list-compilers` | Show the compiler pairs found and which one would be used. |
 | `--uninstall` | Remove the program and skill links without building. |
 | `--no-skill` | With `--uninstall`, leave the skill links in place. |
 | `-h`, `--help` | Show help. |
 
-Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Build folders are `build/release-<compiler>-<version>` and `build/debug-<compiler>-<version>`.
+Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Cargo keeps its build output in `target/`.
 
 Next to the program, the installer keeps a small receipt, `~/.local/bin/.openrouter-cli.sha256`, so later upgrades and uninstalls know which file is theirs. Unknown files and symlinks need `--force`. Folders and other special files are always refused. Skill files are never replaced. An install from before receipts existed may need `--force` after you have checked the file.
 
@@ -652,17 +645,32 @@ Help text and the sign-in steps use your terminal's colors. Set `NO_COLOR` to an
 </details>
 
 <details>
+<summary><b>Proxies</b></summary>
+
+<br>
+
+The program follows the usual proxy variables. For the HTTPS address it reads `https_proxy`, then `HTTPS_PROXY`, then `all_proxy`, then `ALL_PROXY`, and uses the first one that is set. The value is a proxy address such as `http://proxy.example:3128` or `socks5h://127.0.0.1:9050`; HTTP, HTTPS and SOCKS 4, 4a, 5 and 5h proxies work.
+
+`no_proxy` (or `NO_PROXY`) lists hosts to reach directly, separated by commas. A name also covers its subdomains. An address is written without brackets and may be a range such as `10.0.0.0/8`. A `*` on its own covers everything. Put a comma between entries: after two entries separated only by a space, the rest of the list is not read, as in earlier versions.
+
+When a proxy is set, every request goes through it or fails. A value the program cannot use stops the request with a message naming the variable; it never falls back to a direct connection.
+
+</details>
+
+<details>
 <summary><b>How it is built</b></summary>
 
 <br>
 
-`openrouter-cli` is written in C++26 and builds with Clang or GCC. Configuration checks that your compiler and standard library have the C++26 features the code uses (including `std::expected`, `std::print`, `std::format`, `std::flat_map`, `std::ranges::to`, `std::views::enumerate`, saturation arithmetic and `std::jthread`) before anything is downloaded. Building also needs Bash, GNU coreutils, `find`, `sort`, `readelf` and `ldd`.
+`openrouter-cli` is written in Rust (2024 edition) and builds with Cargo; Rust 1.99 is the oldest version it accepts, because it has not been built or tested with an older one. The program's own code contains no `unsafe` code, and the build refuses any. Building also needs a C compiler for the cryptography library, plus Bash, GNU coreutils, `readelf` and `ldd` for the build script.
 
-Release builds are tuned to the processor of the computer that builds them (`-march=native`), so a program built on one computer may not start on an older one; `--portable` builds for any x86-64 processor instead. Release builds use `-O2` and link-time optimization when the toolchain supports it, including for the bundled libcurl. All compiled code, the bundled libcurl included, uses the hardening options of the OpenSSF compiler hardening guide, plus frame pointers so profilers and debuggers can follow the call stack. The build checks that the program carries the Intel CET compatibility marking (IBT and shadow stack); whether CET is actually enforced depends on the processor, kernel and system libraries. The program needs glibc 2.36 or later. If `ccache` is installed, the build uses it. Compiler warnings are shown but do not stop a normal build, so a newer compiler cannot keep you from installing; `--check` treats warnings in this project's own code as errors. libcurl's threaded DNS resolver is kept on. libcurl and the C++ runtime are linked in statically, while OpenSSL 3 or 4 and glibc come from your system; static OpenSSL is not supported. The build refuses binaries with an embedded RPATH or RUNPATH and checks that the system's normal library loader finds the right OpenSSL.
+Every build runs on any x86-64 processor; the cryptography code picks faster instructions when the processor has them. Release builds use full optimization and link-time optimization. TLS (rustls, with the *ring* cryptography library) is compiled into the program, so it needs no OpenSSL; it trusts the same certificate authorities as the rest of your system. The only libraries it loads are the C runtime ones your system already has (glibc and `libgcc_s`), and the build checks that: it refuses a program with any other shared dependency, an embedded RPATH or RUNPATH, a fixed load address, lazy symbol binding or an executable stack. A program built on one computer runs on another whose glibc is the same version or newer. Compiler warnings are shown but do not stop a normal build, so a newer compiler cannot keep you from installing; `--check` treats them as errors.
+
+Versions before 0.1.15 were written in C++ and also carried the Intel CET compatibility marking (IBT and shadow stack). Stable Rust cannot produce that marking yet, so this version does not carry it.
 
 At run time, saving a key or using a saved one also needs `systemd-creds` on your `PATH` and a working systemd user credential service. A recent systemd version alone does not guarantee that, for example inside a container.
 
-Development used Clang 23.1.5 with GCC 15's libstdc++ and OpenSSL 3.5 on Ubuntu Linux and systemd 259. It also builds and passes its tests with Clang 23.1.4, GCC 16's libstdc++ and OpenSSL 4.1 on Arch Linux. These are known working versions, not minimum requirements.
+Development used Rust 1.99 on Arch Linux with systemd 262.
 
 **For contributors.** `./build.sh --check --no-install` runs every check without installing.
 

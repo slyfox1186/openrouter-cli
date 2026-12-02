@@ -1,0 +1,116 @@
+openrouter-cli 0.1.14
+Ask any OpenRouter model a question, or have it review a plan or code.
+
+USAGE
+  openrouter-cli [OPTIONS] QUERY
+  openrouter-cli COMMAND
+
+ARGUMENTS
+  QUERY                       The question; - reads it from stdin
+
+QUESTION OPTIONS
+  -m, --model MODEL[:TAG]     Model alias, id, ~author/family-latest, or name;
+                              :TAG uses only that provider for this question
+  -g, --group NAME            Ask every model in a saved group at once; one
+                              billed call per member
+  -f, --file FILE             File or quoted pattern to attach with line numbers
+                              (repeatable)
+      --role ROLE             plain (default) asks as written; review adds
+                              reviewer instructions
+  -s, --system-prompt TEXT    Extra system prompt text, or @FILE
+  -e, --effort LEVEL          Reasoning effort: max, xhigh, high, medium, low,
+                              minimal, none
+      --max-output-tokens N   Output budget including reasoning (built-in
+                              default 64000; `show MODEL` prints the configured
+                              budget)
+  -p, --provider TAG          Use only this provider (endpoint tag from `show`;
+                              repeatable); replaces a saved provider for this
+                              question
+      --any-provider          Ignore the saved provider for this question;
+                              privacy settings still apply
+      --privacy MODE          Require zero data retention (zdr, default) or
+                              allow retention (no-training)
+      --session NAME          Keep history under this name for follow-ups
+
+COMMANDS
+  find [OPTIONS] NAME         List models matching words
+  show [OPTIONS] MODEL        Model prices, limits, efforts and providers.
+                              Filter by zero data retention with --zdr on or
+                              --zdr off, and by precision with -q or --quant.
+  save ALIAS MODEL_ID         Save an alias for a model id
+  remove ALIAS                Delete a saved alias
+  list                        List saved aliases and providers
+  pin MODEL TAG...            Save a provider for a model: every later question
+                              to it uses only these tags (replaces earlier tags)
+  unpin MODEL                 Clear a model's saved provider (exit 4 when none
+                              is saved)
+  group add NAME MODELS       Create a group or add models to it: one argument,
+                              models separated by commas (quote it when it has
+                              spaces); MODEL:TAG pins that member's provider; at
+                              most 8
+  group remove NAME [MODELS]  Remove the listed members (as `group list` prints
+                              them), or the whole group when none are given
+  group list                  Every group and its members (offline)
+  spend [OPTIONS]             Totals from the global cost log
+  login [OPTIONS]             Sign in with your OpenRouter account in a browser;
+                              stores a new API key
+  logout [OPTIONS]            Delete the stored keys from this PC
+  auth set [OPTIONS]          Store an existing key, read from a hidden prompt
+                              or from stdin
+  status                      Who is logged in: account identity, key usage and
+                              limits
+  account balance             Usage and limit of the stored API key
+  account keys                Every API key (needs a Management key)
+  account credits             Credits bought and used (needs a Management key)
+  account activity [OPTIONS]  Usage per day, model and provider (needs a
+                              Management key)
+
+GENERAL
+  -h, --help                  Show this help and exit
+  -v, --version               Show the version and exit
+
+EXAMPLES
+  Ask a question
+    openrouter-cli -m openai/gpt-4o "What is FP8?"
+
+  List FP8 endpoints with zero data retention
+    openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on
+
+  List endpoints outside the ZDR list
+    openrouter-cli show qwen/qwen3-32b --zdr off
+
+QUERY SYNTAX
+  Options                     Place question options before the query.
+                              Subcommands use their own options.
+  --                          Use before a query that starts with - or matches a
+                              command name.
+
+API KEY
+  login                       Sign in and store a key encrypted (systemd 256 or
+                              newer).
+  OPENROUTER_API_KEY          Environment variable used when no key is stored.
+
+PROVIDER SELECTION
+  pin MODEL TAG               Use this provider for every question to the model,
+                              including session follow-ups.
+  -m MODEL:TAG or -p TAG      Override the pin for one question. Choose one of
+                              these forms.
+  --any-provider              Ignore the pin for one question.
+
+MODEL SUFFIXES
+  AUTHOR/MODEL:free           Use the exact ID from the catalog.
+  Unsupported variants        :nitro, :floor, :exacto, :online, :thinking,
+                              :extended, :batch
+  Other suffixes              The text after the last colon selects the provider
+                              tag.
+
+GROUP REQUESTS
+  -g NAME                     Ask all members at once. Each member incurs one
+                              billed call.
+  Output                      Each answer appears under ===== MEMBER ===== as it
+                              finishes.
+  --session NAME              Each member keeps its own history.
+  Follow-up                   Repeat -g and --session. Omit --role and -s.
+
+For details on a command, run:
+  openrouter-cli COMMAND --help

@@ -1,0 +1,19 @@
+openrouter-cli account
+OpenRouter account information
+
+USAGE
+  openrouter-cli account COMMAND
+
+COMMANDS
+  balance             Usage and limit of the stored API key
+  keys                Every API key (needs a Management key)
+  credits             Credits bought and used (needs a
+                      Management key)
+  activity [OPTIONS]  Usage per day, model and provider
+                      (needs a Management key)
+
+OPTIONS
+  -h, --help          Show this help and exit
+
+For details on a command, run:
+  openrouter-cli account COMMAND --help

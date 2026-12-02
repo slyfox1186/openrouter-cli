@@ -1,0 +1,12 @@
+openrouter-cli models save
+Save an alias for a model id
+
+USAGE
+  openrouter-cli models save ALIAS MODEL_ID
+
+ARGUMENTS
+  ALIAS       Alias to save
+  MODEL_ID    Exact model id
+
+OPTIONS
+  -h, --help  Show this help and exit

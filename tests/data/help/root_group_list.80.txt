@@ -1,0 +1,8 @@
+openrouter-cli group list
+Every group and its members (offline)
+
+USAGE
+  openrouter-cli group list
+
+OPTIONS
+  -h, --help  Show this help and exit

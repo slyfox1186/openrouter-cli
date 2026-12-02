@@ -1,0 +1,328 @@
+== --bogus
+exit 2
+openrouter-cli: The following argument was not expected: --bogus
+Run with --help for more information.
+== -m
+exit 2
+--model: 1 required TEXT missing
+Run with --help for more information.
+== show
+exit 2
+model is required
+Run with --help for more information.
+== show a b
+exit 2
+show: The following argument was not expected: b
+Run with --help for more information.
+== find
+exit 2
+name is required
+Run with --help for more information.
+== --role bad x
+exit 2
+--role: bad not in {review,plain}
+Run with --help for more information.
+== spend --since 2d
+exit 2
+--since: 2d not in {today,7d,30d,all}
+Run with --help for more information.
+== account activity --days 31
+exit 2
+--days: Value 31 not in range [1 - 30]
+Run with --help for more information.
+== account activity --days x
+exit 2
+--days: Value x not in range [1 - 30]
+Run with --help for more information.
+== group
+exit 2
+A subcommand is required
+Run with --help for more information.
+== models
+exit 2
+A subcommand is required
+Run with --help for more information.
+== auth login
+exit 2
+A subcommand is required
+Run with --help for more information.
+== -m x login
+exit 2
+openrouter-cli: question options cannot be combined with a subcommand; put a query that is a subcommand name after --
+== pin m
+exit 2
+tags is required
+Run with --help for more information.
+== save a
+exit 2
+model_id is required
+Run with --help for more information.
+== show m --zdr maybe
+exit 2
+--zdr: maybe not in {on,off}
+Run with --help for more information.
+== show m -q FP8 --zdr
+exit 2
+--zdr: 1 required TEXT:{on,off} missing
+Run with --help for more information.
+== -x
+exit 2
+openrouter-cli: The following argument was not expected: -x
+Run with --help for more information.
+== login extra
+exit 2
+login: The following argument was not expected: extra
+Run with --help for more information.
+== status --replace
+exit 2
+status: The following argument was not expected: --replace
+Run with --help for more information.
+== list extra
+exit 2
+list: The following argument was not expected: extra
+Run with --help for more information.
+== -m a -m b q
+exit 2
+--model: At most 1 required but received 2
+Run with --help for more information.
+== q1 q2
+exit 2
+openrouter-cli: The following argument was not expected: q2
+Run with --help for more information.
+== --session
+exit 2
+--session: 1 required TEXT missing
+Run with --help for more information.
+== -f
+exit 2
+--file: 1 required TEXT missing
+Run with --help for more information.
+== group add n
+exit 2
+models is required
+Run with --help for more information.
+== account bogus
+exit 2
+A subcommand is required
+Run with --help for more information.
+== -e
+exit 2
+--effort: 1 required TEXT missing
+Run with --help for more information.
+== --privacy x q
+exit 2
+--privacy: x not in {zdr,no-training}
+Run with --help for more information.
+== --version extra
+exit 0
+stdout: openrouter-cli 0.1.14
+== show m -q=zz
+exit 2
+--quant: =zz not in {int4,int8,fp4,mxfp4,nvfp4,fp6,fp8,mxfp8,fp16,bf16,fp32,unknown}
+Run with --help for more information.
+== show m -qzz
+exit 2
+--quant: zz not in {int4,int8,fp4,mxfp4,nvfp4,fp6,fp8,mxfp8,fp16,bf16,fp32,unknown}
+Run with --help for more information.
+== show m --quantization=zz --zdr
+exit 2
+--zdr: 1 required TEXT:{on,off} missing
+Run with --help for more information.
+== --role=bad q
+exit 2
+--role: bad not in {review,plain}
+Run with --help for more information.
+== a b c
+exit 2
+openrouter-cli: The following arguments were not expected: b c
+Run with --help for more information.
+== show a b c
+exit 2
+show: The following arguments were not expected: b c
+Run with --help for more information.
+== find --refresh=maybe x
+exit 2
+Could not convert: --refresh = maybe
+Run with --help for more information.
+== find --refresh=false
+exit 2
+name is required
+Run with --help for more information.
+== -- a b
+exit 2
+openrouter-cli: The following arguments were not expected: -- b
+Run with --help for more information.
+== pin
+exit 2
+model is required
+Run with --help for more information.
+== group remove
+exit 2
+name is required
+Run with --help for more information.
+== spend extra more
+exit 2
+spend: The following arguments were not expected: extra more
+Run with --help for more information.
+== account activity --days 1.5
+exit 2
+--days: Value 1.5 not in range [1 - 30]
+Run with --help for more information.
+== account activity --days=
+exit 2
+--days: 1 required INT:INT in [1 - 30] missing
+Run with --help for more information.
+== save a b c
+exit 2
+save: The following argument was not expected: c
+Run with --help for more information.
+== -e high -e low q
+exit 2
+--effort: At most 1 required but received 2
+Run with --help for more information.
+== --role review --role plain q
+exit 2
+--role: At most 1 required but received 2
+Run with --help for more information.
+== account activity --days 5 --days 6
+exit 2
+--days: At most 1 required but received 2
+Run with --help for more information.
+== -g
+exit 2
+--group: 1 required TEXT missing
+Run with --help for more information.
+== --role
+exit 2
+--role: 1 required TEXT:{review,plain} missing
+Run with --help for more information.
+== -s
+exit 2
+--system-prompt: 1 required TEXT missing
+Run with --help for more information.
+== --max-output-tokens
+exit 2
+--max-output-tokens: 1 required INT:POSITIVE missing
+Run with --help for more information.
+== -p
+exit 2
+--provider: 1 required TEXT missing
+Run with --help for more information.
+== --privacy
+exit 2
+--privacy: 1 required TEXT:{zdr,no-training} missing
+Run with --help for more information.
+== show m -q
+exit 2
+--quant: 1 required TEXT:{int4,int8,fp4,mxfp4,nvfp4,fp6,fp8,mxfp8,fp16,bf16,fp32,unknown} missing
+Run with --help for more information.
+== show m --zdr
+exit 2
+--zdr: 1 required TEXT:{on,off} missing
+Run with --help for more information.
+== spend --since
+exit 2
+--since: 1 required TEXT:{today,7d,30d,all} missing
+Run with --help for more information.
+== account activity --days
+exit 2
+--days: 1 required INT:INT in [1 - 30] missing
+Run with --help for more information.
+== show -- a b
+exit 2
+show: The following arguments were not expected: -- b
+Run with --help for more information.
+== x --role
+exit 2
+--role: 1 required TEXT:{review,plain} missing
+Run with --help for more information.
+== --role=
+exit 2
+--role: 1 required TEXT:{review,plain} missing
+Run with --help for more information.
+== pin m --bogus t1
+exit 2
+pin: The following argument was not expected: --bogus
+Run with --help for more information.
+== --bogus --version
+exit 0
+stdout: openrouter-cli 0.1.14
+== --version show --zdr bad
+exit 0
+stdout: openrouter-cli 0.1.14
+== show m --zdr bad -q zz
+exit 2
+--zdr: bad not in {on,off}
+Run with --help for more information.
+== show -q zz --zdr bad
+exit 2
+model is required
+Run with --help for more information.
+== show --bogus
+exit 2
+model is required
+Run with --help for more information.
+== pin m t1 -- t2
+exit 2
+openrouter-cli: question options cannot be combined with a subcommand; put a query that is a subcommand name after --
+== group list -- x
+exit 2
+group: The following argument was not expected: x
+Run with --help for more information.
+== list -- x
+exit 2
+openrouter-cli: question options cannot be combined with a subcommand; put a query that is a subcommand name after --
+== models bogus x
+exit 2
+A subcommand is required
+Run with --help for more information.
+== find --refresh=3
+exit 2
+name is required
+Run with --help for more information.
+== show m list
+exit 2
+show: The following argument was not expected: list
+Run with --help for more information.
+== --role bad --bogus
+exit 2
+--role: bad not in {review,plain}
+Run with --help for more information.
+== --max-output-tokens 5 --max-output-tokens 6 --role bad
+exit 2
+--role: bad not in {review,plain}
+Run with --help for more information.
+== group list x
+exit 2
+list: The following argument was not expected: x
+Run with --help for more information.
+== auth set extra
+exit 2
+set: The following argument was not expected: extra
+Run with --help for more information.
+== -m x --
+exit 2
+openrouter-cli: missing query; see --help
+== --role bad list
+exit 2
+--role: bad not in {review,plain}
+Run with --help for more information.
+== list --role
+exit 2
+list: The following argument was not expected: --role
+Run with --help for more information.
+== -v show
+exit 0
+stdout: openrouter-cli 0.1.14
+== -g  q
+exit 2
+openrouter-cli: --group needs a name
+== --session= q
+exit 2
+openrouter-cli: missing query; see --help
+== --
+exit 2
+openrouter-cli: missing query; see --help
+== -mfoo
+exit 2
+openrouter-cli: missing query; see --help

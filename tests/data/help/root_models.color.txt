@@ -1,0 +1,24 @@
+[1mopenrouter-cli models[0m
+Find, inspect and save model ids
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli models[0m [36mCOMMAND[0m
+
+[1;32mCOMMANDS[0m
+  [1;36mfind[0m [36m[OPTIONS][0m [36mNAME[0m   List models matching words
+  [1;36mshow[0m [36m[OPTIONS][0m [36mMODEL[0m  Model prices, limits, efforts and providers. Filter by
+                        zero data retention with --zdr on or --zdr off, and by
+                        precision with -q or --quant.
+  [1;36msave[0m [36mALIAS[0m [36mMODEL_ID[0m   Save an alias for a model id
+  [1;36mremove[0m [36mALIAS[0m          Delete a saved alias
+  [1;36mlist[0m                  List saved aliases and providers
+  [1;36mpin[0m [36mMODEL[0m [36mTAG...[0m      Save a provider for a model: every later question to it
+                        uses only these tags (replaces earlier tags)
+  [1;36munpin[0m [36mMODEL[0m           Clear a model's saved provider (exit 4 when none is
+                        saved)
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m            Show this help and exit
+
+For details on a command, run:
+  [1;36mopenrouter-cli models[0m [36mCOMMAND[0m [1;36m--help[0m

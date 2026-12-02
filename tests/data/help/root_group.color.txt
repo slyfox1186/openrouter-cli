@@ -1,0 +1,19 @@
+[1mopenrouter-cli group[0m
+Save groups of models and ask them all with -g NAME (one billed call each)
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli group[0m [36mCOMMAND[0m
+
+[1;32mCOMMANDS[0m
+  [1;36madd[0m [36mNAME[0m [36mMODELS[0m       Create a group or add models to it: one argument, models
+                        separated by commas (quote it when it has spaces);
+                        MODEL:TAG pins that member's provider; at most 8
+  [1;36mremove[0m [36mNAME[0m [36m[MODELS][0m  Remove the listed members (as `group list` prints them),
+                        or the whole group when none are given
+  [1;36mlist[0m                  Every group and its members (offline)
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m            Show this help and exit
+
+For details on a command, run:
+  [1;36mopenrouter-cli group[0m [36mCOMMAND[0m [1;36m--help[0m

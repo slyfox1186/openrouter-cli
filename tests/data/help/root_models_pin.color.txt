@@ -1,0 +1,13 @@
+[1mopenrouter-cli models pin[0m
+Save a provider for a model: every later question to it uses only these tags
+(replaces earlier tags)
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli models pin[0m [36mMODEL[0m [36mTAG...[0m
+
+[1;32mARGUMENTS[0m
+  [36mMODEL[0m       Alias, id, or a name in quotes
+  [36mTAG...[0m      Provider tags from `show MODEL` (one or more)
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m  Show this help and exit

@@ -13,43 +13,18 @@
 # catalog cache and the alias registry. Holds private prompt history.
 /state/
 
-# Out-of-tree build directories (CMake presets, IDEs).
+# Build output: Cargo's directory, the build script's logs and local distribution archives.
+/target/
 /build/
 /binary/
 /build-generic.sh
-/out/
-/cmake-build-*/
-CMakeUserPresets.json
 
-# In-tree CMake leftovers if someone configures in the source dir by mistake.
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-CTestTestfile.cmake
-install_manifest.txt
-/Testing/
-/_deps/
-/compile_commands.json
-
-# Compiled objects and binaries.
-*.o
-*.obj
-*.a
-*.so
-*.so.*
-*.d
-*.gch
-*.pch
-
-# Coverage and profiling output.
-*.gcda
-*.gcno
-*.gcov
+# Profiling output.
 *.profraw
 *.profdata
 /coverage/
 
-# Core dumps. Anchored so it can never match source files such as core.cpp.
+# Core dumps. Anchored so it can never match a source file named core.
 /core
 vgcore.*
 

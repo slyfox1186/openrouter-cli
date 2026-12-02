@@ -1,0 +1,9 @@
+openrouter-cli status
+Who is logged in: account identity, key
+usage and limits
+
+USAGE
+  openrouter-cli status
+
+OPTIONS
+  -h, --help  Show this help and exit

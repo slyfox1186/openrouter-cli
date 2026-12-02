@@ -1,0 +1,11 @@
+[1mopenrouter-cli unpin[0m
+Clear a model's saved provider (exit 4 when none is saved)
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli unpin[0m [36mMODEL[0m
+
+[1;32mARGUMENTS[0m
+  [36mMODEL[0m       Alias, id, name, or an id from `list`
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m  Show this help and exit

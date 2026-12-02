@@ -1,0 +1,11 @@
+openrouter-cli models unpin
+Clear a model's saved provider (exit 4 when none is saved)
+
+USAGE
+  openrouter-cli models unpin MODEL
+
+ARGUMENTS
+  MODEL       Alias, id, name, or an id from `list`
+
+OPTIONS
+  -h, --help  Show this help and exit

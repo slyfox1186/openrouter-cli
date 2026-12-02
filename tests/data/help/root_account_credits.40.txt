@@ -1,0 +1,9 @@
+openrouter-cli account credits
+Credits bought and used (needs a
+Management key)
+
+USAGE
+  openrouter-cli account credits
+
+OPTIONS
+  -h, --help  Show this help and exit

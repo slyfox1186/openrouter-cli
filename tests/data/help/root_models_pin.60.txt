@@ -1,0 +1,13 @@
+openrouter-cli models pin
+Save a provider for a model: every later question to it uses
+only these tags (replaces earlier tags)
+
+USAGE
+  openrouter-cli models pin MODEL TAG...
+
+ARGUMENTS
+  MODEL       Alias, id, or a name in quotes
+  TAG...      Provider tags from `show MODEL` (one or more)
+
+OPTIONS
+  -h, --help  Show this help and exit

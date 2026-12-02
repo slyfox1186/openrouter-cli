@@ -1,0 +1,18 @@
+[1mopenrouter-cli models show[0m
+Model prices, limits, efforts and providers. Filter by zero data retention with
+--zdr on or --zdr off, and by precision with -q or --quant.
+
+[1;32mUSAGE[0m
+  [1;36mopenrouter-cli models show[0m [36m[OPTIONS][0m [36mMODEL[0m
+
+[1;32mARGUMENTS[0m
+  [36mMODEL[0m             Alias, id or name
+
+[1;32mOPTIONS[0m
+  [1;36m-h[0m, [1;36m--help[0m        Show this help and exit
+      [1;36m--zdr[0m [36mon|off[0m  Show compatible endpoints (on) or incompatible endpoints
+                    (off). Omit to list all. Changes the listing only.
+  [1;36m-q[0m, [1;36m--quant[0m, [1;36m--quantization[0m [36mFORMAT[0m
+                    List endpoints with this precision, e.g. fp8 (8-bit float),
+                    fp4, mxfp4 or unknown. See the QUANTIZATION column. Combine
+                    with --zdr.

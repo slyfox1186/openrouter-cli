@@ -1,0 +1,11 @@
+openrouter-cli remove
+Delete a saved alias
+
+USAGE
+  openrouter-cli remove ALIAS
+
+ARGUMENTS
+  ALIAS       Alias to delete
+
+OPTIONS
+  -h, --help  Show this help and exit
