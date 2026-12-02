@@ -838,16 +838,30 @@ fn time_until_closed(stream: &mut TcpStream, patience: Duration) -> Option<Durat
     }
 }
 
+fn accept_with_deadline(listener: &TcpListener) -> TcpStream {
+    let deadline = Instant::now() + LOOKUP_LIMIT;
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).expect("blocking stream");
+                return stream;
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                std::thread::sleep(SERVER_SLICE);
+            }
+            Err(error) => panic!("expected a connection within {LOOKUP_LIMIT:?}: {error}"),
+        }
+    }
+}
+
 #[test]
 fn a_call_the_caller_gave_up_on_is_cut_off_while_the_client_is_still_in_use() {
     let (listener, port) = listen();
-    listener.set_nonblocking(false).expect("blocking listener");
     let config = Config { idle_timeout_seconds: 1, ..config_for(port) };
     let http = client(&config);
     // The server reads the request and then says nothing.
     let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a connection");
-        stream.set_nonblocking(false).expect("blocking stream");
+        let mut stream = accept_with_deadline(&listener);
         let request = receive_request(&mut stream);
         (request, time_until_closed(&mut stream, LOOKUP_LIMIT * 2))
     });
@@ -863,13 +877,11 @@ fn a_call_the_caller_gave_up_on_is_cut_off_while_the_client_is_still_in_use() {
 #[test]
 fn a_lookup_the_caller_gave_up_on_is_closed_when_its_window_ends() {
     let (listener, port) = listen();
-    listener.set_nonblocking(false).expect("blocking listener");
     let config = config_for(port);
     let http = client(&config);
     // The server reads the request and then says nothing.
     let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a connection");
-        stream.set_nonblocking(false).expect("blocking stream");
+        let mut stream = accept_with_deadline(&listener);
         let request = receive_request(&mut stream);
         (request, time_until_closed(&mut stream, LOOKUP_LIMIT * 2))
     });
@@ -881,6 +893,53 @@ fn a_lookup_the_caller_gave_up_on_is_closed_when_its_window_ends() {
     // agent's whole backstop, long after the window.
     assert!(closed_after.is_some_and(|waited| waited < LOOKUP_WINDOW), "{closed_after:?}");
     drop(http);
+}
+
+fn get_for_worker_test(http: &Http<'_>, deadline: Instant) -> Outgoing {
+    Outgoing {
+        method: Method::GET,
+        uri: http.uri("/models").expect("request URI"),
+        headers: HeaderMap::new(),
+        body: None,
+        sent: Arc::default(),
+        get_deadline: Some(deadline),
+    }
+}
+
+#[test]
+fn an_expired_get_worker_sends_no_request() {
+    let server = Server::new(vec![Reply::now(response(200, "text/plain", b"ok", ""))]);
+    let config = server.config();
+    let http = client(&config);
+    let outgoing = get_for_worker_test(&http, Instant::now());
+    let (sender, receiver) = sync_channel(EVENT_QUEUE);
+    transfer(http.pooled_agent().expect("pooled agent"), outgoing, &sender);
+    assert!(matches!(receiver.try_recv(), Ok(Event::Failed { retryable: true, .. })));
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn a_get_worker_stops_reading_at_the_first_excess_byte() {
+    let body = vec![b'x'; ONE_MIB + 128];
+    let server = Server::new(vec![Reply::now(response(400, "text/plain", &body, ""))]);
+    let config = server.config();
+    let http = client(&config);
+    let deadline = Instant::now() + LOOKUP_LIMIT;
+    let outgoing = get_for_worker_test(&http, deadline);
+    let agent = http.pooled_agent().expect("pooled agent");
+    let connection = super::Connection::Pooled(agent);
+    let worker = Transfer::start(connection, outgoing).expect("transfer thread");
+    let mut count = 0;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match worker.events.recv_timeout(remaining).expect("worker finishes") {
+            Event::Head { .. } => {}
+            Event::Body(bytes) => count += bytes.len(),
+            Event::Done => break,
+            Event::Failed { message, .. } => panic!("GET failed: {message}"),
+        }
+    }
+    assert_eq!(count, ONE_MIB + 1);
 }
 
 #[test]

@@ -649,7 +649,7 @@ Help text and the sign-in steps use your terminal's colors. Set `NO_COLOR` to an
 
 <br>
 
-The program follows the usual proxy variables. For the HTTPS address it reads `https_proxy`, then `HTTPS_PROXY`, then `all_proxy`, then `ALL_PROXY`, and uses the first one that is set. The value is a proxy address such as `http://proxy.example:3128` or `socks5h://127.0.0.1:9050`; HTTP and SOCKS 4, 4a, 5 and 5h proxies work. An `https://` proxy address, where the connection to the proxy itself is encrypted, is accepted but has not been tested with this version.
+The program follows the usual proxy variables. For the HTTPS address it reads `https_proxy`, then `HTTPS_PROXY`, then `all_proxy`, then `ALL_PROXY`, and uses the first one that is set. The value is a proxy address such as `http://proxy.example:3128` or `socks5h://127.0.0.1:9050`; HTTP and SOCKS 4, 4a, 5 and 5h proxies work. For an `https://` proxy, the client verifies the proxy certificate before sending CONNECT. Both versions rejected an untrusted certificate in testing. A successful connection through a trusted HTTPS proxy still needs verification.
 
 `no_proxy` (or `NO_PROXY`) lists hosts to reach directly, separated by commas. A name also covers its subdomains. An address is written without brackets and may be a range such as `10.0.0.0/8`. A `*` on its own covers everything. Put a comma between entries: after two entries separated only by a space, the rest of the list is not read, as in earlier versions.
 

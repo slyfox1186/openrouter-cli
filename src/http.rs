@@ -296,10 +296,8 @@ struct Outgoing {
     body: Option<Vec<u8>>,
     /// Counts the body bytes the connection has taken.
     sent: Arc<AtomicU64>,
-    /// How long the transfer itself may take, when shorter than the agent's limit. A GET on the
-    /// shared agent is given its caller's deadline, so an attempt the caller has given up on is
-    /// over before the next one starts.
-    limit: Option<Duration>,
+    /// Shared GET workers spend only the time remaining in the caller's window.
+    get_deadline: Option<Instant>,
 }
 
 impl Outgoing {
@@ -322,9 +320,13 @@ impl Outgoing {
 
 /// Runs one request to its end, or until nobody is listening any more.
 fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
-    let limit = outgoing.limit;
-    let sent = outgoing.into_request().and_then(|request| match limit {
-        Some(limit) => {
+    let deadline = outgoing.get_deadline;
+    let sent = outgoing.into_request().and_then(|request| match deadline {
+        Some(deadline) => {
+            let limit = deadline.saturating_duration_since(Instant::now());
+            if limit.is_zero() {
+                return Err(ureq::Error::Timeout(Timeout::Global));
+            }
             agent.run(agent.configure_request(request).timeout_global(Some(limit)).build())
         }
         None => agent.run(request),
@@ -357,7 +359,14 @@ fn transfer(agent: &Agent, outgoing: Outgoing, events: &SyncSender<Event>) {
     if events.send(head).is_err() {
         return;
     }
-    let mut reader = response.into_body().into_reader();
+    // The first excess byte tells the caller to report the size error. Stop the pooled
+    // worker there too, even if the peer never finishes the body.
+    let read_limit = match deadline {
+        Some(_) if http_success(status) => MAX_GET_BODY_BYTES as u64 + 1,
+        Some(_) => MAX_ERROR_BODY_BYTES as u64 + 1,
+        None => u64::MAX,
+    };
+    let mut reader = response.into_body().into_reader().take(read_limit);
     let mut buffer = Zeroizing::new(vec![0_u8; READ_CHUNK_BYTES]);
     loop {
         let event = match reader.read(&mut buffer) {
@@ -384,8 +393,8 @@ enum Connection<'a> {
 }
 
 /// A request running on its own thread. Dropping this stops listening. A transfer with its
-/// own agent is cut off at once; a pooled one ends at its next report, or with the process
-/// when it is blocked on a silent connection.
+/// own agent is cut off at once; a pooled one ends at its next report, at its GET deadline,
+/// or on reaching the body limit.
 struct Transfer {
     events: Receiver<Event>,
     own_agent: Option<Agent>,
@@ -751,7 +760,7 @@ impl<'a> Http<'a> {
             headers: self.base_headers(key)?,
             body: None,
             sent: Arc::default(),
-            limit: Some(deadline.saturating_duration_since(now)),
+            get_deadline: Some(deadline),
         };
         match self.pooled_agent() {
             Ok(agent) => {
@@ -792,7 +801,7 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body.into_bytes()),
             sent: Arc::default(),
-            limit: None,
+            get_deadline: None,
         };
         let deadline = Instant::now() + GET_TIMEOUT;
         let agent = self
@@ -889,7 +898,7 @@ impl<'a> Http<'a> {
             headers,
             body: Some(body),
             sent: Arc::clone(sent),
-            limit: None,
+            get_deadline: None,
         })
     }
 }
