@@ -38,6 +38,10 @@ check 'tests are opt in' test "$TEST" = 0
 check 'skills opt in' test "$INSTALL_SKILL" = 0
 check 'relative binary directory parses' parse_options --bin-dir caller-bin
 check 'relative binary directory uses caller cwd' test "$BIN_DIR" = "$PWD/caller-bin"
+check 'global options parse' parse_options --global
+check 'global binary directory' test "$BIN_DIR" = /usr/local/bin
+check 'global and bin-dir conflict' reject parse_options --global --bin-dir "$SCRATCH/bin"
+check 'bin-dir and global conflict' reject parse_options --bin-dir="$SCRATCH/bin" --global
 check 'test option parses' parse_options --test
 check 'test option enables tests' test "$TEST" = 1
 check 'test option still installs' test "$INSTALL" = 1
@@ -98,6 +102,23 @@ ln -s /dev/null "$BIN_DIR/.openrouter-cli.sha256"
 FORCE=1
 check 'unsafe receipt refused' reject install_binary
 rm -- "$BIN_DIR/.openrouter-cli.sha256"
+
+global_install_round_trip() (
+    cp -- "$SOURCE_ROOT/build.sh" "$ROOT/build.sh" || return 1
+    sudo() {
+        [[ "$1" == -- && "$2" == /bin/bash && "$3" == -c && "$8" == /usr/local/bin ]] || return 1
+        /bin/bash -c "$4" "$5" "$6" "$7" "$SCRATCH/global/bin" "$9" "${10}" "${11}"
+    }
+    parse_options --global &&
+        run_install &&
+        cmp -s -- "$BINARY" "$SCRATCH/global/bin/openrouter-cli" &&
+        test -f "$SCRATCH/global/bin/.openrouter-cli.sha256" &&
+        parse_options --global --uninstall --no-skill &&
+        uninstall &&
+        test ! -e "$SCRATCH/global/bin/openrouter-cli" &&
+        test ! -e "$SCRATCH/global/bin/.openrouter-cli.sha256"
+)
+check 'global binary and receipt install and uninstall through sudo' global_install_round_trip
 
 FORCE=0
 check 'optional skills install' install_skill

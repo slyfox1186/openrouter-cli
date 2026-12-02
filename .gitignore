@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+config.env
 *.pem
 *.key
 *.p12
@@ -17,7 +18,7 @@
 /target/
 /build/
 /binary/
-/build-generic.sh
+/openrouter-cli
 
 # Profiling output.
 *.profraw
@@ -43,6 +44,7 @@ vgcore.*
 /CLAUDE.md
 /AGENTS.md
 /.claude/
+/build-generic.sh
 
 # Editors and OS files.
 /.vscode/

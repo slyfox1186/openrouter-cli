@@ -2,13 +2,15 @@
 //! parsing it.
 
 use crate::args::{Check, Command, Matches, Opt, Parsed, Positional, Role, UsageError, parse};
-use crate::config::DEFAULT_MAX_OUTPUT_TOKENS;
+use crate::config::{DEFAULT_EFFORT, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PRIVACY};
 use crate::help::{HelpContent, HelpExample, HelpNoteSection, detect_help_style, render_help};
 
 pub const PROGRAM: &str = "openrouter-cli";
 pub const VERSION_TEXT: &str = concat!("openrouter-cli ", env!("CARGO_PKG_VERSION"));
 pub const DEFAULT_ACTIVITY_DAYS: i32 = 30;
 const MAX_ACTIVITY_DAYS: i64 = 30;
+const DEFAULT_ROLE: &str = "plain";
+const DEFAULT_SPEND_PERIOD: &str = "all";
 const QUANTIZATIONS: &[&str] = &[
     "int4", "int8", "fp4", "mxfp4", "nvfp4", "fp6", "fp8", "mxfp8", "fp16", "bf16", "fp32",
     "unknown",
@@ -155,8 +157,7 @@ fn model_commands() -> Vec<Command> {
         .option(
             Opt::value(
                 "--zdr",
-                "Show compatible endpoints (on) or incompatible endpoints (off). Omit to list \
-                 all. Changes the listing only.",
+                "Filter by zero data retention compatibility. Default: all endpoints.",
             )
             .check(Check::OneOf(&["on", "off"]))
             .value_name("on|off"),
@@ -164,8 +165,7 @@ fn model_commands() -> Vec<Command> {
         .option(
             Opt::value(
                 "-q,--quant,--quantization",
-                "List endpoints with this precision, e.g. fp8 (8-bit float), fp4, mxfp4 or \
-                 unknown. See the QUANTIZATION column. Combine with --zdr.",
+                "Filter by precision, e.g. fp8, fp4 or mxfp4. Default: all precisions.",
             )
             .check(Check::OneOfAnyCase(QUANTIZATIONS))
             .value_name("FORMAT"),
@@ -199,71 +199,58 @@ fn model_commands() -> Vec<Command> {
 }
 
 fn question_options() -> Vec<Opt> {
-    let group = "QUESTION OPTIONS";
-    vec![
+    let question = [
         Opt::value(
             "-m,--model",
-            "Model alias, id, ~author/family-latest, or name; :TAG uses only that provider for \
-             this question",
+            "Model alias, id, ~author/family-latest, or name. Add :TAG to select one provider.",
         )
         .value_name("MODEL[:TAG]"),
         Opt::value(
             "-g,--group",
-            "Ask every model in a saved group at once; one billed call per member",
+            "Ask a saved group. One billed call per member.",
         )
         .value_name("NAME"),
-        Opt::value(
-            "-f,--file",
-            "File or quoted pattern to attach with line numbers (repeatable)",
-        )
-        .repeatable(),
+        Opt::value("-f,--file", "Attach a file or quoted pattern (repeatable).").repeatable(),
         Opt::value(
             "--role",
-            "plain (default) asks as written; review adds reviewer instructions",
+            format!("Use review for reviewer instructions. Default: {DEFAULT_ROLE}."),
         )
-        .check(Check::OneOf(&["review", "plain"])),
-        Opt::value("-s,--system-prompt", "Extra system prompt text, or @FILE").value_name("TEXT"),
-        Opt::value(
-            "-e,--effort",
-            "Reasoning effort: max, xhigh, high, medium, low, minimal, none",
+        .check(Check::OneOf(&["review", DEFAULT_ROLE])),
+        Opt::value("-s,--system-prompt", "Extra system prompt text, or @FILE.").value_name("TEXT"),
+    ];
+    let routing = [
+        Opt::value("-e,--effort", format!("max, xhigh, high, medium, low, minimal, none. Default: {DEFAULT_EFFORT}."))
+            .value_name("LEVEL"),
+        Opt::value("--max-output-tokens", format!("Output tokens, including reasoning. Default: {DEFAULT_MAX_OUTPUT_TOKENS}."))
+            .check(Check::WholeNumber { min: 1, max: i64::MAX })
+            .value_name("N"),
+        Opt::value("-p,--provider", "Override the provider pin. Use a tag from show (repeatable).")
+            .repeatable()
+            .value_name("TAG"),
+        Opt::flag("--any-provider", "Skip the provider pin. Privacy rules still apply."),
+        Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention."))
+            .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
+            .value_name("MODE"),
+    ];
+    question
+        .into_iter()
+        .map(|option| option.group("QUESTION OPTIONS"))
+        .chain(
+            routing
+                .into_iter()
+                .map(|option| option.group("REASONING AND ROUTING")),
         )
-        .value_name("LEVEL"),
-        Opt::value(
-            "--max-output-tokens",
-            format!(
-                "Output budget including reasoning (built-in default \
-                 {DEFAULT_MAX_OUTPUT_TOKENS}; `show MODEL` prints the configured budget)"
-            ),
-        )
-        .check(Check::WholeNumber {
-            min: 1,
-            max: i64::MAX,
-        })
-        .value_name("N"),
-        Opt::value(
-            "-p,--provider",
-            "Use only this provider (endpoint tag from `show`; repeatable); replaces a saved \
-             provider for this question",
-        )
-        .repeatable()
-        .value_name("TAG"),
-        Opt::flag(
-            "--any-provider",
-            "Ignore the saved provider for this question; privacy settings still apply",
-        ),
-        Opt::value(
-            "--privacy",
-            "Require zero data retention (zdr, default) or allow retention (no-training)",
-        )
-        .check(Check::OneOf(&["zdr", "no-training"]))
-        .value_name("MODE"),
-        Opt::value("--session", "Keep history under this name for follow-ups").value_name("NAME"),
-    ]
-    .into_iter()
-    .map(|option| option.group(group))
-    // A group parent passes this to each member; an empty group keeps it out of help.
-    .chain([Opt::value("--expect-model-id", "").group("")])
-    .collect()
+        .chain([
+            Opt::value(
+                "--session",
+                "Save or resume a conversation. Omit for a one-off question.",
+            )
+            .value_name("NAME")
+            .group("QUESTION OPTIONS"),
+            // The group parent uses this option for its children.
+            Opt::value("--expect-model-id", "").group(""),
+        ])
+        .collect()
 }
 
 /// The whole grammar. The model commands exist under two parents: at the top level, and
@@ -321,7 +308,13 @@ pub fn grammar() -> Command {
             help,
         )
         .positional(Positional::new("name", "Group name").required())
-        .positional(Positional::new("models", "Members separated by commas").display("[MODELS]")),
+        .positional(
+            Positional::new(
+                "models",
+                "Comma-separated members. Omit to remove the group.",
+            )
+            .display("[MODELS]"),
+        ),
     )
     .command(Command::new(
         "list",
@@ -341,7 +334,10 @@ pub fn grammar() -> Command {
             "Store an existing key, read from a hidden prompt or from stdin",
             help,
         )
-        .option(Opt::flag("--management", "The key is a Management key"))
+        .option(Opt::flag(
+            "--management",
+            "Store a Management key. Default: API key.",
+        ))
         .option(Opt::flag(
             "--replace",
             "Replace a stored key of the same kind",
@@ -372,7 +368,7 @@ pub fn grammar() -> Command {
                 help,
             )
             .option(
-                Opt::value("--days", "Completed UTC days to show, 1 to 30 (default 30)")
+                Opt::value("--days", format!("Completed UTC days, 1 to {MAX_ACTIVITY_DAYS}. Default: {DEFAULT_ACTIVITY_DAYS}."))
                     .check(Check::WholeNumber {
                         min: 1,
                         max: MAX_ACTIVITY_DAYS,
@@ -386,9 +382,12 @@ pub fn grammar() -> Command {
         .command(
             Command::new("spend", "Totals from the global cost log", help)
                 .option(
-                    Opt::value("--since", "today, 7d, 30d or all")
-                        .check(Check::OneOf(&["today", "7d", "30d", "all"]))
-                        .value_name("PERIOD"),
+                    Opt::value(
+                        "--since",
+                        format!("today, 7d, 30d or all. Default: {DEFAULT_SPEND_PERIOD}."),
+                    )
+                    .check(Check::OneOf(&["today", "7d", "30d", "all"]))
+                    .value_name("PERIOD"),
                 )
                 .option(Opt::flag(
                     "--resolve",
@@ -438,6 +437,7 @@ fn example(caption: &str, command: &str) -> HelpExample {
 pub fn root_help() -> HelpContent {
     HelpContent {
         title: VERSION_TEXT.to_owned(),
+        summarize_commands: true,
         examples: vec![
             example(
                 "Ask a question",
@@ -452,79 +452,20 @@ pub fn root_help() -> HelpContent {
                 "openrouter-cli show qwen/qwen3-32b --zdr off",
             ),
         ],
-        notes: vec![
-            note(
-                "QUERY SYNTAX",
-                &[
-                    (
-                        "Options",
-                        "Place question options before the query. Subcommands use their own \
-                         options.",
-                    ),
-                    (
-                        "--",
-                        "Use before a query that starts with - or matches a command name.",
-                    ),
-                ],
-            ),
-            note(
-                "API KEY",
-                &[
-                    (
-                        "login",
-                        "Sign in and store a key encrypted (systemd 256 or newer).",
-                    ),
-                    (
-                        "OPENROUTER_API_KEY",
-                        "Environment variable used when no key is stored.",
-                    ),
-                ],
-            ),
-            note(
-                "PROVIDER SELECTION",
-                &[
-                    (
-                        "pin MODEL TAG",
-                        "Use this provider for every question to the model, including session \
-                         follow-ups.",
-                    ),
-                    (
-                        "-m MODEL:TAG or -p TAG",
-                        "Override the pin for one question. Choose one of these forms.",
-                    ),
-                    ("--any-provider", "Ignore the pin for one question."),
-                ],
-            ),
-            note(
-                "MODEL SUFFIXES",
-                &[
-                    ("AUTHOR/MODEL:free", "Use the exact ID from the catalog."),
-                    (
-                        "Unsupported variants",
-                        ":nitro, :floor, :exacto, :online, :thinking, :extended, :batch",
-                    ),
-                    (
-                        "Other suffixes",
-                        "The text after the last colon selects the provider tag.",
-                    ),
-                ],
-            ),
-            note(
-                "GROUP REQUESTS",
-                &[
-                    (
-                        "-g NAME",
-                        "Ask all members at once. Each member incurs one billed call.",
-                    ),
-                    (
-                        "Output",
-                        "Each answer appears under ===== MEMBER ===== as it finishes.",
-                    ),
-                    ("--session NAME", "Each member keeps its own history."),
-                    ("Follow-up", "Repeat -g and --session. Omit --role and -s."),
-                ],
-            ),
-        ],
+        notes: vec![note(
+            "USING THE CLI",
+            &[
+                (
+                    "--",
+                    "Use -- before a question that starts with - or matches a command name.",
+                ),
+                (
+                    "Config",
+                    "Settings can override the effort, output budget and privacy defaults.",
+                ),
+                ("OPENROUTER_API_KEY", "Used when no API key is stored."),
+            ],
+        )],
     }
 }
 
@@ -535,7 +476,7 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         files: root.values("file"),
         role_given: root.given_count("role") > 0,
         role: if role.is_empty() {
-            "plain".to_owned()
+            DEFAULT_ROLE.to_owned()
         } else {
             role
         },
@@ -626,7 +567,7 @@ fn invocation(root: &Matches<'_>, ask: AskArgs) -> Invocation {
         ["group", "list"] => Invocation::GroupList,
         ["spend"] => Invocation::Spend {
             since: if since.is_empty() {
-                "all".to_owned()
+                DEFAULT_SPEND_PERIOD.to_owned()
             } else {
                 since
             },

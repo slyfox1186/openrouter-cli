@@ -541,6 +541,7 @@ A session remembers its first model and instructions, and only complete answers 
 | `--no-install` | Build (and test, with `--test` or `--check`) without installing. |
 | `--with-skills` | Also link the skill for Claude Code and Codex ([details](#install-the-skill)). |
 | `--bin-dir DIR` | Install the program into DIR instead of `~/.local/bin`. |
+| `--global` | Use `sudo` to install or uninstall the binary in `/usr/local/bin`. Cannot be combined with `--bin-dir DIR`. |
 | `--force` | Replace or remove a file the script cannot confirm it installed. Look at the file first. |
 | `--fresh` | Throw away earlier build output (`cargo clean`) and build from scratch. |
 | `--jobs N` | Number of parallel build jobs (default: number of CPUs). |
@@ -550,7 +551,7 @@ A session remembers its first model and instructions, and only complete answers 
 
 Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Cargo keeps its build output in `target/`.
 
-Next to the program, the installer keeps a small receipt, `~/.local/bin/.openrouter-cli.sha256`, so later upgrades and uninstalls know which file is theirs. Unknown files and symlinks need `--force`. Folders and other special files are always refused. Skill files are never replaced. An install from before receipts existed may need `--force` after you have checked the file.
+Next to the program, the installer keeps a small receipt, `.openrouter-cli.sha256`, so later upgrades and uninstalls know which file is theirs. Unknown files and symlinks need `--force`. Folders and other special files are always refused. Skill files are never replaced. An install from before receipts existed may need `--force` after you have checked the file. With `--global`, Cargo and any skill installation run under your account. Use `./build.sh --global --uninstall` to remove the global installation.
 
 </details>
 

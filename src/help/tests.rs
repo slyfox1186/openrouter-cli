@@ -56,6 +56,7 @@ fn fixture() -> Command {
 fn content() -> HelpContent {
     HelpContent {
         title: "prog 1.0".to_owned(),
+        summarize_commands: false,
         examples: vec![HelpExample {
             caption: "Ask a question".to_owned(),
             commands: vec![r#"prog -m alias "A question""#.to_owned()],

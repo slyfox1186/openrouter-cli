@@ -55,6 +55,7 @@ usage() {
         "treat compiler warnings as errors"
     help_row "" --force "" "Replace or remove an unrecognized file or symlink"
     help_row "" --bin-dir DIR "Binary directory (default ~/.local/bin)"
+    help_row "" --global "" "Use sudo to install or remove the binary in /usr/local/bin"
     help_row "" --with-skills "" "Also install the optional agent skill links"
     help_row "" --no-skill "" "With --uninstall, leave all skill links in place"
     help_row "" --no-install "" "Run the selected checks and build; install nothing"
@@ -73,18 +74,19 @@ usage_error() {
 
 parse_options() {
     FORCE=0 BIN_DIR="${HOME:-}/.local/bin" INSTALL_SKILL=0 REMOVE_SKILL=1
-    INSTALL=1 TEST=0 CHECK=0 FRESH=0 JOBS="" UNINSTALL=0 HELP=0
-    local build_option="" no_skill=0
+    INSTALL=1 TEST=0 CHECK=0 FRESH=0 JOBS="" UNINSTALL=0 HELP=0 GLOBAL=0
+    local build_option="" no_skill=0 custom_bin_dir=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
         --force) FORCE=1 ;;
+        --global) GLOBAL=1 ;;
         --bin-dir)
             if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
                 usage_error "--bin-dir needs a directory"; return 2
             fi
-            BIN_DIR="$2"; shift ;;
+            BIN_DIR="$2"; custom_bin_dir=1; shift ;;
         --bin-dir=*)
-            BIN_DIR="${1#*=}"
+            BIN_DIR="${1#*=}"; custom_bin_dir=1
             [[ -n "$BIN_DIR" ]] || { usage_error "--bin-dir needs a directory"; return 2; } ;;
         --with-skills) INSTALL_SKILL=1; build_option="$1" ;;
         --no-skill) REMOVE_SKILL=0; no_skill=1 ;;
@@ -105,6 +107,12 @@ parse_options() {
         esac
         shift
     done
+    if [[ "$GLOBAL" == 1 ]]; then
+        if [[ "$custom_bin_dir" == 1 ]]; then
+            usage_error "--global cannot be combined with --bin-dir"; return 2
+        fi
+        BIN_DIR=/usr/local/bin
+    fi
     if [[ "$UNINSTALL" == 1 && -n "$build_option" ]]; then
         usage_error "--uninstall cannot be combined with $build_option"; return 2
     fi
@@ -190,19 +198,30 @@ remove_installed() {
     echo "removed  $path"
 }
 
-uninstall() {
-    local status=0 receipt="$BIN_DIR/.openrouter-cli.sha256"
-    if remove_installed "$BIN_DIR/openrouter-cli" binary; then
-        if [[ -e "$receipt" || -L "$receipt" ]]; then
-            if [[ -f "$receipt" && ! -L "$receipt" ]]; then
-                rm -- "$receipt" || status=1
-            else
-                echo "refusing unsafe install receipt: $receipt"; status=1
-            fi
-        fi
-    else
-        status=1
+uninstall_binary() {
+    local receipt="$BIN_DIR/.openrouter-cli.sha256"
+    remove_installed "$BIN_DIR/openrouter-cli" binary || return 1
+    if [[ -e "$receipt" || -L "$receipt" ]]; then
+        [[ -f "$receipt" && ! -L "$receipt" ]] || { echo "refusing unsafe install receipt: $receipt"; return 1; }
+        rm -- "$receipt" || return 1
     fi
+}
+
+run_binary_action() {
+    if [[ "$GLOBAL" == 1 ]]; then
+        sudo -- /bin/bash -c '
+            source "$1" || exit 1
+            ROOT="$2" BIN_DIR="$3" BINARY="$4" FORCE="$5"
+            "$6"
+        ' openrouter-cli-global "$ROOT/build.sh" "$ROOT" "$BIN_DIR" "${BINARY:-}" "$FORCE" "$1"
+    else
+        "$1"
+    fi
+}
+
+uninstall() {
+    local status=0
+    run_binary_action uninstall_binary || status=1
     if [[ "$REMOVE_SKILL" == 1 ]]; then
         remove_installed "$HOME/.claude/skills/openrouter-cli" skill "$HOME/.agents/skills/openrouter-cli" || status=1
         remove_installed "$HOME/.agents/skills/openrouter-cli" skill "$ROOT/skills/openrouter-cli" || status=1
@@ -400,7 +419,7 @@ run_checks() {
 }
 
 run_install() {
-    install_binary || return 1
+    run_binary_action install_binary || return 1
     if [[ "$INSTALL_SKILL" == 1 ]]; then install_skill || return 1; fi
     if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then echo "note: $BIN_DIR is not on PATH"; fi
 }

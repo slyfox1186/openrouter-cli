@@ -16,6 +16,8 @@ use crate::types::Privacy;
 /// is often a placeholder, and a budget above a provider's per-request limit can switch it
 /// into continuation modes this client does not drive.
 pub const DEFAULT_MAX_OUTPUT_TOKENS: i64 = 64_000;
+pub const DEFAULT_EFFORT: &str = "high";
+pub const DEFAULT_PRIVACY: &str = "zdr";
 
 const BASE_URL_KEY: &str = "OPENROUTER_CLI_BASE_URL";
 const PRIVACY_KEY: &str = "OPENROUTER_CLI_PRIVACY";
@@ -329,7 +331,7 @@ fn config_from_env(env: &EnvMap) -> Result<Config> {
         BASE_URL_KEY,
         "https://openrouter.ai/api/v1",
     ))?;
-    let privacy = parse_privacy(&text_setting(env, PRIVACY_KEY, "zdr"))?;
+    let privacy = parse_privacy(&text_setting(env, PRIVACY_KEY, DEFAULT_PRIVACY))?;
     let app_referer = text_setting(env, "OPENROUTER_CLI_APP_REFERER", "");
     let app_title = text_setting(env, "OPENROUTER_CLI_APP_TITLE", "openrouter-cli");
     let app_categories = text_setting(env, "OPENROUTER_CLI_APP_CATEGORIES", "cli-agent");
@@ -345,7 +347,7 @@ fn config_from_env(env: &EnvMap) -> Result<Config> {
         app_referer,
         app_title,
         app_categories,
-        default_effort: text_setting(env, "OPENROUTER_CLI_DEFAULT_EFFORT", "high"),
+        default_effort: text_setting(env, "OPENROUTER_CLI_DEFAULT_EFFORT", DEFAULT_EFFORT),
         max_output_tokens: positive_setting(
             env,
             "OPENROUTER_CLI_MAX_OUTPUT_TOKENS",

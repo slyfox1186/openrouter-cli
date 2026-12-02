@@ -250,16 +250,15 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     );
     let spaced = single_spaced(&root);
     check!(
-        spaced.contains("or name; :TAG uses only that provider for this question"),
+        spaced.contains("Add :TAG to select one provider."),
         "{spaced}"
     );
     check!(
-        spaced.contains("Ask every model in a saved group at once; one billed call per member"),
+        spaced.contains("Ask a saved group. One billed call per member."),
         "{spaced}"
     );
     check!(
-        spaced
-            .contains("Ignore the saved provider for this question; privacy settings still apply"),
+        spaced.contains("Skip the provider pin. Privacy rules still apply."),
         "{spaced}"
     );
     check!(!root.contains("expect-model-id"), "{root}");
@@ -277,16 +276,32 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         }
     }
     check!(
-        spaced.contains("The text after the last colon selects the provider tag."),
+        spaced.contains("Use -- before a question that starts with - or matches a command name."),
         "{spaced}"
     );
     check!(
-        spaced.contains(
-            "Output budget including reasoning (built-in default 64000; `show MODEL` prints the \
-             configured budget)"
-        ),
+        spaced.contains("Output tokens, including reasoning. Default: 64000."),
         "{spaced}"
     );
+    check!(spaced.contains("Default: high."), "{spaced}");
+    check!(spaced.contains("Default: zdr"), "{spaced}");
+    check!(spaced.contains("Default: plain."), "{spaced}");
+    check!(
+        root.find("\nEXAMPLES\n") < root.find("\nQUESTION OPTIONS\n"),
+        "{root}"
+    );
+    check!(root.contains("\nREASONING AND ROUTING\n"), "{root}");
+    check!(root.contains("\n  account COMMAND "), "{root}");
+    check!(!root.contains("\n  account activity "), "{root}");
+    for (args, default) in [
+        (&["spend", "--help"][..], "Default: all."),
+        (&["show", "--help"][..], "Default: all precisions."),
+        (&["account", "activity", "--help"][..], "Default: 30."),
+        (&["auth", "set", "--help"][..], "Default: API key."),
+    ] {
+        let page = sandbox.run(args.iter().copied()).out;
+        check!(single_spaced(&page).contains(default), "{page}");
+    }
     check!(!root.contains("HELP"), "{root}");
     check!(!root.contains("VERSION"), "{root}");
     check!(root.contains("\nEXAMPLES\n"), "{root}");

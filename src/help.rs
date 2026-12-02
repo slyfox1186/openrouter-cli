@@ -24,6 +24,8 @@ pub struct HelpNoteSection {
 pub struct HelpContent {
     /// Replaces the program path as the page title.
     pub title: String,
+    /// Show command groups on the overview; their own pages list the subcommands.
+    pub summarize_commands: bool,
     pub examples: Vec<HelpExample>,
     pub notes: Vec<HelpNoteSection>,
 }
@@ -254,20 +256,28 @@ fn option_cell(option: &Opt, color: bool) -> Line {
 
 /// Leaf commands in definition order, each with its path relative to the page; commands that
 /// only group others get no row.
-fn command_rows(command: &Command, color: bool) -> Vec<Row> {
+fn command_rows(command: &Command, color: bool, summarize: bool) -> Vec<Row> {
     let mut stack: Vec<(&Command, String)> = listed_commands(command)
         .rev()
         .map(|child| (child, child.name.to_owned()))
         .collect();
     let mut rows = Vec::new();
     while let Some((next, path)) = stack.pop() {
-        if listed_commands(next).next().is_some() {
-            let children = listed_commands(next).rev();
-            stack.extend(children.map(|child| (child, format!("{path} {}", child.name))));
-            continue;
-        }
+        let left = if listed_commands(next).next().is_some() {
+            if !summarize {
+                let children = listed_commands(next).rev();
+                stack.extend(children.map(|child| (child, format!("{path} {}", child.name))));
+                continue;
+            }
+            Line::new(color)
+                .add(&path, Tone::Literal)
+                .plain(" ")
+                .add("COMMAND", Tone::Placeholder)
+        } else {
+            command_cell(next, &path, color)
+        };
         rows.push(Row {
-            left: command_cell(next, &path, color),
+            left,
             description: next.about.clone(),
         });
     }
@@ -292,7 +302,7 @@ fn group_section(command: &Command, group: &str, color: bool) -> Section {
 
 /// Arguments, the option groups, the commands, then the group holding the help flag, so the
 /// options that apply everywhere come last.
-fn sections_of(command: &Command, color: bool) -> Vec<Section> {
+fn sections_of(command: &Command, color: bool, summarize: bool) -> Vec<Section> {
     let arguments = Section {
         title: "ARGUMENTS".to_owned(),
         rows: command
@@ -324,7 +334,7 @@ fn sections_of(command: &Command, color: bool) -> Vec<Section> {
     );
     sections.push(Section {
         title: "COMMANDS".to_owned(),
-        rows: command_rows(command, color),
+        rows: command_rows(command, color, summarize),
     });
     if !help_group.is_empty() {
         sections.push(group_section(command, help_group, color));
@@ -481,7 +491,11 @@ pub fn render_help(
     out.push('\n');
     render_usage(&mut out, command, path, style.color);
 
-    let sections = sections_of(command, style.color);
+    if let Some(content) = content {
+        render_examples(&mut out, &content.examples, style);
+    }
+    let summarize = content.is_some_and(|content| content.summarize_commands);
+    let sections = sections_of(command, style.color, summarize);
     let geometry = geometry_of(&sections, style.width);
     for section in &sections {
         out.push('\n');
@@ -492,7 +506,6 @@ pub fn render_help(
     }
 
     if let Some(content) = content {
-        render_examples(&mut out, &content.examples, style);
         for section in &content.notes {
             out.push('\n');
             render_header(&mut out, &section.title, style.color);
