@@ -119,9 +119,53 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
         at(&body, "plugins").to_string(),
         r#"[{"enabled":false,"id":"web"},{"enabled":false,"id":"context-compression"}]"#
     );
-    for absent in ["temperature", "top_p", "session_id", "cache_control"] {
+    for absent in [
+        "temperature",
+        "top_p",
+        "session_id",
+        "cache_control",
+        "service_tier",
+    ] {
         check!(body.get(absent).is_none(), "field {absent}");
     }
+}
+
+#[test]
+fn service_tier_is_forwarded_with_provider_and_privacy_filters() {
+    let server = MockServer::new();
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+
+    let result = sandbox.run([
+        "-m",
+        ALPHA,
+        "-p",
+        "mockcloud/fp8",
+        "--service-tier",
+        "flex",
+        "question",
+    ]);
+
+    assert_eq!(result.code, EXIT_OK, "{}", result.err);
+    let body = server.last_post();
+    assert_eq!(body["service_tier"], "flex");
+    assert_eq!(body["provider"]["only"][0], "mockcloud/fp8");
+    assert_eq!(body["provider"]["zdr"], true);
+    assert_eq!(server.post_count(), 1);
+}
+
+#[test]
+fn service_tier_rejects_preflight_before_sending() {
+    let server = MockServer::new();
+    let sandbox = Sandbox::new(server.port());
+    let result = sandbox.run(["-m", ALPHA, "--service-tier", "flex", "--preflight", "q"]);
+    assert_eq!(result.code, 2, "{}", result.err);
+    assert!(
+        result
+            .err
+            .contains("--service-tier cannot be combined with --preflight")
+    );
+    assert!(server.requests().is_empty());
 }
 
 #[test]

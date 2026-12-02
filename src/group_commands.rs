@@ -261,6 +261,9 @@ impl GroupMember {
         if !args.privacy.is_empty() {
             push(&["--privacy", &args.privacy]);
         }
+        if !args.service_tier.is_empty() {
+            push(&["--service-tier", &args.service_tier]);
+        }
         if args.any_provider {
             push(&["--any-provider"]);
         }

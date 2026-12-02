@@ -24,6 +24,7 @@ const QUESTION_INPUTS: &[&str] = &[
     "effort",
     "max-output-tokens",
     "privacy",
+    "service-tier",
     "provider",
     "any-provider",
     "preflight",
@@ -45,6 +46,7 @@ pub struct AskArgs {
     /// 0 when the option was not given.
     pub max_output_tokens: i64,
     pub privacy: String,
+    pub service_tier: String,
     pub providers: Vec<String>,
     pub any_provider: bool,
     pub preflight: bool,
@@ -274,6 +276,9 @@ fn question_options() -> Vec<Opt> {
         Opt::flag("--preflight", "Check recent route health before sending a single question."),
         Opt::flag("--preflight-strict", "Require healthy routes and successful metadata lookup with --preflight."),
         Opt::flag("--any-provider", "Skip the provider pin. Privacy rules still apply."),
+        Opt::value("--service-tier", "Request default, flex, priority (fast), or ultrafast.")
+            .check(Check::OneOf(&["default", "flex", "priority", "fast", "ultrafast"]))
+            .value_name("TIER"),
         Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention."))
             .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
             .value_name("MODE"),
@@ -534,6 +539,7 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         effort: root.value("effort"),
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
         privacy: root.value("privacy"),
+        service_tier: root.value("service-tier"),
         providers: root.values("provider"),
         preflight: root.flag("preflight"),
         preflight_strict: root.flag("preflight-strict"),
@@ -562,6 +568,11 @@ fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
     if ask.preflight_strict && !ask.preflight {
         return Err(Refusal::Grammar(
             "--preflight-strict requires --preflight".into(),
+        ));
+    }
+    if ask.preflight && !ask.service_tier.is_empty() {
+        return Err(Refusal::Grammar(
+            "--service-tier cannot be combined with --preflight".into(),
         ));
     }
     if ask.preflight && !ask.group.is_empty() {

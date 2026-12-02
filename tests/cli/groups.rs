@@ -400,7 +400,7 @@ fn a_group_question_read_from_stdin_reaches_every_member() {
     );
     let big = "q".repeat(200_000);
     let asked = sandbox.run_with(Launch {
-        args: argv(["-g", "pair", "-"]),
+        args: argv(["-g", "pair", "--service-tier", "flex", "-"]),
         stdin_text: Some(big.clone()),
         ..Launch::default()
     });
@@ -408,6 +408,7 @@ fn a_group_question_read_from_stdin_reaches_every_member() {
     assert_eq!(server.posts().len(), 2, "{}", asked.err);
     for body in server.posts() {
         check!(last_user_text(&body) == big, "{}", asked.err);
+        assert_eq!(body["service_tier"], "flex");
     }
 }
 

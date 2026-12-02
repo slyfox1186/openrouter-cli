@@ -104,6 +104,7 @@ pub struct RequestInput<'a> {
     pub effort: String,
     pub max_output_tokens: i64,
     pub privacy: Privacy,
+    pub service_tier: &'a str,
     /// --provider slugs, sent as provider.only when non-empty.
     pub providers: Vec<String>,
     /// Set only for --session calls.
@@ -212,6 +213,9 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     body.insert("messages".to_owned(), messages_json(&input.messages));
     body.insert("stream".to_owned(), json!(true));
     body.insert("max_tokens".to_owned(), json!(max_tokens));
+    if !input.service_tier.is_empty() {
+        body.insert("service_tier".to_owned(), json!(input.service_tier));
+    }
     // Reasoning text is never shown, so excluding it keeps the stream to the answer alone.
     if model.has_reasoning {
         let mut reasoning = Map::new();

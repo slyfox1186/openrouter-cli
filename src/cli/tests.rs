@@ -319,6 +319,7 @@ fn question_with_every_option() {
             effort: "high".to_owned(),
             max_output_tokens: 500,
             privacy: "no-training".to_owned(),
+            service_tier: String::new(),
             providers: words(&["deepinfra", "together"]),
             any_provider: true,
             preflight: true,

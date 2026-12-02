@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.17](https://img.shields.io/badge/version-0.1.17-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.18](https://img.shields.io/badge/version-0.1.18-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.17`.
+You should see `openrouter-cli 0.1.18`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -280,6 +280,14 @@ openrouter-cli unpin AUTHOR/MODEL            # forget it
 ```
 
 A `:TAG` or `-p` on one question replaces the saved provider for that question only. `--any-provider` sends no provider list at all, so OpenRouter chooses; your privacy setting still applies. A saved provider belongs to the exact model ID it was saved for: it stays when you remove that model's nickname, and it does not move when a nickname or an `~author/family-latest` ID later points somewhere else. `show MODEL` shows the saved provider, if any. `unpin` also accepts the exact ID that `list` prints, which clears a provider saved for a model that has since left OpenRouter's list.
+
+Use `--service-tier flex` to try discounted Flex endpoints first, subject to your provider and privacy filters.
+
+```sh
+openrouter-cli -m AUTHOR/MODEL --any-provider --service-tier flex "Your question"
+```
+
+OpenRouter limits fallback to endpoints with input and output prices at or below the Flex rates. If the eligible pool contains no Flex endpoint, OpenRouter can charge standard rates. To require a specific Flex route, select its full tag with `-p`. Group questions pass the requested tier to each member. `--service-tier` and `--preflight` are mutually exclusive because preflight filters the standard routing pool. Omitting the flag leaves tier selection to OpenRouter and the workspace default. [OpenRouter routing rules](https://openrouter.ai/docs/guides/features/service-tiers#how-routing-works)
 
 **Ask a group of models at once.** Save a group once, with the models separated by commas, then ask every member with `-g`:
 
@@ -568,6 +576,7 @@ Everything below is optional detail. Click a heading to open it.
 | `--preflight` | Inspect recent public health before sending a single question. |
 | `--preflight-strict` | With `--preflight`, require a successful lookup and healthy evidence. |
 | `--any-provider` | Ignore the saved provider for this question and let OpenRouter choose. Your privacy setting still applies. |
+| `--service-tier TIER` | Request `default`, `flex`, `priority` (also `fast`), or `ultrafast`. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
 | `--session NAME` | Keep the conversation under this name for follow-ups. |
 | `-h`, `--help` | Show help. |
@@ -594,10 +603,13 @@ A session remembers its first model and instructions, and only complete answers 
 | `--fresh` | Throw away earlier build output (`cargo clean`) and build from scratch. |
 | `--jobs N` | Number of parallel build jobs (default: number of CPUs). |
 | `--uninstall` | Remove the program and skill links without building. |
+| `--delete` | Delete any `openrouter-cli` files or symlinks in `~/.local/bin` and `/usr/local/bin`. Use this option on its own. Removing the system copy requires `sudo`. |
 | `--no-skill` | With `--uninstall`, leave the skill links in place. |
 | `-h`, `--help` | Show help. |
 
 Each build run writes a log to `build/logs/build-<UTC time>-<unique>.log`, and `build/logs/latest.log` always points to the newest one. Cargo keeps its build output in `target/`.
+
+Running `sudo ./build.sh` also defaults to `/usr/local/bin/`.
 
 Next to the program, the installer keeps a small receipt, `.openrouter-cli.sha256`, so later upgrades and uninstalls know which file is theirs. Unknown files and symlinks need `--force`. Folders and other special files are always refused. Skill files are never replaced. An install from before receipts existed may need `--force` after you have checked the file. With `--global`, Cargo and any skill installation run under your account. Use `./build.sh --global --uninstall` to remove the global installation.
 

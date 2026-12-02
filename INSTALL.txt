@@ -1,0 +1,14 @@
+Install openrouter-cli on Linux x86-64
+
+1. Download the tar.gz and its matching tar.gz.sha256 file. In the download
+   directory, run sha256sum -c followed by the name of the checksum file.
+2. Extract the archive into its own directory and open a terminal there.
+3. Run ./build.sh to install the bundled binary into ~/.local/bin/.
+   The installer verifies the executable and creates the directory if needed.
+4. Run ~/.local/bin/openrouter-cli --version to confirm installation.
+   Run ~/.local/bin/openrouter-cli --help for the command list.
+
+For a system-wide install in /usr/local/bin/, run sudo ./build.sh or ./build.sh --global.
+To verify the bundled executable only, run ./build.sh --no-install.
+To remove a user install, run ./build.sh --uninstall.
+To remove a system install, run ./build.sh --global --uninstall.

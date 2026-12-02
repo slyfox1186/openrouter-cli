@@ -98,6 +98,10 @@ works.
   model's `Saved provider` line; check them before pricing a call.
 - If OpenRouter finds no endpoint for the request, the call exits `5` with a hint. Under the
   default `zdr` privacy the pinned provider may lack a ZDR endpoint; see Privacy below.
+- `--service-tier default|flex|priority|fast|ultrafast` requests a tier for the call or for each
+  group member. Provider and privacy filters still apply. Flex tries discounted endpoints first
+  but can route at standard rates if the eligible pool has no Flex endpoint. Use a full Flex
+  tag with `-p` to restrict the call to that route. Check the eligible prices before sending.
 
 ## Checking a route
 
@@ -105,7 +109,8 @@ Use `health MODEL --json` for inference-free recent endpoint metrics. Copy the a
 tag from the output. A passive listing can succeed even when all routes look unhealthy.
 For a single question, `--preflight` checks fresh metadata before sending the question,
 history or files. A metadata outage produces a warning and preserves routing. Add
-`--preflight-strict` to require healthy evidence. Groups do not accept these flags.
+`--preflight-strict` to require healthy evidence. Preflight is unavailable for group questions
+or with `--service-tier`.
 
 Only use `health MODEL -p TAG --probe` when the user explicitly requests the paid test.
 The billing rules apply. It sends a fixed message with up to 64 output tokens and retains
