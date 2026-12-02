@@ -102,6 +102,7 @@ pub struct RequestInput<'a> {
     pub messages: Vec<Message>,
     /// Requested effort name, already defaulted by the caller.
     pub effort: String,
+    pub show_reasoning: bool,
     pub max_output_tokens: i64,
     pub privacy: Privacy,
     pub service_tier: &'a str,
@@ -117,6 +118,7 @@ pub struct BuiltRequest {
     pub body: Value,
     /// The effort placed in the body, if any.
     pub effort_sent: Option<String>,
+    pub show_reasoning: bool,
     /// The budget placed in the body after clamping.
     pub max_tokens: i64,
 }
@@ -216,10 +218,9 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     if !input.service_tier.is_empty() {
         body.insert("service_tier".to_owned(), json!(input.service_tier));
     }
-    // Reasoning text is never shown, so excluding it keeps the stream to the answer alone.
     if model.has_reasoning {
         let mut reasoning = Map::new();
-        reasoning.insert("exclude".to_owned(), json!(true));
+        reasoning.insert("exclude".to_owned(), json!(!input.show_reasoning));
         if let Some(effort) = &effort_sent {
             reasoning.insert("effort".to_owned(), json!(effort));
         }
@@ -236,6 +237,7 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     Ok(BuiltRequest {
         body: Value::Object(body),
         effort_sent,
+        show_reasoning: input.show_reasoning,
         max_tokens,
     })
 }

@@ -20,6 +20,27 @@ const HTTP_UNAVAILABLE: u16 = 503;
 const SETTLE: Duration = Duration::from_millis(300);
 
 #[test]
+fn show_reasoning_reaches_group_members() {
+    let server = MockServer::new();
+    server.set_scenario(Scenario::ReasoningGated);
+    server.release_gate();
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+    let members = format!("{ALPHA},test/beta-2");
+    assert_eq!(sandbox.run(["group", "add", "g", &members]).code, EXIT_OK);
+
+    let result = sandbox.run(["-g", "g", "--show-reasoning", "q"]);
+
+    assert_eq!(result.code, EXIT_OK, "{}", result.err);
+    assert!(
+        result.err.contains("[test/alpha-1] Think carefully"),
+        "{}",
+        result.err
+    );
+    assert!(!result.out.contains("Think carefully"));
+}
+
+#[test]
 fn group_add_list_and_remove_edit_saved_groups() {
     let _checks = Checks::new();
     let server = MockServer::new();

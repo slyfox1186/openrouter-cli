@@ -1,6 +1,6 @@
 [package]
 name = "openrouter-cli"
-version = "0.1.19"
+version = "0.1.20"
 edition = "2024"
 rust-version = "1.99"
 description = "Command-line client for OpenRouter that asks one model or a group of models and records what each call cost"

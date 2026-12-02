@@ -22,6 +22,7 @@ const QUESTION_INPUTS: &[&str] = &[
     "role",
     "system-prompt",
     "effort",
+    "show-reasoning",
     "max-output-tokens",
     "privacy",
     "service-tier",
@@ -43,6 +44,7 @@ pub struct AskArgs {
     pub role_given: bool,
     pub system: String,
     pub effort: String,
+    pub show_reasoning: bool,
     /// 0 when the option was not given.
     pub max_output_tokens: i64,
     pub privacy: String,
@@ -267,6 +269,7 @@ fn question_options() -> Vec<Opt> {
     let routing = [
         Opt::value("-e,--effort", format!("max, xhigh, high, medium, low, minimal, none. Default: {DEFAULT_EFFORT}."))
             .value_name("LEVEL"),
+        Opt::flag("--show-reasoning", "Stream reasoning to stderr when the model returns it."),
         Opt::value("--max-output-tokens", format!("Output tokens, including reasoning. Default: {DEFAULT_MAX_OUTPUT_TOKENS}."))
             .check(Check::WholeNumber { min: 1, max: i64::MAX })
             .value_name("N"),
@@ -537,6 +540,7 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         },
         system: root.value("system-prompt"),
         effort: root.value("effort"),
+        show_reasoning: root.flag("show-reasoning"),
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
         privacy: root.value("privacy"),
         service_tier: root.value("service-tier"),

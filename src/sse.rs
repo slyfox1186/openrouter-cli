@@ -247,12 +247,16 @@ fn record_chunk(chunk: &Value, outcome: &mut StreamOutcome) {
     }
 }
 
-fn record_choice(chunk: &Value, outcome: &mut StreamOutcome) -> String {
+fn record_choice(
+    chunk: &Value,
+    outcome: &mut StreamOutcome,
+    show_reasoning: bool,
+) -> (String, String) {
     let Some(choice) = member(chunk, "choices")
         .as_array()
         .and_then(|choices| choices.first())
     else {
-        return String::new();
+        return (String::new(), String::new());
     };
     record_string(&mut outcome.finish_reason, choice, "finish_reason");
     record_string(
@@ -264,13 +268,35 @@ fn record_choice(chunk: &Value, outcome: &mut StreamOutcome) -> String {
         outcome.error_type = Some("provider_error".to_owned());
         outcome.error_message = Some("the provider stopped the answer with an error".to_owned());
     }
-    match string_member(member(choice, "delta"), "content") {
-        Some(content) if outcome.error_type.is_none() => {
-            outcome.text.push_str(&content);
-            content
-        }
-        _ => String::new(),
+    if outcome.error_type.is_some() {
+        return (String::new(), String::new());
     }
+    let delta = member(choice, "delta");
+    let answer = string_member(delta, "content").unwrap_or_default();
+    outcome.text.push_str(&answer);
+    let reasoning = if show_reasoning {
+        reasoning_text(delta)
+    } else {
+        String::new()
+    };
+    (answer, reasoning)
+}
+
+fn reasoning_text(delta: &Value) -> String {
+    // The flat field can repeat the same text as the structured blocks.
+    if let Some(text) = delta["reasoning"].as_str().filter(|text| !text.is_empty()) {
+        return text.to_owned();
+    }
+    delta["reasoning_details"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|detail| match detail["type"].as_str() {
+            Some("reasoning.text") => detail["text"].as_str(),
+            Some("reasoning.summary") => detail["summary"].as_str(),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Interprets OpenRouter Chat Completions stream payloads.
@@ -285,25 +311,36 @@ impl ChatStream {
     /// so trailing usage is captured. `Exit::Api` only for a payload that is not a JSON object
     /// (invalid UTF-8 included).
     pub fn on_data(&mut self, payload: impl AsRef<[u8]>) -> Result<String> {
+        self.on_data_with_reasoning(payload, false)
+            .map(|(answer, _)| answer)
+    }
+
+    /// Returns the answer and displayable reasoning from this event. Only the answer becomes
+    /// part of the stream outcome.
+    pub(crate) fn on_data_with_reasoning(
+        &mut self,
+        payload: impl AsRef<[u8]>,
+        show_reasoning: bool,
+    ) -> Result<(String, String)> {
         let payload = payload.as_ref();
         // [DONE] ends the answer; nothing after it may add text, usage or an error.
         if self.outcome.done {
-            return Ok(String::new());
+            return Ok((String::new(), String::new()));
         }
         if payload == DONE_MARKER {
             self.outcome.done = true;
-            return Ok(String::new());
+            return Ok((String::new(), String::new()));
         }
         // An empty data event carries nothing; failing on it would abort a call that is being
         // billed.
         if payload.is_empty() {
-            return Ok(String::new());
+            return Ok((String::new(), String::new()));
         }
         let Some(chunk) = parse_json(payload).filter(Value::is_object) else {
             return fail(Exit::Api, "invalid JSON object in stream");
         };
         record_chunk(&chunk, &mut self.outcome);
-        Ok(record_choice(&chunk, &mut self.outcome))
+        Ok(record_choice(&chunk, &mut self.outcome, show_reasoning))
     }
 
     #[must_use]

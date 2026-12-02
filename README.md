@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.19](https://img.shields.io/badge/version-0.1.19-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.20](https://img.shields.io/badge/version-0.1.20-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.19`.
+You should see `openrouter-cli 0.1.20`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -177,7 +177,7 @@ Here `-m` picks the model, and the question goes out as written. Add `--role rev
 
 ### What you will see
 
-The answer appears in your terminal as the model writes it. Models that "think" first can take **several minutes**, and that is normal: their thinking is not shown, so nothing appears until the answer itself begins. While you wait, progress lines tell you how far the call has got:
+The answer appears in your terminal as the model writes it. Models that think first can take **several minutes** to start the answer. By default, the CLI hides reasoning and prints progress while you wait:
 
 ```text
 openrouter-cli: asking AUTHOR/MODEL (role plain, effort high, up to 64000 output tokens, zdr)
@@ -186,7 +186,9 @@ openrouter-cli: 10s, no answer text yet (reasoning is not shown), 420 bytes rece
 openrouter-cli: answer started after 41s
 ```
 
-A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins. `(reasoning is not shown)` appears when the model was asked to think, which is the usual reason for the wait. A fast answer shows only the `asking` line and the `answer started` line.
+A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins. `(reasoning is not shown)` appears when the CLI excludes reasoning from the response.
+
+Add `--show-reasoning` to stream the reasoning text or summary OpenRouter returns. Availability depends on the model and provider. Reasoning goes to stderr. Stdout, the answer file, and session history contain the answer itself. For groups, reasoning appears a line at a time with the member's name.
 
 When the answer is finished, two lines show where the answer was saved, then the price, which model and provider answered and how many tokens were used. If OpenRouter reports the served tier, it appears after the provider name, for example `via DeepInfra (flex)`.
 
@@ -571,6 +573,7 @@ Everything below is optional detail. Click a heading to open it.
 | `--role ROLE` | `plain` (default) sends your question as written. `review` asks for a structured review. |
 | `-s`, `--system-prompt TEXT` | Extra instructions for the model, sent as its system prompt. `-s @FILE` reads them from a file. |
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |
+| `--show-reasoning` | Display reasoning text or summaries from the provider on stderr. |
 | `--max-output-tokens N` | Most tokens the model may write, thinking included, up to the model's own limit. Leave it out to use the default (`OPENROUTER_CLI_MAX_OUTPUT_TOKENS`); a smaller number can cut the answer off while its thinking is still billed. Write the number in plain digits; one with a leading zero, such as `010`, is refused. |
 | `-p`, `--provider TAG` | Use only this provider for this question, replacing a saved one. Copy tags from `show`. Repeat for more. Not combined with `:TAG`. |
 | `--preflight` | Inspect recent public health before sending a single question. |

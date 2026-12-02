@@ -317,6 +317,7 @@ fn question_with_every_option() {
             role_given: true,
             system: "Be brief".to_owned(),
             effort: "high".to_owned(),
+            show_reasoning: false,
             max_output_tokens: 500,
             privacy: "no-training".to_owned(),
             service_tier: String::new(),

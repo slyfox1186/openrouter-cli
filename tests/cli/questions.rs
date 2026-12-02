@@ -10,7 +10,7 @@ use crate::harness::{
     EXIT_INTERRUPTED, EXIT_MODEL, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, HEARTBEAT_HOLD,
     HTTP_NOT_FOUND, HTTP_OK, HTTP_UNAUTHORIZED, IDLE_HOLD, LOWERED_BUDGET, Launch, Sandbox, argv,
     ask, at, bearer, check, check_eq, file_exists, inference_key, last_user_text, line_starting,
-    make_private_dir, result_outcome, text_at, write_text,
+    make_private_dir, result_outcome, text_at, wait_until, write_text,
 };
 use crate::mock::{self, MockServer, RecordedRequest, Reply, Scenario};
 
@@ -109,6 +109,7 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     let body = server.last_post();
     check_eq!(text_at(&body, "model"), ALPHA);
     check_eq!(at(&body, "stream").as_bool(), Some(true));
+    check_eq!(body["reasoning"]["exclude"].as_bool(), Some(true));
     check!(max_tokens(&body) <= ALPHA_MAX_TOKENS, "{body}");
     let provider = at(&body, "provider");
     check_eq!(text_at(provider, "data_collection"), "deny");
@@ -128,6 +129,40 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     ] {
         check!(body.get(absent).is_none(), "field {absent}");
     }
+}
+
+#[test]
+fn show_reasoning_streams_before_the_answer_without_saving_it() {
+    let server = MockServer::new();
+    server.set_scenario(Scenario::ReasoningGated);
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+    let mut child = sandbox.spawn(Launch::new([
+        "-m",
+        ALPHA,
+        "--show-reasoning",
+        "--session",
+        "test",
+        "q",
+    ]));
+
+    assert!(
+        wait_until(|| child.err().contains("Think carefully")),
+        "{}",
+        child.err()
+    );
+    assert!(child.out().is_empty());
+    assert_eq!(server.last_post()["reasoning"]["exclude"], false);
+    server.release_gate();
+    assert_eq!(child.wait(), EXIT_OK, "{}", child.err());
+    assert!(!child.err().contains("SECRET"));
+    assert_eq!(child.out(), "Hello world\n");
+    assert_eq!(sandbox.only_answer(), "Hello world");
+    let session = sandbox.state_dir().join("sessions/test.json");
+    let saved = std::fs::read_to_string(session).unwrap();
+    assert!(saved.contains("Hello world"));
+    assert!(!saved.contains("Think carefully"));
+    assert_eq!(server.post_count(), 1);
 }
 
 #[test]

@@ -255,6 +255,9 @@ impl GroupMember {
         if !args.effort.is_empty() {
             push(&["-e", &args.effort]);
         }
+        if args.show_reasoning {
+            push(&["--show-reasoning"]);
+        }
         if args.max_output_tokens > 0 {
             push(&["--max-output-tokens", &args.max_output_tokens.to_string()]);
         }

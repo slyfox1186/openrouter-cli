@@ -163,6 +163,8 @@ openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.rs
   effort ignore it.
   Pass `-e xhigh` on every question unless the user names another level for that call
   (the user's standing rule, 2026-11-11); never lower it by your own judgment.
+- `--show-reasoning` streams reasoning text or summaries from OpenRouter to stderr when
+  available. Stdout, saved answers and session history contain the final answer.
 - `--max-output-tokens N` sets the output budget, reasoning included. Leave it unset: the default
   (the `Output budget` line of `show`) leaves room for long reasoning, and a smaller cap can cut
   the answer off after the call is billed. Pass it only when the user asks, or higher after an

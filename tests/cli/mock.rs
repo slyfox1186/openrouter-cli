@@ -35,6 +35,8 @@ pub enum Scenario {
     Drip,
     /// "Hello", keepalives until release_gate(), then as Success
     Gated,
+    /// Reasoning deltas, then wait for release_gate() before sending the answer.
+    ReasoningGated,
     /// LARGE_ANSWER_BYTES of "x" in many chunks, then stop, usage, [DONE]
     Large,
     /// as Success, with the provider named before any answer text
@@ -809,14 +811,16 @@ fn large_events() -> Vec<String> {
 /// The events sent after any drip or gate phase.
 fn events_for(scenario: Scenario) -> Vec<String> {
     match scenario {
-        Scenario::Success | Scenario::Drip | Scenario::HoldAfterDone => owned(&[
-            PROCESSING,
-            HELLO_CHUNK,
-            WORLD_CHUNK,
-            STOP_CHUNK,
-            USAGE_CHUNK,
-            DONE_EVENT,
-        ]),
+        Scenario::Success | Scenario::Drip | Scenario::HoldAfterDone | Scenario::ReasoningGated => {
+            owned(&[
+                PROCESSING,
+                HELLO_CHUNK,
+                WORLD_CHUNK,
+                STOP_CHUNK,
+                USAGE_CHUNK,
+                DONE_EVENT,
+            ])
+        }
         Scenario::ProviderFirst => owned(&[
             PROCESSING,
             ROUTED_CHUNK,
@@ -1146,6 +1150,16 @@ impl Sink<'_> {
         }
         if scenario == Scenario::Gated
             && !(self.send_all(&owned(&[PROCESSING, HELLO_CHUNK])) && self.wait_for_gate())
+        {
+            return false;
+        }
+        if scenario == Scenario::ReasoningGated
+            && !(self.send_event(concat!(
+                r#"data: {"choices":[{"delta":{"reasoning":"Think ","reasoning_details":[{"type":"reasoning.text","text":"Think "}]}}]}"#,
+                "\n\n",
+                r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"SECRET"},{"type":"reasoning.summary","summary":"carefully"}]}}]}"#,
+                "\n\n"
+            )) && self.wait_for_gate())
         {
             return false;
         }

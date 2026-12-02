@@ -389,6 +389,7 @@ pub fn prepare(
         } else {
             args.effort.clone()
         },
+        show_reasoning: args.show_reasoning,
         max_output_tokens: if args.max_output_tokens > 0 {
             args.max_output_tokens
         } else {
@@ -511,11 +512,31 @@ impl StreamRun {
 struct StatusLines {
     spacing: AnswerSpacing,
     color: bool,
+    reasoning_ends_with_newline: Option<bool>,
 }
 
 impl StatusLines {
+    fn reasoning(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.reasoning_ends_with_newline.is_none() {
+            self.progress("reasoning:");
+        }
+        let text = sanitize_for_display(text, text.len());
+        self.reasoning_ends_with_newline = Some(text.ends_with('\n'));
+        write_stderr(&text);
+    }
+
+    fn finish_reasoning(&mut self) {
+        if self.reasoning_ends_with_newline.take() == Some(false) {
+            write_stderr("\n");
+        }
+    }
+
     /// Call before any stderr line that is not written through `progress`.
     fn separate(&mut self) {
+        self.finish_reasoning();
         write_stderr(self.spacing.before_status());
     }
 
@@ -549,6 +570,7 @@ struct Streaming<'a> {
     sink: &'a mut AnswerSink,
     cost_log: &'a CostLog,
     call_id: &'a str,
+    show_reasoning: bool,
 }
 
 impl Streaming<'_> {
@@ -568,11 +590,13 @@ impl Streaming<'_> {
 
     /// Notices that belong before a chunk's text reaches the terminal: the provider, when the
     /// stream names it ahead of the answer, and the start of the answer.
-    fn announce_chunk(&mut self, text: &str) {
+    fn announce_chunk(&mut self, text: &str, reasoning: &str) {
         if let Some(provider) = &self.chat.outcome().provider {
             self.status.announce(self.progress.on_provider(provider));
         }
+        self.status.reasoning(reasoning);
         if !text.is_empty() {
+            self.status.finish_reasoning();
             self.status
                 .announce(self.progress.on_answer_text(Instant::now()));
             write_stderr(self.status.spacing.before_answer(text));
@@ -593,14 +617,17 @@ impl StreamHandler for Streaming<'_> {
         let mut payloads = Vec::new();
         let framed = self.parser.feed(bytes, &mut payloads);
         for payload in &payloads {
-            let text = match self.chat.on_data(payload) {
-                Ok(text) => text,
+            let (text, reasoning) = match self
+                .chat
+                .on_data_with_reasoning(payload, self.show_reasoning)
+            {
+                Ok(delta) => delta,
                 Err(error) => {
                     self.run.parse_error = Some(error);
                     return;
                 }
             };
-            self.announce_chunk(&text);
+            self.announce_chunk(&text, &reasoning);
             self.sink.write(&text);
             if let Some(id) = self.chat.outcome().generation_id.clone() {
                 self.log_generation(&id);
@@ -635,8 +662,9 @@ fn run_stream(
 ) -> StreamRun {
     let started = Instant::now();
     // An effort of "none" asks the model not to reason, so there is no hidden text to mention.
-    let reasoning_excluded =
-        prepared.model.has_reasoning && prepared.request.effort_sent.as_deref() != Some("none");
+    let reasoning_excluded = !prepared.request.show_reasoning
+        && prepared.model.has_reasoning
+        && prepared.request.effort_sent.as_deref() != Some("none");
     let mut streaming = Streaming {
         run: StreamRun::default(),
         parser: SseParser::default(),
@@ -646,6 +674,7 @@ fn run_stream(
         sink,
         cost_log,
         call_id,
+        show_reasoning: prepared.request.show_reasoning,
     };
     let body = prepared.request.body.to_string().into_bytes();
     let transfer = http.post_stream("/chat/completions", body, &mut streaming);
@@ -1149,6 +1178,7 @@ pub fn cmd_ask(args: &AskArgs, config: &Config, http: &Http<'_>) -> i32 {
     let mut status = StatusLines {
         spacing: AnswerSpacing::new(output_streams_share_destination()),
         color: stream_color(Stream::Stderr),
+        reasoning_ends_with_newline: None,
     };
     status.progress(&asking_line(args, &prepared, &pending.privacy));
 
