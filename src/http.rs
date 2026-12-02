@@ -260,15 +260,17 @@ fn describe_body(error: &std::io::Error) -> String {
     format!("the response ended early: {cause}")
 }
 
-/// A transfer that might succeed when simply sent again. Only GETs are ever sent again.
+/// A transfer that might succeed when simply sent again: the name did not resolve, the
+/// connection could not be made, timed out or broke. A reply that is not HTTP, a refused
+/// certificate or a refusing proxy would fail the same way again. Only GETs are ever sent again.
 fn retryable_failure(error: &ureq::Error) -> bool {
     !is_tls_failure(error)
-        && !matches!(
+        && matches!(
             error,
-            ureq::Error::BadUri(_)
-                | ureq::Error::Http(_)
-                | ureq::Error::InvalidProxyUrl
-                | ureq::Error::RequireHttpsOnly(_)
+            ureq::Error::Io(_)
+                | ureq::Error::Timeout(_)
+                | ureq::Error::HostNotFound
+                | ureq::Error::ConnectionFailed
         )
 }
 

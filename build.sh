@@ -98,7 +98,7 @@ parse_options() {
             JOBS="$2"; build_option="$1"; shift ;;
         --jobs=*) JOBS="${1#*=}"; build_option="--jobs" ;;
         --gcc|--list-compilers|--portable)
-            usage_error "$1 was removed in 0.1.15: the build needs only Cargo, and every build runs on any x86-64 CPU"
+            usage_error "$1 was removed in 0.1.15: the build needs only Cargo and adds no CPU-specific options"
             return 2 ;;
         -h|--help) HELP=1 ;;
         *) usage_error "unknown option: $1"; return 2 ;;

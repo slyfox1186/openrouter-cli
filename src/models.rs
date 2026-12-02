@@ -102,7 +102,7 @@ pub struct AliasEntry {
 /// concrete model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
-    Found(ModelInfo),
+    Found(Box<ModelInfo>),
     Ambiguous(Vec<ModelInfo>),
     None,
 }
@@ -548,7 +548,7 @@ fn concrete_resolution(model: &ModelInfo, catalog: &[ModelInfo]) -> Resolution {
         Some(target) => find_by_id(catalog, target),
         None => Some(model),
     };
-    target.map_or(Resolution::None, |found| Resolution::Found(found.clone()))
+    target.map_or(Resolution::None, |found| Resolution::Found(Box::new(found.clone())))
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -303,7 +303,7 @@ const CHAR_CLASS_MAX_LENGTH: usize = 256;
 /// True when `name` matches `pattern` under fnmatch(3) with `FNM_PERIOD`.
 #[must_use]
 pub(crate) fn fnmatch_period(pattern: &[u8], name: &[u8]) -> bool {
-    Matcher { pattern }.matches(0, name, true)
+    Matcher { pattern }.matches(0, name, true) == Outcome::Match
 }
 
 fn class_contains(name: &[u8], byte: u8) -> Option<bool> {
@@ -341,6 +341,17 @@ enum Step {
     Next(u8),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Match,
+    /// Failed before reaching a `*`: an earlier `*` may still match by taking more of the name.
+    Mismatch,
+    /// Failed at or after a later `*`. That `*` already tried every way to take more of the name,
+    /// so an earlier `*` taking more cannot help. Without this, a pattern with several stars
+    /// takes time exponential in their number on a name that almost matches.
+    MismatchPastStar,
+}
+
 enum Bracket {
     /// The bracket matched one byte; matching continues after it at this pattern offset.
     Matched(usize),
@@ -360,45 +371,51 @@ impl Matcher<'_> {
         self.pattern.get(index).copied().unwrap_or(0)
     }
 
-    fn matches(&self, mut p: usize, string: &[u8], mut no_leading_period: bool) -> bool {
+    fn matches(&self, mut p: usize, string: &[u8], mut no_leading_period: bool) -> Outcome {
         let mut n = 0;
         loop {
             let c = self.at(p);
             if c == 0 {
-                return n == string.len();
+                return if n == string.len() { Outcome::Match } else { Outcome::Mismatch };
             }
             p += 1;
             let current = string.get(n).copied();
             match c {
                 b'?' => {
                     if current.is_none() || (current == Some(b'.') && no_leading_period) {
-                        return false;
+                        return Outcome::Mismatch;
                     }
                 }
                 b'\\' => {
                     let escaped = self.at(p);
                     p += 1;
                     if escaped == 0 || current != Some(escaped) {
-                        return false;
+                        return Outcome::Mismatch;
                     }
                 }
-                b'*' => return self.star(p, string, n, no_leading_period),
+                b'*' => {
+                    return if self.star(p, string, n, no_leading_period) {
+                        Outcome::Match
+                    } else {
+                        Outcome::MismatchPastStar
+                    };
+                }
                 b'[' => {
                     let Some(byte) = current else {
-                        return false;
+                        return Outcome::Mismatch;
                     };
                     if byte == b'.' && no_leading_period {
-                        return false;
+                        return Outcome::Mismatch;
                     }
                     match self.bracket(p, byte) {
                         Bracket::Matched(after) => p = after,
                         Bracket::Literal if byte == b'[' => {}
-                        Bracket::Literal | Bracket::Failed => return false,
+                        Bracket::Literal | Bracket::Failed => return Outcome::Mismatch,
                     }
                 }
                 _ => {
                     if current != Some(c) {
-                        return false;
+                        return Outcome::Mismatch;
                     }
                 }
             }
@@ -432,8 +449,12 @@ impl Matcher<'_> {
         let mut leading = no_leading_period;
         for start in n..string.len() {
             let candidate = wanted.is_none_or(|wanted| string.get(start) == Some(&wanted));
-            if candidate && self.matches(rest, &string[start..], leading) {
-                return true;
+            if candidate {
+                match self.matches(rest, &string[start..], leading) {
+                    Outcome::Match => return true,
+                    Outcome::MismatchPastStar => return false,
+                    Outcome::Mismatch => {}
+                }
             }
             leading = false;
         }

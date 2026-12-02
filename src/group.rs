@@ -13,9 +13,9 @@ use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 
 use crate::error::{EXIT_INTERNAL, Error, Exit, Result, fail, os_message};
-use crate::signals::interrupt_requested;
 use crate::models::normalize_alias;
 use crate::session::valid_session_name;
+use crate::signals::interrupt_requested;
 
 const MAX_SESSION_NAME: usize = 64;
 const DIGEST_LENGTH: usize = 8;
@@ -241,7 +241,8 @@ fn spawn_child(spec: &ChildSpec) -> Result<Running> {
         })?;
     let Some((input, output, errors)) = nonblocking_pipes(&mut child) else {
         // Without its pipes a member's answer would be lost after the call was paid for, so
-        // the member is stopped before it can send anything.
+        // the member is killed at once. It has only just started and has to decrypt the key
+        // before it can send, so nothing has gone out.
         let _ = child.kill();
         let _ = child.wait();
         return fail(Exit::Config, format!("cannot start {program}: its pipes could not be set up"));

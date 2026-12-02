@@ -26,6 +26,20 @@ fn text(path: &Path) -> String {
 }
 
 #[test]
+fn a_pattern_with_many_stars_does_not_retry_the_earlier_ones() {
+    // Retrying every earlier star would take more steps than could ever finish: the number of
+    // ways to place 40 marks in a name of 255 letters.
+    let name = [b'a'; 255];
+    let mut pattern = b"*a".repeat(40);
+    pattern.push(b'b');
+    assert!(!fnmatch_period(&pattern, &name));
+    pattern.pop();
+    assert!(fnmatch_period(&pattern, &name));
+    assert!(fnmatch_period(b"*a*[b-d]*?e", b"xaxxcxxxe"));
+    assert!(!fnmatch_period(b"*a*[b-d]*?e", b"xaxxce"));
+}
+
+#[test]
 fn fnmatch_agrees_with_the_c_library() {
     // Expected values from glibc fnmatch(3) with FNM_PERIOD in the "C" locale.
     let cases: &[(&[u8], &[u8], bool)] = &[

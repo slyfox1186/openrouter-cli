@@ -670,6 +670,31 @@ fn get_error_bodies_are_bounded_and_never_copied_into_diagnostic_text() {
 }
 
 #[test]
+fn a_get_is_sent_again_after_a_dropped_connection() {
+    let server = Server::new(vec![
+        Reply::now(Vec::new()),
+        Reply::now(response(200, "application/json", b"{}", "")),
+    ]);
+    let config = server.config();
+    let http = client(&config);
+    let body = http.get("/models", GetOptions::with_auth(Auth::None)).expect("second try");
+    assert_eq!(body, "{}");
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[test]
+fn a_get_is_not_sent_again_after_a_reply_that_is_not_http() {
+    let server = Server::new(vec![
+        Reply::now(b"this is not an HTTP response\r\n\r\n".to_vec()),
+        Reply::now(response(200, "application/json", b"{}", "")),
+    ]);
+    let config = server.config();
+    let http = client(&config);
+    http.get("/models", GetOptions::with_auth(Auth::None)).expect_err("malformed");
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
 fn get_requests_on_one_client_share_a_connection() {
     let server = PersistentServer::new(persistent_response(200, "application/json", b"{}"));
     let config = server.config();

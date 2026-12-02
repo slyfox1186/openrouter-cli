@@ -37,7 +37,7 @@ pub fn resolve_with_aliases(
     name: &str,
 ) -> Result<ModelInfo> {
     match resolve(name, &catalog.models, aliases) {
-        Resolution::Found(model) => Ok(model),
+        Resolution::Found(model) => Ok(*model),
         Resolution::Ambiguous(candidates) => {
             write_stderr(&format_candidates(&candidates));
             fail(
