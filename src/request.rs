@@ -105,6 +105,8 @@ pub struct RequestInput<'a> {
     pub show_reasoning: bool,
     pub max_output_tokens: i64,
     pub privacy: Privacy,
+    /// Sent as provider.quantizations when non-empty.
+    pub quantization: &'a str,
     pub service_tier: &'a str,
     /// --provider slugs, sent as provider.only when non-empty.
     pub providers: Vec<String>,
@@ -174,12 +176,19 @@ fn messages_json(messages: &[Message]) -> Value {
         .collect()
 }
 
-fn provider_json<'a>(privacy: Privacy, providers: impl Iterator<Item = &'a str>) -> Value {
+fn provider_json<'a>(
+    privacy: Privacy,
+    quantization: &str,
+    providers: impl Iterator<Item = &'a str>,
+) -> Value {
     let mut provider = Map::new();
     provider.insert("data_collection".to_owned(), json!("deny"));
     provider.insert("require_parameters".to_owned(), json!(true));
     if privacy == Privacy::Zdr {
         provider.insert("zdr".to_owned(), json!(true));
+    }
+    if !quantization.is_empty() {
+        provider.insert("quantizations".to_owned(), json!([quantization]));
     }
     let mut only = Vec::new();
     for slug in providers {
@@ -228,7 +237,11 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     }
     body.insert(
         "provider".to_owned(),
-        provider_json(input.privacy, input.providers.iter().map(String::as_str)),
+        provider_json(
+            input.privacy,
+            input.quantization,
+            input.providers.iter().map(String::as_str),
+        ),
     );
     body.insert("plugins".to_owned(), plugins_json());
     if let Some(session_id) = &input.session_id {
@@ -248,7 +261,7 @@ pub(crate) fn probe_request(
     privacy: Privacy,
 ) -> Result<Value> {
     let max_tokens = output_budget(model, endpoint.max_completion_tokens.unwrap_or(64).min(64))?;
-    let mut provider = provider_json(privacy, std::iter::once(endpoint.tag.as_str()));
+    let mut provider = provider_json(privacy, "", std::iter::once(endpoint.tag.as_str()));
     provider["allow_fallbacks"] = false.into();
     Ok(json!({
         "model": model.id,

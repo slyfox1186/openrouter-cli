@@ -320,6 +320,7 @@ fn question_with_every_option() {
             show_reasoning: false,
             max_output_tokens: 500,
             privacy: "no-training".to_owned(),
+            quantization: String::new(),
             service_tier: String::new(),
             providers: words(&["deepinfra", "together"]),
             any_provider: true,
@@ -332,6 +333,21 @@ fn question_with_every_option() {
         }
     );
     assert!(args.is_review());
+}
+
+#[test]
+fn zdr_and_quantization_are_question_options() {
+    let args = ask(&["-m", "x", "-q", "FP8", "--zdr", "on", "Why?"]);
+    assert_eq!(args.quantization, "fp8");
+    assert_eq!(args.privacy, "zdr");
+    assert_eq!(
+        ask(&["-m", "x", "--zdr", "off", "Why?"]).privacy,
+        "no-training"
+    );
+    assert_eq!(
+        ask(&["-m", "x", "--zdr", "on", "--privacy", "zdr", "Why?"]).privacy,
+        "zdr"
+    );
 }
 
 #[test]

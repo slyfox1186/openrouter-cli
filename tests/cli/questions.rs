@@ -166,6 +166,36 @@ fn show_reasoning_streams_before_the_answer_without_saving_it() {
 }
 
 #[test]
+fn show_filters_are_accepted_on_a_question_and_sent_as_routing_rules() {
+    let server = MockServer::new();
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+
+    let result = sandbox.run([
+        "-m",
+        ALPHA,
+        "-p",
+        "mockcloud/fp8",
+        "-q",
+        "fp8",
+        "--zdr",
+        "on",
+        "question",
+    ]);
+
+    assert_eq!(result.code, EXIT_OK, "{}", result.err);
+    let body = server.last_post();
+    assert_eq!(body["provider"]["quantizations"][0], "fp8");
+    assert_eq!(body["provider"]["zdr"], true);
+    assert_eq!(body["provider"]["only"][0], "mockcloud/fp8");
+    assert_eq!(server.post_count(), 1);
+
+    let refused = sandbox.run(["-m", ALPHA, "--zdr", "off", "--privacy", "zdr", "question"]);
+    assert_eq!(refused.code, EXIT_USAGE, "{}", refused.err);
+    assert_eq!(server.post_count(), 1);
+}
+
+#[test]
 fn service_tier_is_forwarded_with_provider_and_privacy_filters() {
     let server = MockServer::new();
     let sandbox = Sandbox::new(server.port());

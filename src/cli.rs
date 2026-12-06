@@ -25,6 +25,8 @@ const QUESTION_INPUTS: &[&str] = &[
     "show-reasoning",
     "max-output-tokens",
     "privacy",
+    "zdr",
+    "quant",
     "service-tier",
     "provider",
     "any-provider",
@@ -48,6 +50,8 @@ pub struct AskArgs {
     /// 0 when the option was not given.
     pub max_output_tokens: i64,
     pub privacy: String,
+    /// Lowercase precision sent as provider.quantizations; empty for any precision.
+    pub quantization: String,
     pub service_tier: String,
     pub providers: Vec<String>,
     pub any_provider: bool,
@@ -285,6 +289,12 @@ fn question_options() -> Vec<Opt> {
         Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention."))
             .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
             .value_name("MODE"),
+        Opt::value("--zdr", "on is --privacy zdr; off is --privacy no-training.")
+            .check(Check::OneOf(&["on", "off"]))
+            .value_name("on|off"),
+        Opt::value("-q,--quant,--quantization", "Use only providers serving this precision, e.g. fp8.")
+            .check(Check::OneOfAnyCase(QUANTIZATIONS))
+            .value_name("FORMAT"),
     ];
     question
         .into_iter()
@@ -542,7 +552,13 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         effort: root.value("effort"),
         show_reasoning: root.flag("show-reasoning"),
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
-        privacy: root.value("privacy"),
+        privacy: match (root.value("privacy"), root.value("zdr").as_str()) {
+            (privacy, _) if !privacy.is_empty() => privacy,
+            (_, "on") => DEFAULT_PRIVACY.to_owned(),
+            (_, "off") => "no-training".to_owned(),
+            _ => String::new(),
+        },
+        quantization: root.value("quant").to_ascii_lowercase(),
         service_tier: root.value("service-tier"),
         providers: root.values("provider"),
         preflight: root.flag("preflight"),
@@ -568,6 +584,16 @@ fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
              subcommand name after --"
                 .to_owned(),
         ));
+    }
+    let zdr = root.value("zdr");
+    if !zdr.is_empty()
+        && root.given_count("privacy") > 0
+        && (zdr == "on") != (ask.privacy == DEFAULT_PRIVACY)
+    {
+        return Err(Refusal::Grammar(format!(
+            "--zdr {zdr} contradicts --privacy {}",
+            ask.privacy
+        )));
     }
     if ask.preflight_strict && !ask.preflight {
         return Err(Refusal::Grammar(

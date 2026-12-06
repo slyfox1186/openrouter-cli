@@ -396,6 +396,7 @@ pub fn prepare(
             config.max_output_tokens
         },
         privacy: selected_privacy(&args.privacy, config),
+        quantization: &args.quantization,
         service_tier: &args.service_tier,
         providers: providers.clone(),
         session_id: session

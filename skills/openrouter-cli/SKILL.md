@@ -263,6 +263,9 @@ as zero data retention. Depending on the user's OpenRouter privacy settings, thi
 Safety Retention endpoints, where OpenRouter or the provider may keep prompts and responses.
 Use `--privacy no-training` only for a model or provider that has no ZDR endpoint, and tell the
 user before the call that the provider may retain the prompt.
+A question also accepts `show`'s filters: `--zdr on` is `--privacy zdr`, and `-q FORMAT` (for
+example `-q fp8`) is sent as `provider.quantizations`, so OpenRouter routes only to endpoints
+serving that precision.
 
 ## Judging the answer
 

@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.21](https://img.shields.io/badge/version-0.1.21-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.22](https://img.shields.io/badge/version-0.1.22-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.21`.
+You should see `openrouter-cli 0.1.22`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -260,7 +260,7 @@ openrouter-cli --session review -f plan.md "I fixed the second problem. Review t
 
 The session remembers the conversation and the role it started with, but **it does not reread your files**. Attach a changed file again with `-f`. *Each round resends the whole conversation*, so later rounds can cost more than earlier ones.
 
-To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. This filter changes only the listing. Use `--privacy` to control routing when sending a question.
+To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. A question accepts the same `--zdr on|off` and `-q FORMAT`, and OpenRouter enforces them on the request: `openrouter-cli -m MODEL -q fp8 --zdr on "Q"` uses only ZDR endpoints serving FP8.
 
 To filter by precision, use `openrouter-cli show deepseek/deepseek-v4.1-flash-1017 -q fp8`. `--quant` and `--quantization` also work. Add `--zdr on` to require both filters. Each row shows its reported `QUANTIZATION`. Values match exactly: `fp4` and `mxfp4` select different rows, and `unknown` selects endpoints without a reported precision.
 
@@ -581,6 +581,8 @@ Everything below is optional detail. Click a heading to open it.
 | `--any-provider` | Ignore the saved provider for this question and let OpenRouter choose. Your privacy setting still applies. |
 | `--service-tier TIER` | Request `default`, `flex`, `priority` (also `fast`), or `ultrafast`. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
+| `--zdr on\|off` | The same filter as `show`: `on` is `--privacy zdr` and `off` is `--privacy no-training`. Refused when it contradicts `--privacy`. |
+| `-q`, `--quant`, `--quantization FORMAT` | Use only providers serving this precision, such as `fp8`. OpenRouter receives it as `provider.quantizations`, so a broad tag cannot reach another precision. |
 | `--session NAME` | Keep the conversation under this name for follow-ups. |
 | `-h`, `--help` | Show help. |
 | `-v`, `--version` | Show the version. |
