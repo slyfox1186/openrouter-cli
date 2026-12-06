@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.20](https://img.shields.io/badge/version-0.1.20-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.21](https://img.shields.io/badge/version-0.1.21-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.20`.
+You should see `openrouter-cli 0.1.21`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
