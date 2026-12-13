@@ -163,6 +163,36 @@ fn data_values_lose_exactly_one_leading_space() {
 }
 
 #[test]
+fn framing_progress_is_independent_of_read_boundaries() {
+    let wire = b": first\r\nid: ignored\r\n:second\rdata: {\r\n: third\ndata: }\r\n\r\n";
+    for size in 1..=wire.len() {
+        let mut parser = SseParser::default();
+        let mut events = Vec::new();
+        for bytes in wire.chunks(size) {
+            parser.feed(bytes, &mut events).unwrap();
+        }
+        assert_eq!(parser.comments(), 3);
+        assert!(!parser.has_pending_input());
+        assert_eq!(texts(events), ["{\n}"]);
+    }
+}
+
+#[test]
+fn partial_comments_and_data_are_pending_until_their_own_delimiters() {
+    let mut parser = SseParser::default();
+    assert!(feed_ok(&mut parser, b": private").is_empty());
+    assert_eq!(parser.comments(), 0);
+    assert!(parser.has_pending_input());
+    assert!(feed_ok(&mut parser, b"\r").is_empty());
+    assert_eq!(parser.comments(), 1);
+    assert!(!parser.has_pending_input());
+    assert!(feed_ok(&mut parser, b"\ndata: {}\r\n").is_empty());
+    assert!(parser.has_pending_input());
+    assert_eq!(feed_ok(&mut parser, b"\r"), ["{}"]);
+    assert!(!parser.has_pending_input());
+}
+
+#[test]
 fn comment_lines_are_ignored() {
     assert!(parse_events(": keepalive\n\n:\n\n").is_empty());
     assert_eq!(parse_events(": one\ndata: a\n: two\n\n"), ["a"]);

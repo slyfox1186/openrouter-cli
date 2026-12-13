@@ -65,7 +65,9 @@ fn m_model_tag_sends_that_model_with_only_that_provider() {
         tagged.err
     );
     check!(
-        tagged.err.contains("providers mockcloud/fp8 (from -m)"),
+        tagged
+            .err
+            .contains("requested providers mockcloud/fp8 (from -m)"),
         "{}",
         tagged.err
     );

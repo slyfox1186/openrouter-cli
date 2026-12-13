@@ -22,7 +22,9 @@ use crate::error::{Error, Exit, Result, fail};
 use crate::fsutil::{
     LockDeadline, close_checked, create_exclusive, ensure_private_dir, read_input, sync_file,
 };
-use crate::http::{Auth, GetOptions, Http, StreamHandler, StreamResult, http_success};
+use crate::http::{
+    Auth, GetOptions, Http, StreamHandler, StreamResult, TransferProgress, http_success,
+};
 use crate::lookup::{Choice, catalog_for, resolve_choice};
 use crate::models::{ModelInfo, check_provider_tag};
 use crate::progress::{AnswerSpacing, StreamProgress};
@@ -592,14 +594,16 @@ impl Streaming<'_> {
     /// Notices that belong before a chunk's text reaches the terminal: the provider, when the
     /// stream names it ahead of the answer, and the start of the answer.
     fn announce_chunk(&mut self, text: &str, reasoning: &str) {
+        let now = Instant::now();
         if let Some(provider) = &self.chat.outcome().provider {
             self.status.announce(self.progress.on_provider(provider));
         }
+        let has_text = !text.is_empty();
+        let notice = self.progress.on_data_event(now, has_text);
         self.status.reasoning(reasoning);
-        if !text.is_empty() {
+        if has_text {
             self.status.finish_reasoning();
-            self.status
-                .announce(self.progress.on_answer_text(Instant::now()));
+            self.status.announce(notice);
             write_stderr(self.status.spacing.before_answer(text));
         }
     }
@@ -611,13 +615,15 @@ impl StreamHandler for Streaming<'_> {
     }
 
     fn on_body_bytes(&mut self, bytes: &[u8]) {
-        self.progress.on_bytes(bytes.len());
         if self.run.parse_error.is_some() || self.chat.outcome().done {
             return;
         }
         let mut payloads = Vec::new();
         let framed = self.parser.feed(bytes, &mut payloads);
         for payload in &payloads {
+            if payload.is_empty() {
+                continue;
+            }
             let (text, reasoning) = match self
                 .chat
                 .on_data_with_reasoning(payload, self.show_reasoning)
@@ -628,6 +634,9 @@ impl StreamHandler for Streaming<'_> {
                     return;
                 }
             };
+            if self.chat.outcome().done {
+                break;
+            }
             self.announce_chunk(&text, &reasoning);
             self.sink.write(&text);
             if let Some(id) = self.chat.outcome().generation_id.clone() {
@@ -648,8 +657,9 @@ impl StreamHandler for Streaming<'_> {
         self.run.parse_error.is_none() && !self.chat.outcome().done
     }
 
-    fn on_progress(&mut self) {
-        self.status.announce(self.progress.on_tick(Instant::now()));
+    fn on_progress(&mut self, now: Instant, transfer: TransferProgress) {
+        self.status
+            .announce(self.progress.on_tick(now, transfer, &self.parser));
     }
 }
 
@@ -1064,10 +1074,10 @@ fn final_exit(verdict: &Verdict, after: &Aftermath) -> i32 {
     Exit::Ok.code()
 }
 
-/// ", providers A,B (saved)" for the progress line; empty when OpenRouter chooses unprompted.
+/// The requested route is distinct from the provider reported in response metadata.
 fn provider_note(prepared: &Prepared) -> String {
     let source = match prepared.provider_source {
-        ProviderSource::Any => return ", providers any".to_owned(),
+        ProviderSource::Any => return ", requested providers any".to_owned(),
         ProviderSource::Unset => return String::new(),
         ProviderSource::Model => "from -m",
         ProviderSource::Option => "from -p",
@@ -1075,7 +1085,7 @@ fn provider_note(prepared: &Prepared) -> String {
         ProviderSource::Preflight => "preflight",
     };
     format!(
-        ", providers {} ({source})",
+        ", requested providers {} ({source})",
         display_metadata(&prepared.providers.join(","))
     )
 }

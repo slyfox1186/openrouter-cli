@@ -8,7 +8,8 @@ fail() {
 }
 
 require_commands() {
-    local command missing=0
+    local command missing
+    missing=0
     for command in "$@"; do
         command -v "$command" >/dev/null 2>&1 || {
             fail "required command not found: $command"
@@ -31,7 +32,8 @@ help_color() {
 # help_row SHORT LONG METAVAR DESCRIPTION [MORE_LINES...]
 # Pads on the plain text, then adds the color codes set by usage (bash's dynamic scope).
 help_row() {
-    local short="$1" long="$2" metavar="$3" plain styled line
+    local short long metavar plain styled line padding
+    short="$1" long="$2" metavar="$3"
     shift 3
     if [[ -n "$short" ]]; then
         plain="$short, $long"
@@ -44,7 +46,7 @@ help_row() {
         plain+=" $metavar"
         styled+=" $placeholder$metavar$reset"
     fi
-    local padding=$((HELP_COLUMN - ${#plain}))
+    padding=$((HELP_COLUMN - ${#plain}))
     (( padding > 0 )) || padding=1
     printf '  %s%*s%s\n' "$styled" "$padding" '' "$1"
     shift
@@ -54,7 +56,8 @@ help_row() {
 }
 
 usage() {
-    local title="" header="" literal="" placeholder="" reset=""
+    local title header literal placeholder reset
+    title="" header="" literal="" placeholder="" reset=""
     if help_color; then
         title=$'\e[1m'
         header=$'\e[1;32m'
@@ -100,7 +103,8 @@ usage_error() {
 parse_options() {
     FORCE=0 BIN_DIR="" INSTALL_SKILL=0 REMOVE_SKILL=1
     INSTALL=1 TEST=0 CHECK=0 FRESH=0 JOBS="" UNINSTALL=0 HELP=0 GLOBAL=0 DELETE=0
-    local build_option="" no_skill=0 custom_bin_dir=0 option_count=$#
+    local build_option no_skill custom_bin_dir option_count
+    build_option="" no_skill=0 custom_bin_dir=0 option_count=$#
     while [[ $# -gt 0 ]]; do
         case "$1" in
         --force) FORCE=1 ;;
@@ -193,8 +197,8 @@ binary_digest() {
 }
 
 owned_binary() {
-    local path="$1" receipt="$BIN_DIR/.openrouter-cli.sha256" recorded actual target
-    local matched=0 count=0
+    local path receipt recorded actual target matched count
+    path="$1" receipt="$BIN_DIR/.openrouter-cli.sha256" matched=0 count=0
     if [[ -L "$path" ]]; then
         # A link someone made into this project's own build output is theirs to replace: the
         # C++ layout of 0.1.14 and earlier, or Cargo's. The script itself installs a copy.
@@ -225,7 +229,8 @@ same_target() {
 }
 
 check_binary_paths() {
-    local dest="$BIN_DIR/openrouter-cli" receipt="$BIN_DIR/.openrouter-cli.sha256"
+    local dest receipt
+    dest="$BIN_DIR/openrouter-cli" receipt="$BIN_DIR/.openrouter-cli.sha256"
     visible "$BIN_DIR" || { fail "cannot inspect binary directory: $BIN_DIR"; return 1; }
     if [[ -e "$dest" && ! -L "$dest" && ! -f "$dest" ]]; then
         fail "refusing nonregular binary destination: $dest"; return 1
@@ -238,7 +243,8 @@ check_binary_paths() {
 }
 
 remove_installed() {
-    local path="$1" kind="$2" expected="${3:-}" owned=0
+    local path kind expected owned
+    path="$1" kind="$2" expected="${3:-}" owned=0
     if [[ ! -e "$path" && ! -L "$path" ]]; then
         visible "${path%/*}" || { echo "cannot inspect $path"; return 1; }
         echo "absent   $path"; return 0
@@ -258,7 +264,8 @@ remove_installed() {
 }
 
 uninstall_binary() {
-    local receipt="$BIN_DIR/.openrouter-cli.sha256"
+    local receipt
+    receipt="$BIN_DIR/.openrouter-cli.sha256"
     check_binary_paths || return 1
     remove_installed "$BIN_DIR/openrouter-cli" binary || return 1
     if [[ -e "$receipt" || -L "$receipt" ]]; then
@@ -269,7 +276,8 @@ uninstall_binary() {
 
 # Lock the destination directory too: different checkouts can install to the same place.
 locked_binary_action() (
-    local action="$1" lock_fd
+    local action lock_fd
+    action="$1"
     check_binary_paths || return 1
     if [[ "$action" == uninstall_binary && ! -d "$BIN_DIR" ]]; then
         printf 'absent   %s\n' "$BIN_DIR/openrouter-cli"
@@ -295,7 +303,8 @@ run_binary_action() {
 }
 
 uninstall() {
-    local status=0
+    local status
+    status=0
     run_binary_action uninstall_binary || status=1
     if [[ "$REMOVE_SKILL" == 1 ]]; then
         remove_installed "$HOME/.claude/skills/openrouter-cli" skill "$HOME/.codex/skills/openrouter-cli" || status=1
@@ -305,7 +314,8 @@ uninstall() {
 }
 
 delete_binaries() {
-    local path status=0
+    local path status
+    status=0
     for path in "$1" "$2"; do
         if ! visible "${path%/*}"; then
             fail "cannot inspect binary path: $path"
@@ -328,8 +338,8 @@ delete_binaries() {
 }
 
 install_binary() (
-    local dest="$BIN_DIR/openrouter-cli" receipt="$BIN_DIR/.openrouter-cli.sha256"
-    local stage digest previous=""
+    local dest receipt stage digest previous
+    dest="$BIN_DIR/openrouter-cli" receipt="$BIN_DIR/.openrouter-cli.sha256" previous=""
     check_binary_paths || return 1
     if [[ -e "$dest" || -L "$dest" ]]; then
         if ! owned_binary "$dest" && [[ "$FORCE" != 1 ]]; then
@@ -353,15 +363,17 @@ install_binary() (
     chmod 0644 "$stage/receipt" || return 1
     # Record both possible contents before replacing the executable. An interruption
     # between these same-filesystem renames leaves the remaining binary recognizable.
-    mv -fT -- "$stage/receipt" "$receipt" &&
-        mv -fT -- "$stage/binary" "$dest" || {
-            fail "installation failed: $dest"; return 1;
-        }
+    if ! mv -fT -- "$stage/receipt" "$receipt" ||
+        ! mv -fT -- "$stage/binary" "$dest"; then
+        fail "installation failed: $dest"
+        return 1
+    fi
     printf 'installed %s\n' "$dest"
 )
 
 check_skill_link() {
-    local target="$1" path="$2"
+    local target path
+    target="$1" path="$2"
     visible "${path%/*}" || { fail "cannot inspect skill destination: $path"; return 1; }
     if [[ -L "$path" ]]; then
         same_target "$path" "$target" || [[ "$FORCE" == 1 ]] || {
@@ -381,9 +393,9 @@ check_skills() {
 }
 
 link() {
-    local target="$1"
-    local link_path="$2"
-    local expected="$target"
+    local target link_path expected
+    target="$1" link_path="$2"
+    expected="$target"
     [[ "$expected" == /* ]] || expected="${link_path%/*}/$expected"
     check_skill_link "$expected" "$link_path" || return 1
     if [[ -L "$link_path" ]]; then
@@ -425,7 +437,8 @@ finish() {
     return 1
 }
 step() {
-    local name="$1" status
+    local name status
+    name="$1"
     shift
     begin "$name"
     if "$@"; then status=0; else status=$?; fi
@@ -438,7 +451,7 @@ skipped() {
 
 # Wait for tee explicitly. Process-substitution logging cannot report its exit status.
 run_logged() {
-    local -a statuses
+    local -a statuses=()
     "$@" 2>&1 | tee --output-error=exit -a -- "$LOG"
     statuses=("${PIPESTATUS[@]}")
     if [[ "${statuses[1]}" != 0 ]]; then
@@ -463,14 +476,16 @@ manifest_version() {
 normal_loader() (
     unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
         LD_BIND_NOW LD_BIND_NOT LD_TRACE_LOADED_OBJECTS
-    export LC_ALL=C
+    LC_ALL=C
+    export LC_ALL
     "$@"
 )
 
 # The binary may load only the C runtime the system already has: TLS and cryptography are
 # compiled in, so nothing else has to be installed beside it.
 linkage_check() {
-    local header dynamic segments stack="" deps line needed expected reported status
+    local header dynamic segments stack deps line needed expected reported status bind_now
+    stack="" bind_now=0
     header="$(LC_ALL=C readelf -hW -- "$BINARY")" || return 1
     [[ "$header" =~ Type:[[:space:]]+DYN([[:space:]]|$) ]] || {
         echo "the binary is not position independent"; return 1;
@@ -479,7 +494,6 @@ linkage_check() {
     if [[ "$dynamic" == *'(RPATH)'* || "$dynamic" == *'(RUNPATH)'* ]]; then
         echo "embedded RPATH/RUNPATH is not permitted"; return 1
     fi
-    local bind_now=0
     while IFS= read -r line; do
         if [[ "$line" == *BIND_NOW* ||
               ( "$line" == *'(FLAGS_1)'* && "$line" =~ (^|[[:space:]])NOW($|[[:space:]]) ) ]]; then
@@ -523,7 +537,8 @@ lint_check() { cargo clippy "${CARGO_ARGS[@]}" --all-targets -- -D warnings; }
 debug_tests() { cargo test "${CARGO_ARGS[@]}"; }
 release_build() {
     cargo build "${CARGO_ARGS[@]}" --release --bin openrouter-cli || return 1
-    local built="$CARGO_TARGET_DIR/$TARGET/release/openrouter-cli"
+    local built
+    built="$CARGO_TARGET_DIR/$TARGET/release/openrouter-cli"
     [[ -f "$built" && -x "$built" ]] || { fail "missing executable: $built"; return 1; }
     # Tests, ELF checks and installation all use this private copy.
     cp -- "$built" "$BINARY" && chmod 0755 "$BINARY"
@@ -535,7 +550,8 @@ release_binary_tests() {
 
 run_checks() {
     FAILED=()
-    local release_built=0
+    local release_built
+    release_built=0
     printf 'toolchain: %s; target: %s; jobs: %s\nlog: %s\n' "$CARGO_VERSION" "$TARGET" "$JOBS" "$LOG"
     if [[ "$FRESH" == 1 ]]; then
         step "discard earlier build output" cargo clean --manifest-path "$ROOT/Cargo.toml" || return 1
@@ -609,7 +625,7 @@ main() (
     if [[ "$INSTALL" == 1 && "$GLOBAL" == 0 ]]; then check_binary_paths || return 1; fi
     if [[ -z "$JOBS" ]]; then JOBS="$(nproc)" || return 1; fi
     [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { fail "cannot determine build job count"; return 1; }
-    local toolchain line build_lock
+    local toolchain line build_lock log_dir lock_path build_stage
     toolchain="$(cargo -vV)" || return 1
     CARGO_VERSION="${toolchain%%$'\n'*}"
     TARGET=""
@@ -624,17 +640,17 @@ main() (
     # configuration names, so the checks never judge an earlier build's binary.
     CARGO_TARGET_DIR="$ROOT/target"
     export CARGO_TARGET_DIR
-    export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
-    local log_dir="$ROOT/build/logs"
+    CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
+    export CARGO_BUILD_BUILD_DIR
+    log_dir="$ROOT/build/logs"
     mkdir -p -- "$log_dir" || return 1
     # Keep this lock outside target/, which --fresh removes. Never unlink a lock file.
-    local lock_path="$ROOT/build/.build.lock"
+    lock_path="$ROOT/build/.build.lock"
     [[ ! -L "$lock_path" && ( ! -e "$lock_path" || -f "$lock_path" ) ]] || {
         fail "unsafe build lock: $lock_path"; return 1;
     }
     exec {build_lock}>> "$lock_path" || return 1
     flock -n "$build_lock" || { fail "another build is running in $ROOT"; return 1; }
-    local build_stage
     build_stage="$(mktemp -d "$ROOT/build/.build.XXXXXX")" || return 1
     trap 'rm -rf -- "$build_stage"' EXIT
     trap 'exit 129' HUP

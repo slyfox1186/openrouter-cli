@@ -22,6 +22,7 @@ pub struct SseParser {
     data: Vec<u8>,
     has_data: bool,
     pending_cr: bool,
+    comments: usize,
 }
 
 impl Default for SseParser {
@@ -30,8 +31,7 @@ impl Default for SseParser {
     }
 }
 
-// Value of a `data` field line, or `None` for any other field. Comment lines have an empty
-// field name, so they are skipped like unknown fields.
+// Value of a `data` field line, or `None` for any other field.
 fn data_value(line: &[u8]) -> Option<&[u8]> {
     match line.iter().position(|byte| *byte == b':') {
         None => (line == DATA_FIELD).then_some(&[][..]),
@@ -55,7 +55,17 @@ impl SseParser {
             data: Vec::new(),
             has_data: false,
             pending_cr: false,
+            comments: 0,
         }
+    }
+
+    pub(crate) const fn comments(&self) -> usize {
+        self.comments
+    }
+
+    /// CR already ends a line. A possible following LF does not imply an unfinished frame.
+    pub(crate) const fn has_pending_input(&self) -> bool {
+        self.has_data || !self.line.is_empty()
     }
 
     /// Appends the joined `data` payload of every event this call completes. `Exit::Api` when
@@ -92,6 +102,8 @@ impl SseParser {
                     events.push(std::mem::take(&mut self.data));
                     self.has_data = false;
                 }
+            } else if self.line.starts_with(b":") {
+                self.comments = self.comments.saturating_add(1);
             } else if let Some(value) = data_value(&self.line) {
                 if self.has_data {
                     self.data.push(b'\n');

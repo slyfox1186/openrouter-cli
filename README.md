@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.23](https://img.shields.io/badge/version-0.1.23-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.24](https://img.shields.io/badge/version-0.1.24-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.23`.
+You should see `openrouter-cli 0.1.24`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -180,13 +180,21 @@ Here `-m` picks the model, and the question goes out as written. Add `--role rev
 The answer appears in your terminal as the model writes it. Models that think first can take **several minutes** to start the answer. By default, the CLI hides reasoning and prints progress while you wait:
 
 ```text
-openrouter-cli: asking AUTHOR/MODEL (role plain, effort high, up to 64000 output tokens, zdr)
-openrouter-cli: provider reported: PROVIDER
-openrouter-cli: 10s, no answer text yet (reasoning is not shown), 420 bytes received
+openrouter-cli: asking AUTHOR/MODEL (role plain, effort high, up to 64000 output tokens, zdr, requested providers TAG (from -p))
+openrouter-cli: HTTP 200, event stream opened
+openrouter-cli: 10s, no answer text yet (reasoning is not shown) | 250 bytes | 10 comments | 0 data events | last activity 1s ago
+openrouter-cli: 20s, no answer text yet (reasoning is not shown) | 550 bytes | 20 comments | 1 data event | last event 6s ago | last activity 1s ago
 openrouter-cli: answer started after 41s
 ```
 
-A progress line appears every 10 seconds for the first minute and every 30 seconds after that. Once the answer is being written the lines stop, unless the text pauses for a whole interval. The provider line appears only when OpenRouter names the provider before the answer begins. `(reasoning is not shown)` appears when the CLI excludes reasoning from the response.
+Progress goes to stderr every 10 seconds for the first minute and every 30 seconds after that. The CLI skips a heartbeat if answer text arrived during that interval. If the answer pauses, it shows how long ago the last text arrived.
+
+- `waiting for response headers` means the CLI has no HTTP status yet. `event stream opened` means OpenRouter started a streaming response. It can still return an error.
+- The requested providers restrict routing. The CLI prints `provider reported` only if OpenRouter identifies a selected provider before the first text is printed. Often that information arrives with the final usage figures.
+- Comments keep the connection alive. Each data event is a complete JSON object and may contain only metadata. An incomplete SSE frame means the parser is waiting for more input.
+- Last activity includes upload progress, response headers and any body bytes. Comments reset the idle timeout. They leave the last event and answer times unchanged. The total timeout runs throughout the call.
+
+If only comments arrive, model progress is unknown. The CLI cannot tell whether the model is reasoning or predict when the answer will arrive. A repeated question can incur another charge.
 
 Add `--show-reasoning` to stream the reasoning text or summary OpenRouter returns. Availability depends on the model and provider. Reasoning goes to stderr. Stdout, the answer file, and session history contain the answer itself. For groups, reasoning appears a line at a time with the member's name.
 

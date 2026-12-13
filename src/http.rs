@@ -123,6 +123,16 @@ pub struct HealthResponse {
     pub error: Option<Error>,
 }
 
+/// A snapshot from the same clock and byte counter that enforce the transfer limits.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TransferProgress {
+    /// Zero until final response headers arrive.
+    pub status: u16,
+    pub event_stream: bool,
+    pub received: usize,
+    pub last_activity: Option<Instant>,
+}
+
 /// What a streamed call reports while it runs.
 pub trait StreamHandler {
     /// The `X-Generation-Id` response header, when it is a valid identifier.
@@ -132,7 +142,7 @@ pub trait StreamHandler {
     /// False after a parsing or persistence failure, or once the answer is complete.
     fn should_continue(&mut self) -> bool;
     /// Called often while the call runs; for status lines only.
-    fn on_progress(&mut self);
+    fn on_progress(&mut self, now: Instant, transfer: TransferProgress);
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -1204,7 +1214,17 @@ impl StreamRun<'_> {
             self.result.total_timeout = true;
             return true;
         }
-        self.handler.on_progress();
+        self.handler.on_progress(
+            now,
+            TransferProgress {
+                status: self.result.status,
+                event_stream: self.result.event_stream,
+                received: self.received,
+                // The idle clock starts before any I/O has taken place.
+                last_activity: (self.activity.uploaded > 0 || self.result.status != 0)
+                    .then_some(self.activity.last),
+            },
+        );
         !self.may_continue()
     }
 

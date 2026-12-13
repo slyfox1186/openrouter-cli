@@ -70,9 +70,10 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     check!(asking < answer_started);
     check!(answer_started < answer_file);
     check!(answer_file < cost);
-    // The first bytes are not announced; the answer-start line reports the wait.
+    let opened = "openrouter-cli: HTTP 200, event stream opened\n";
+    check_eq!(result.err.matches(opened).count(), 1);
     check!(
-        !result.err.contains("response stream started"),
+        result.err[asking..answer_started].contains(opened),
         "{}",
         result.err
     );
@@ -429,6 +430,11 @@ fn an_http_error_status_shows_openrouters_message_but_never_the_stored_key() {
 
     check_eq!(result.code, EXIT_API, "{}", result.err);
     check!(result.err.contains("402"), "{}", result.err);
+    check!(
+        !result.err.contains("event stream opened"),
+        "{}",
+        result.err
+    );
     check!(result.err.contains("provider_error"), "{}", result.err);
     check!(!result.err.contains("answer started"), "{}", result.err);
     // OpenRouter's message is shown as sent, including text it quotes; the stored key is not.
@@ -455,6 +461,11 @@ fn an_error_body_served_with_status_200_is_an_api_error() {
     let result = sandbox.run(ask("question"));
 
     check_eq!(result.code, EXIT_API, "{}", result.err);
+    check!(
+        !result.err.contains("event stream opened"),
+        "{}",
+        result.err
+    );
     check!(result.err.contains("provider_error"), "{}", result.err);
     check!(!result.err.contains("answer started"), "{}", result.err);
     check_eq!(server.post_count(), 1);
@@ -1057,18 +1068,26 @@ fn a_long_quiet_start_prints_heartbeats_that_say_no_answer_text_has_arrived() {
     // The transfer's progress clock is approximate, so the seconds are not pinned.
     let heartbeat = result
         .err
-        .find("s, no answer text yet (reasoning is not shown), ");
+        .find("s, no answer text yet (reasoning is not shown) | ");
     let answer_started = result.err.find("openrouter-cli: answer started after ");
     let (Some(heartbeat), Some(answer_started)) = (heartbeat, answer_started) else {
         panic!("a progress line is missing:\n{}", result.err);
     };
     check!(heartbeat < answer_started);
-    check!(result.err.contains(" bytes received\n"), "{}", result.err);
+    let line = &result.err[heartbeat..answer_started];
+    check!(line.contains(" bytes | "), "{line}");
     check!(
-        !result.err.contains("waiting for the response stream"),
+        line.contains(" comments | 0 data events | last activity "),
+        "{line}"
+    );
+    check!(!line.contains("last event "), "{line}");
+    check!(
+        !result.err.contains("waiting for response headers"),
         "{}",
         result.err
     );
+    check_eq!(sandbox.only_answer(), "Hello world");
+    check_eq!(server.post_count(), 1);
 }
 
 #[test]

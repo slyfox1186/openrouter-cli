@@ -402,6 +402,7 @@ struct Recorder {
     body: Vec<u8>,
     stop_after_body: bool,
     progress_calls: usize,
+    progress: TransferProgress,
 }
 
 impl StreamHandler for Recorder {
@@ -418,8 +419,9 @@ impl StreamHandler for Recorder {
         !(self.stop_after_body && !self.body.is_empty())
     }
 
-    fn on_progress(&mut self) {
+    fn on_progress(&mut self, _now: Instant, transfer: TransferProgress) {
         self.progress_calls += 1;
+        self.progress = transfer;
     }
 }
 
@@ -440,7 +442,7 @@ impl StreamHandler for Counter {
         true
     }
 
-    fn on_progress(&mut self) {}
+    fn on_progress(&mut self, _: Instant, _: TransferProgress) {}
 }
 
 /// Feeds the body through the event-stream parser and the chat interpreter, and asks to stop
@@ -470,13 +472,14 @@ impl StreamHandler for ChatHandler {
         !self.failed
     }
 
-    fn on_progress(&mut self) {}
+    fn on_progress(&mut self, _: Instant, _: TransferProgress) {}
 }
 
 #[test]
 fn only_successful_exact_event_stream_media_types_reach_the_body_callback() {
     for (status, content_type) in [
         (400, "text/event-stream"),
+        (429, "application/json"),
         (200, "text/event-stream-evil"),
         (200, "application/json"),
     ] {
@@ -486,6 +489,8 @@ fn only_successful_exact_event_stream_media_types_reach_the_body_callback() {
         let mut handler = Recorder::default();
         let result = http.post_stream("/chat", b"{}".to_vec(), &mut handler);
         assert!(!result.event_stream, "{status} {content_type}");
+        assert_eq!(handler.progress.status, status);
+        assert!(!handler.progress.event_stream);
         assert!(handler.body.is_empty(), "{status} {content_type}");
         assert_eq!(result.error_body, EVENT, "{status} {content_type}");
     }
@@ -511,6 +516,10 @@ fn informational_headers_and_trailers_cannot_replace_final_response_metadata() {
     assert_eq!(result.transport_error, "");
     assert!(result.event_stream);
     assert_eq!(handler.generation.as_deref(), Some("gen-final"));
+    assert_eq!(handler.progress.status, 200);
+    assert!(handler.progress.event_stream);
+    assert_eq!(handler.progress.received, EVENT.len());
+    assert!(handler.progress.last_activity.is_some());
     assert!(!handler.generation_at_body.is_empty());
     assert!(
         handler
@@ -535,6 +544,10 @@ fn final_headers_publish_recovery_identifiers_even_when_the_body_never_arrives()
     let mut handler = Recorder::default();
     let result = http.post_stream("/chat", b"{}".to_vec(), &mut handler);
     assert_eq!(handler.generation.as_deref(), Some("gen-recover"));
+    assert_eq!(handler.progress.status, 200);
+    assert!(handler.progress.event_stream);
+    assert_eq!(handler.progress.received, 0);
+    assert!(handler.progress.last_activity.is_some());
     assert!(!result.transport_error.is_empty());
     assert_eq!(server.requests().len(), 1);
 }

@@ -237,6 +237,10 @@ fn g_asks_every_member_at_once_each_with_its_own_model_and_provider() {
         "{}",
         asked.err
     );
+    for member in ["test/alpha-1:mockcloud", "Beta 2"] {
+        let opened = format!("[{member}] openrouter-cli: HTTP 200, event stream opened\n");
+        check_eq!(asked.err.matches(&opened).count(), 1, "{}", asked.err);
+    }
     check!(
         asked.err.contains("[Beta 2] openrouter-cli: cost "),
         "{}",

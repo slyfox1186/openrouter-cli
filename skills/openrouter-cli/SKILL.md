@@ -222,11 +222,16 @@ session name.
 
 ## Long calls
 
-Replies often take 3 to 25 minutes. Until the answer starts, stderr prints a progress line every
-10 seconds for the first minute and every 30 seconds after; `no answer text yet` is normal while
-a model reasons, because reasoning text is excluded. While answer text is arriving the lines
-stop. Silence on stdout does not mean the call is stuck. The `asking` line shows the role in use
-(`role from session` for a resumed session).
+The `asking` line shows the role (`role from session` on a resumed session) and any requested
+providers. Only report a selected provider when the response or cost line names it.
+`event stream opened` confirms HTTP headers. The stream can still fail.
+
+Heartbeats appear on stderr every 10 seconds for the first minute and every 30 seconds after
+that. The CLI skips intervals with new answer text. Last activity includes uploads,
+headers and body bytes. Comments keep the connection alive. Data events are complete JSON
+objects and may contain only metadata. A partial frame is still buffered. Only nonempty answer
+text starts the answer or resets its pause timer. With reasoning hidden, traffic alone cannot
+show model progress, cost or time remaining. Never retry automatically because stdout is quiet.
 
 - Claude Code: run the command with `run_in_background: true` and an explicit long `timeout`.
   Unattended runs cap background commands at 30 minutes by default (10 for text `-p` runs) and

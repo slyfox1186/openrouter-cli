@@ -18,7 +18,8 @@ printf 'release one\n' > "$BINARY"
 failures=0
 
 check() {
-    local label="$1"
+    local label
+    label="$1"
     shift
     if "$@"; then
         printf 'PASS %s\n' "$label"
@@ -30,7 +31,9 @@ check() {
 reject() { if "$@"; then return 1; else return 0; fi; }
 
 delete_copies() (
-    local user_binary="$SCRATCH/user bin/openrouter-cli" system_binary="$SCRATCH/system bin/openrouter-cli"
+    local user_binary system_binary
+    user_binary="$SCRATCH/user bin/openrouter-cli"
+    system_binary="$SCRATCH/system bin/openrouter-cli"
     mkdir -p -- "${user_binary%/*}" "${system_binary%/*}" || return 1
     printf 'user\n' > "$user_binary" || return 1
     ln -s -- "$BINARY" "$system_binary" || return 1
@@ -185,9 +188,10 @@ release_binary_tests() { printf 'binary-tests\n' >> "$steps"; }
 linkage_check() { printf 'linkage\n' >> "$steps"; }
 cargo() { printf 'cargo %s\n' "$*" >> "$steps"; }
 steps_of() {
+    local status
     rm -f -- "$steps"
     run_checks > /dev/null
-    local status=$?
+    status=$?
     tr '\n' ' ' < "$steps"
     return "$status"
 }

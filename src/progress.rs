@@ -1,7 +1,10 @@
 //! Status lines for a streamed call, and the blank lines that keep them apart from the answer.
 
+use std::fmt::Write;
 use std::time::{Duration, Instant};
 
+use crate::http::TransferProgress;
+use crate::sse::SseParser;
 use crate::term::display_metadata;
 
 const MILLIS_PER_SECOND: u128 = 1000;
@@ -23,14 +26,15 @@ fn seconds_text(elapsed: Duration) -> String {
 
 /// What a streamed call can truthfully report while the caller waits. The reporting methods
 /// take the event's time and return the line to print, without the program prefix, or
-/// nothing; time is passed in so the schedule can be tested without waiting. `on_bytes` only
-/// counts bytes for the heartbeat.
+/// nothing. Time is passed in so the schedule can be tested without waiting.
 #[derive(Debug, Clone)]
 pub struct StreamProgress {
     started: Instant,
     next_tick: Instant,
     last_text: Option<Instant>,
-    received: usize,
+    last_event: Option<Instant>,
+    events: usize,
+    stream_announced: bool,
     reasoning_excluded: bool,
     provider_reported: bool,
     text_since_tick: bool,
@@ -52,18 +56,13 @@ impl StreamProgress {
             started,
             next_tick: started + Self::EARLY_HEARTBEAT,
             last_text: None,
-            received: 0,
+            last_event: None,
+            events: 0,
+            stream_announced: false,
             reasoning_excluded,
             provider_reported: false,
             text_since_tick: false,
         }
-    }
-
-    /// Bytes of the event stream, keep-alive comments included, counted for the heartbeat. The
-    /// first arrival is not announced: a fast answer follows it at once, and the heartbeat
-    /// reports a slow one.
-    pub const fn on_bytes(&mut self, count: usize) {
-        self.received = self.received.saturating_add(count);
     }
 
     /// The provider a chunk named. Reported once, and only before any answer text: a later
@@ -78,9 +77,14 @@ impl StreamProgress {
         Some(format!("provider reported: {}", display_metadata(provider)))
     }
 
-    /// Call before writing non-empty answer text. Reports the first one.
+    /// One accepted JSON object. Metadata and empty deltas advance only the event clock.
     #[must_use]
-    pub fn on_answer_text(&mut self, now: Instant) -> Option<String> {
+    pub fn on_data_event(&mut self, now: Instant, has_text: bool) -> Option<String> {
+        self.events = self.events.saturating_add(1);
+        self.last_event = Some(now);
+        if !has_text {
+            return None;
+        }
         let first = self.last_text.is_none();
         self.last_text = Some(now);
         self.text_since_tick = true;
@@ -92,10 +96,18 @@ impl StreamProgress {
         })
     }
 
-    /// Call as often as convenient. Reports a heartbeat when one is due; none while answer text
-    /// has arrived since the previous heartbeat, because the text itself is the progress.
+    /// The transfer reports final headers before it delivers any body bytes.
     #[must_use]
-    pub fn on_tick(&mut self, now: Instant) -> Option<String> {
+    pub fn on_tick(
+        &mut self,
+        now: Instant,
+        transfer: TransferProgress,
+        parser: &SseParser,
+    ) -> Option<String> {
+        if transfer.event_stream && !self.stream_announced {
+            self.stream_announced = true;
+            return Some(format!("HTTP {}, event stream opened", transfer.status));
+        }
         if now < self.next_tick {
             return None;
         }
@@ -106,29 +118,62 @@ impl StreamProgress {
             } else {
                 Self::LATE_HEARTBEAT
             };
-        let text_arrived = std::mem::take(&mut self.text_since_tick);
-        let seconds = elapsed.as_secs();
-        if self.received == 0 {
-            return Some(format!("{seconds}s, waiting for the response stream"));
-        }
-        let Some(last_text) = self.last_text else {
-            let hidden = if self.reasoning_excluded {
-                " (reasoning is not shown)"
-            } else {
-                ""
-            };
-            return Some(format!(
-                "{seconds}s, no answer text yet{hidden}, {} bytes received",
-                self.received
-            ));
-        };
-        if text_arrived {
+        if std::mem::take(&mut self.text_since_tick) {
             return None;
         }
-        Some(format!(
-            "{seconds}s, no new answer text for {}s",
-            now.saturating_duration_since(last_text).as_secs()
-        ))
+        let seconds = elapsed.as_secs();
+        let status = transfer.status;
+        let mut line = if status == 0 {
+            format!("{seconds}s, waiting for response headers")
+        } else if !transfer.event_stream {
+            format!("{seconds}s, HTTP {status}, reading non-stream response")
+        } else if transfer.received == 0 {
+            format!("{seconds}s, HTTP {status}, no stream bytes yet")
+        } else {
+            self.stream_heartbeat(now, seconds, transfer.received, parser)
+        };
+        if let Some(last) = transfer.last_activity {
+            let idle = now.saturating_duration_since(last).as_secs();
+            let _ = write!(line, " | last activity {idle}s ago");
+        }
+        Some(line)
+    }
+
+    fn stream_heartbeat(
+        &self,
+        now: Instant,
+        seconds: u64,
+        bytes: usize,
+        parser: &SseParser,
+    ) -> String {
+        let mut line = match self.last_text {
+            Some(last) => {
+                let pause = now.saturating_duration_since(last).as_secs();
+                format!("{seconds}s, no new answer text for {pause}s")
+            }
+            None if self.reasoning_excluded => {
+                format!("{seconds}s, no answer text yet (reasoning is not shown)")
+            }
+            None => format!("{seconds}s, no answer text yet"),
+        };
+        let plural = |n| if n == 1 { "" } else { "s" };
+        let comments = parser.comments();
+        let events = self.events;
+        let _ = write!(
+            line,
+            " | {bytes} byte{} | {comments} comment{} | {events} data event{}",
+            plural(bytes),
+            plural(comments),
+            plural(events)
+        );
+        if let Some(last) = self.last_event {
+            let age = now.saturating_duration_since(last).as_secs();
+            let _ = write!(line, " | last event {age}s ago");
+        }
+        if parser.has_pending_input() {
+            line.push_str(" | incomplete SSE frame");
+        }
+        line
     }
 }
 
