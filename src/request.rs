@@ -102,7 +102,7 @@ pub struct RequestInput<'a> {
     pub messages: Vec<Message>,
     /// Requested effort name, already defaulted by the caller.
     pub effort: String,
-    pub show_reasoning: bool,
+    pub hide_reasoning: bool,
     pub max_output_tokens: i64,
     pub privacy: Privacy,
     /// Sent as provider.quantizations when non-empty.
@@ -229,7 +229,7 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     }
     if model.has_reasoning {
         let mut reasoning = Map::new();
-        reasoning.insert("exclude".to_owned(), json!(!input.show_reasoning));
+        reasoning.insert("exclude".to_owned(), json!(input.hide_reasoning));
         if let Some(effort) = &effort_sent {
             reasoning.insert("effort".to_owned(), json!(effort));
         }
@@ -250,7 +250,7 @@ pub fn build_request(input: &RequestInput<'_>) -> Result<BuiltRequest> {
     Ok(BuiltRequest {
         body: Value::Object(body),
         effort_sent,
-        show_reasoning: input.show_reasoning,
+        show_reasoning: !input.hide_reasoning,
         max_tokens,
     })
 }

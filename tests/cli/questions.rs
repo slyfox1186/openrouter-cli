@@ -110,7 +110,7 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
     let body = server.last_post();
     check_eq!(text_at(&body, "model"), ALPHA);
     check_eq!(at(&body, "stream").as_bool(), Some(true));
-    check_eq!(body["reasoning"]["exclude"].as_bool(), Some(true));
+    check_eq!(body["reasoning"]["exclude"].as_bool(), Some(false));
     check!(max_tokens(&body) <= ALPHA_MAX_TOKENS, "{body}");
     let provider = at(&body, "provider");
     check_eq!(text_at(provider, "data_collection"), "deny");
@@ -133,19 +133,12 @@ fn a_streamed_answer_is_printed_saved_and_logged_with_its_cost() {
 }
 
 #[test]
-fn show_reasoning_streams_before_the_answer_without_saving_it() {
+fn reasoning_streams_by_default_before_the_answer_without_saving_it() {
     let server = MockServer::new();
     server.set_scenario(Scenario::ReasoningGated);
     let sandbox = Sandbox::new(server.port());
     sandbox.store_api_key();
-    let mut child = sandbox.spawn(Launch::new([
-        "-m",
-        ALPHA,
-        "--show-reasoning",
-        "--session",
-        "test",
-        "q",
-    ]));
+    let mut child = sandbox.spawn(Launch::new(["-m", ALPHA, "--session", "test", "q"]));
 
     assert!(
         wait_until(|| child.err().contains("Think carefully")),
@@ -163,7 +156,37 @@ fn show_reasoning_streams_before_the_answer_without_saving_it() {
     let saved = std::fs::read_to_string(session).unwrap();
     assert!(saved.contains("Hello world"));
     assert!(!saved.contains("Think carefully"));
+    assert!(
+        !std::fs::read_to_string(sandbox.cost_log())
+            .unwrap()
+            .contains("Think carefully")
+    );
     assert_eq!(server.post_count(), 1);
+}
+
+#[test]
+fn hide_reasoning_applies_to_one_turn_even_if_the_provider_returns_reasoning() {
+    let server = MockServer::new();
+    server.set_scenario(Scenario::ReasoningGated);
+    server.release_gate();
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+
+    let hidden = sandbox.run(["-m", ALPHA, "--session", "test", "--hide-reasoning", "q"]);
+    assert_eq!(hidden.code, EXIT_OK, "{}", hidden.err);
+    assert_eq!(server.last_post()["reasoning"]["exclude"], true);
+    assert!(!hidden.err.contains("reasoning:"));
+    assert!(!hidden.err.contains("Think"));
+    assert!(!hidden.err.contains("carefully"));
+    assert_eq!(hidden.out, "Hello world\n");
+    assert_eq!(sandbox.only_answer(), "Hello world");
+
+    let resumed = sandbox.run(["--session", "test", "follow up"]);
+    assert_eq!(resumed.code, EXIT_OK, "{}", resumed.err);
+    assert_eq!(server.last_post()["reasoning"]["exclude"], false);
+    assert!(resumed.err.contains("Think carefully"));
+    assert_eq!(resumed.out, hidden.out);
+    assert_eq!(server.post_count(), 2);
 }
 
 #[test]
@@ -1066,9 +1089,7 @@ fn a_long_quiet_start_prints_heartbeats_that_say_no_answer_text_has_arrived() {
     check_eq!(result.code, EXIT_OK, "{}", result.err);
     check_eq!(result.out, "Hello world\n");
     // The transfer's progress clock is approximate, so the seconds are not pinned.
-    let heartbeat = result
-        .err
-        .find("s, no answer text yet (reasoning is not shown) | ");
+    let heartbeat = result.err.find("s, no answer text yet | ");
     let answer_started = result.err.find("openrouter-cli: answer started after ");
     let (Some(heartbeat), Some(answer_started)) = (heartbeat, answer_started) else {
         panic!("a progress line is missing:\n{}", result.err);

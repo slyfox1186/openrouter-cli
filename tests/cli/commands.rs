@@ -296,6 +296,8 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         "{root}"
     );
     check!(root.contains("\nREASONING AND ROUTING\n"), "{root}");
+    check!(root.contains("--hide-reasoning"), "{root}");
+    check!(!root.contains("--show-reasoning"), "{root}");
     check!(root.contains("\n  account COMMAND "), "{root}");
     check!(!root.contains("\n  account activity "), "{root}");
     for (args, default) in [

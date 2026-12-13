@@ -163,8 +163,9 @@ openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.rs
   effort ignore it.
   Pass `-e xhigh` on every question unless the user names another level for that call
   (the user's standing rule, 2026-11-11); never lower it by your own judgment.
-- `--show-reasoning` streams reasoning text or summaries from OpenRouter to stderr when
-  available. Stdout, saved answers and session history contain the final answer.
+- Reasoning text or summaries stream to stderr by default when available. Captured stderr
+  can include private input. Use `--hide-reasoning` to suppress it for this turn or group
+  without changing effort. Stdout, saved answers and session history exclude reasoning.
 - `--max-output-tokens N` sets the output budget, reasoning included. Leave it unset: the default
   (the `Output budget` line of `show`) leaves room for long reasoning, and a smaller cap can cut
   the answer off after the call is billed. Pass it only when the user asks, or higher after an
@@ -230,8 +231,8 @@ Heartbeats appear on stderr every 10 seconds for the first minute and every 30 s
 that. The CLI skips intervals with new answer text. Last activity includes uploads,
 headers and body bytes. Comments keep the connection alive. Data events are complete JSON
 objects and may contain only metadata. A partial frame is still buffered. Only nonempty answer
-text starts the answer or resets its pause timer. With reasoning hidden, traffic alone cannot
-show model progress, cost or time remaining. Never retry automatically because stdout is quiet.
+text starts the answer or resets its pause timer. Traffic alone cannot show model progress,
+cost or time remaining. Never retry automatically because stdout is quiet.
 
 - Claude Code: run the command with `run_in_background: true` and an explicit long `timeout`.
   Unattended runs cap background commands at 30 minutes by default (10 for text `-p` runs) and

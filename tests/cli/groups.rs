@@ -20,7 +20,7 @@ const HTTP_UNAVAILABLE: u16 = 503;
 const SETTLE: Duration = Duration::from_millis(300);
 
 #[test]
-fn show_reasoning_reaches_group_members() {
+fn group_members_show_reasoning_by_default_and_respect_the_opt_out() {
     let server = MockServer::new();
     server.set_scenario(Scenario::ReasoningGated);
     server.release_gate();
@@ -29,7 +29,7 @@ fn show_reasoning_reaches_group_members() {
     let members = format!("{ALPHA},test/beta-2");
     assert_eq!(sandbox.run(["group", "add", "g", &members]).code, EXIT_OK);
 
-    let result = sandbox.run(["-g", "g", "--show-reasoning", "q"]);
+    let result = sandbox.run(["-g", "g", "q"]);
 
     assert_eq!(result.code, EXIT_OK, "{}", result.err);
     assert!(
@@ -38,6 +38,19 @@ fn show_reasoning_reaches_group_members() {
         result.err
     );
     assert!(!result.out.contains("Think carefully"));
+
+    let hidden = sandbox.run(["-g", "g", "--hide-reasoning", "q"]);
+    assert_eq!(hidden.code, EXIT_OK, "{}", hidden.err);
+    assert!(!hidden.err.contains("Think"));
+    assert!(!hidden.err.contains("carefully"));
+    assert!(!hidden.out.contains("Think carefully"));
+    let exclusions: Vec<_> = server
+        .posts()
+        .iter()
+        .filter(|body| body["model"] == ALPHA)
+        .map(|body| body["reasoning"]["exclude"].as_bool())
+        .collect();
+    assert_eq!(exclusions, [Some(false), Some(true)]);
 }
 
 #[test]

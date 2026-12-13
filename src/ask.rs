@@ -391,7 +391,7 @@ pub fn prepare(
         } else {
             args.effort.clone()
         },
-        show_reasoning: args.show_reasoning,
+        hide_reasoning: args.hide_reasoning,
         max_output_tokens: if args.max_output_tokens > 0 {
             args.max_output_tokens
         } else {

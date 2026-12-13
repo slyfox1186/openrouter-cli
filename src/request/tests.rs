@@ -53,7 +53,7 @@ fn build_error(input: &RequestInput<'_>) -> Error {
 }
 
 fn reasoning_with(effort: &str) -> Value {
-    json!({"effort": effort, "exclude": true})
+    json!({"effort": effort, "exclude": false})
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn model_without_reasoning_gets_no_reasoning_object() {
 fn effort_support_none_sends_exclude_only() {
     let model = reasoning_model(EffortSupport::None);
     let built = build_ok(&input_for(&model, "high"));
-    assert_eq!(built.body["reasoning"], json!({"exclude": true}));
+    assert_eq!(built.body["reasoning"], json!({"exclude": false}));
     assert_eq!(built.effort_sent, None);
 }
 
@@ -297,6 +297,7 @@ fn session_id_appears_only_for_sessions_and_no_model_gets_vendor_fields() {
 fn the_body_serializes_compactly_with_sorted_keys() {
     let model = reasoning_model(EffortSupport::Any);
     let mut input = input_for(&model, "low");
+    input.hide_reasoning = true;
     input.messages = vec![Message {
         role: "user".to_owned(),
         content: "a\u{1}\"b\u{fffd}".to_owned(),

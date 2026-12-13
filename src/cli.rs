@@ -22,6 +22,7 @@ const QUESTION_INPUTS: &[&str] = &[
     "role",
     "system-prompt",
     "effort",
+    "hide-reasoning",
     "show-reasoning",
     "max-output-tokens",
     "privacy",
@@ -46,7 +47,7 @@ pub struct AskArgs {
     pub role_given: bool,
     pub system: String,
     pub effort: String,
-    pub show_reasoning: bool,
+    pub hide_reasoning: bool,
     /// 0 when the option was not given.
     pub max_output_tokens: i64,
     pub privacy: String,
@@ -273,7 +274,7 @@ fn question_options() -> Vec<Opt> {
     let routing = [
         Opt::value("-e,--effort", format!("max, xhigh, high, medium, low, minimal, none. Default: {DEFAULT_EFFORT}."))
             .value_name("LEVEL"),
-        Opt::flag("--show-reasoning", "Stream reasoning to stderr when the model returns it."),
+        Opt::flag("--hide-reasoning", "Hide reasoning text and summaries normally shown on stderr."),
         Opt::value("--max-output-tokens", format!("Output tokens, including reasoning. Default: {DEFAULT_MAX_OUTPUT_TOKENS}."))
             .check(Check::WholeNumber { min: 1, max: i64::MAX })
             .value_name("N"),
@@ -311,6 +312,8 @@ fn question_options() -> Vec<Opt> {
             )
             .value_name("NAME")
             .group("QUESTION OPTIONS"),
+            // Older callers explicitly opted in to the current default.
+            Opt::flag("--show-reasoning", "").group(""),
             // The group parent uses this option for its children.
             Opt::value("--expect-model-id", "").group(""),
         ])
@@ -550,7 +553,7 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         },
         system: root.value("system-prompt"),
         effort: root.value("effort"),
-        show_reasoning: root.flag("show-reasoning"),
+        hide_reasoning: root.flag("hide-reasoning"),
         max_output_tokens: root.value("max-output-tokens").parse().unwrap_or(0),
         privacy: match (root.value("privacy"), root.value("zdr").as_str()) {
             (privacy, _) if !privacy.is_empty() => privacy,
@@ -583,6 +586,11 @@ fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
             "question options cannot be combined with a subcommand; put a query that is a \
              subcommand name after --"
                 .to_owned(),
+        ));
+    }
+    if ask.hide_reasoning && root.flag("show-reasoning") {
+        return Err(Refusal::Grammar(
+            "--hide-reasoning cannot be combined with --show-reasoning".into(),
         ));
     }
     let zdr = root.value("zdr");

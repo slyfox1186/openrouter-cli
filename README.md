@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.24](https://img.shields.io/badge/version-0.1.24-1f6feb?style=flat-square)](#update-or-uninstall)
+[![Version 0.1.25](https://img.shields.io/badge/version-0.1.25-1f6feb?style=flat-square)](#update-or-uninstall)
 [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
 [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
@@ -89,7 +89,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.24`.
+You should see `openrouter-cli 0.1.25`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -177,13 +177,14 @@ Here `-m` picks the model, and the question goes out as written. Add `--role rev
 
 ### What you will see
 
-The answer appears in your terminal as the model writes it. Models that think first can take **several minutes** to start the answer. By default, the CLI hides reasoning and prints progress while you wait:
+The CLI streams reasoning text or summaries to stderr by default when the provider returns them. The answer appears on stdout as the model writes it. Some models take **several minutes** to start the answer.
 
 ```text
 openrouter-cli: asking AUTHOR/MODEL (role plain, effort high, up to 64000 output tokens, zdr, requested providers TAG (from -p))
 openrouter-cli: HTTP 200, event stream opened
-openrouter-cli: 10s, no answer text yet (reasoning is not shown) | 250 bytes | 10 comments | 0 data events | last activity 1s ago
-openrouter-cli: 20s, no answer text yet (reasoning is not shown) | 550 bytes | 20 comments | 1 data event | last event 6s ago | last activity 1s ago
+openrouter-cli: 10s, no answer text yet | 250 bytes | 10 comments | 0 data events | last activity 1s ago
+openrouter-cli: reasoning:
+I'll check which process holds the lock.
 openrouter-cli: answer started after 41s
 ```
 
@@ -196,7 +197,9 @@ Progress goes to stderr every 10 seconds for the first minute and every 30 secon
 
 If only comments arrive, model progress is unknown. The CLI cannot tell whether the model is reasoning or predict when the answer will arrive. A repeated question can incur another charge.
 
-Add `--show-reasoning` to stream the reasoning text or summary OpenRouter returns. Availability depends on the model and provider. Reasoning goes to stderr. Stdout, the answer file, and session history contain the answer itself. For groups, reasoning appears a line at a time with the member's name.
+Use `--hide-reasoning` to suppress reasoning for one question, including every member of a group. The option leaves reasoning effort and progress messages unchanged. On the next session turn, reasoning is visible again unless you repeat the option.
+
+Reasoning can contain details from your question or files. If you capture stderr or combine it with stdout, those details can end up in your log. The CLI keeps reasoning out of stdout, saved answers and session history. Group output labels each reasoning line with the member's name.
 
 When the answer is finished, two lines show where the answer was saved, then the price, which model and provider answered and how many tokens were used. If OpenRouter reports the served tier, it appears after the provider name, for example `via DeepInfra (flex)`.
 
@@ -581,7 +584,7 @@ Everything below is optional detail. Click a heading to open it.
 | `--role ROLE` | `plain` (default) sends your question as written. `review` asks for a structured review. |
 | `-s`, `--system-prompt TEXT` | Extra instructions for the model, sent as its system prompt. `-s @FILE` reads them from a file. |
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |
-| `--show-reasoning` | Display reasoning text or summaries from the provider on stderr. |
+| `--hide-reasoning` | Suppress reasoning text and summaries on stderr for this question or group. |
 | `--max-output-tokens N` | Most tokens the model may write, thinking included, up to the model's own limit. Leave it out to use the default (`OPENROUTER_CLI_MAX_OUTPUT_TOKENS`); a smaller number can cut the answer off while its thinking is still billed. Write the number in plain digits; one with a leading zero, such as `010`, is refused. |
 | `-p`, `--provider TAG` | Use only this provider for this question, replacing a saved one. Copy tags from `show`. Repeat for more. Not combined with `:TAG`. |
 | `--preflight` | Inspect recent public health before sending a single question. |

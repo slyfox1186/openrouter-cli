@@ -317,7 +317,7 @@ fn question_with_every_option() {
             role_given: true,
             system: "Be brief".to_owned(),
             effort: "high".to_owned(),
-            show_reasoning: false,
+            hide_reasoning: false,
             max_output_tokens: 500,
             privacy: "no-training".to_owned(),
             quantization: String::new(),
@@ -348,6 +348,21 @@ fn zdr_and_quantization_are_question_options() {
         ask(&["-m", "x", "--zdr", "on", "--privacy", "zdr", "Why?"]).privacy,
         "zdr"
     );
+}
+
+#[test]
+fn reasoning_is_visible_by_default_and_conflicting_flags_are_refused() {
+    let default = ask(&["-m", "x", "q"]);
+    assert!(!default.hide_reasoning);
+    assert_eq!(ask(&["-m", "x", "--show-reasoning", "q"]), default);
+    assert!(ask(&["-m", "x", "--hide-reasoning", "q"]).hide_reasoning);
+    for flags in [
+        ["--hide-reasoning", "--show-reasoning"],
+        ["--show-reasoning", "--hide-reasoning"],
+    ] {
+        let result = parse_command_line(words(&["-m", "x", flags[0], flags[1], "q"]));
+        assert!(matches!(result, Err(Refusal::Grammar(_))));
+    }
 }
 
 #[test]
