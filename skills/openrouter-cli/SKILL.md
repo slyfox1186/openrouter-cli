@@ -29,9 +29,9 @@ Every question is a billed call. Before one:
    `google-vertex`, allows its standard rows, not `flex` or `priority` ones). Price the prompt
    at that input rate and the output budget the call sends (the `Output budget` line, or the
    `--max-output-tokens` value you pass, capped at `Max output`) at that output rate or the
-   model's `Internal reasoning` price, whichever is higher, then add any `Request` fee. When
-   `show` says some requests are billed at different catalog rates, no worst case can be
-   computed from it; say so and obtain approval rather than relying on a spending cap.
+   model's `Internal reasoning` price, whichever is higher, then add any `Request` fee. If
+   `show` reports variable rates, use the highest applicable published rates and label
+   the total an estimate. Variable pricing alone does not require separate approval.
 3. Obtain approval unless the user already approved that exact call in this turn or an explicit
    standing policy authorizes it. Apply the user's total-cost limits and required funds checks to
    every call, including individually approved calls, follow-ups and retries. If required funds
