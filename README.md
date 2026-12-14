@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.26](https://img.shields.io/badge/version-0.1.26-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
+[![Version 0.1.27](https://img.shields.io/badge/version-0.1.27-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
 
 [What it does](#what-it-does) · [Install](#install) · [Sign in](#sign-in) · [First question](#ask-your-first-question) · [Costs](#what-costs-money) · [Privacy](#privacy-and-safety) · [AI assistants](#using-it-with-claude-code-or-codex) · [Problems](#when-something-goes-wrong) · [Reference](#reference)
 
@@ -78,7 +78,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.26`.
+You should see `openrouter-cli 0.1.27`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -554,7 +554,7 @@ Everything below is optional detail. Click a heading to open it.
 | `-m`, `--model MODEL[:TAG]` | The model: nickname, exact ID, `~author/family-latest` or plain words. `:TAG` after it uses only that provider for this question. |
 | `-g`, `--group NAME` | Ask every model in a saved group at once, one paid question per member. Not combined with `-m` or `-p`. |
 | `-f`, `--file FILE` | Attach a filename or quoted pattern with line numbers. Repeat for additional selections. A name that is not valid UTF-8 text is refused, as is any other such argument. |
-| `--role ROLE` | `plain` (default) sends your question as written. `review` asks for a structured review. |
+| `--role plain\|review` | `plain` (default) sends your question as written. `review` asks for a verdict and findings ordered by severity. |
 | `-s`, `--system-prompt TEXT` | Extra instructions for the model, sent as its system prompt. `-s @FILE` reads them from a file. |
 | `-e`, `--effort LEVEL` | How hard the model thinks: `max`, `xhigh`, `high`, `medium`, `low`, `minimal` or `none`. Models that cannot choose ignore it. |
 | `--hide-reasoning` | Suppress reasoning text and summaries on stderr for this question or group. |
@@ -565,9 +565,9 @@ Everything below is optional detail. Click a heading to open it.
 | `--any-provider` | Ignore the saved provider for this question and let OpenRouter choose. Your privacy setting still applies. |
 | `--service-tier TIER` | Request `default`, `flex`, `priority` (also `fast`), or `ultrafast`. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
-| `--zdr on\|off` | The same filter as `show`: `on` is `--privacy zdr` and `off` is `--privacy no-training`. Refused when it contradicts `--privacy`. |
-| `-Q`, `--quant`, `--quantization FORMAT` | Use only providers serving this precision, such as `fp8`. OpenRouter receives it as `provider.quantizations`, so a broad tag cannot reach another precision. |
-| `--session NAME` | Keep the conversation under this name for follow-ups. |
+| `--zdr on\|off` | `on` selects `--privacy zdr`. `off` selects `--privacy no-training` and still allows ZDR endpoints. Conflicting `--privacy` values are refused. In a `show` listing, `off` displays only endpoints outside the ZDR list. |
+| `-Q`, `--quant`, `--quantization FORMAT` | Choose one precision for a question or `show`. The choices are `int4`, `int8`, `fp4`, `mxfp4`, `nvfp4`, `fp6`, `fp8`, `mxfp8`, `fp16`, `bf16`, `fp32` and `unknown`. Case does not matter. OpenRouter receives the choice as `provider.quantizations`. |
+| `--session NAME` | Save or resume a conversation. Use 1 to 64 ASCII letters, digits, dots, underscores or hyphens (53 characters maximum for groups). The names `.` and `..` are reserved. Omit `-s` and `--role` on follow-ups. |
 | `-h`, `--help` | Show help. |
 | `-v`, `--version` | Show the version. |
 

@@ -301,6 +301,7 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     );
     check!(spaced.contains("Default: high."), "{spaced}");
     check!(spaced.contains("Default: zdr"), "{spaced}");
+    check!(spaced.contains("--role plain|review"), "{spaced}");
     check!(spaced.contains("Default: plain."), "{spaced}");
     check!(
         root.find("\nEXAMPLES\n") < root.find("\nQUESTION OPTIONS\n"),
@@ -311,14 +312,16 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     check!(!root.contains("--show-reasoning"), "{root}");
     check!(root.contains("\n  account COMMAND "), "{root}");
     check!(!root.contains("\n  account activity "), "{root}");
-    for (args, default) in [
+    for (args, expected) in [
         (&["spend", "--help"][..], "Default: all."),
+        (&["health", "--help"][..], "--privacy zdr|no-training"),
+        (&["health", "--help"][..], "1 to 120 seconds. Default: 15."),
         (&["show", "--help"][..], "Default: all precisions."),
         (&["account", "activity", "--help"][..], "Default: 30."),
         (&["auth", "set", "--help"][..], "Default: API key."),
     ] {
         let page = sandbox.run(args.iter().copied()).out;
-        check!(single_spaced(&page).contains(default), "{page}");
+        check!(single_spaced(&page).contains(expected), "{page}");
     }
     check!(!root.contains("HELP"), "{root}");
     check!(!root.contains("VERSION"), "{root}");

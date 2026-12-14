@@ -229,6 +229,31 @@ fn help_pages_match_the_captured_reference() {
 }
 
 #[test]
+fn help_lists_every_allowed_option_value() {
+    fn check_command(command: &Command) {
+        for option in &command.options {
+            if let Check::OneOf(values) | Check::OneOfAnyCase(values) = option.check {
+                let label = option.value_name.unwrap_or_default();
+                let text = format!("{label} {}", option.help);
+                for value in values {
+                    assert!(
+                        text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+                            .any(|word| word == *value),
+                        "{} {} help omits {value}",
+                        command.name,
+                        option.name()
+                    );
+                }
+            }
+        }
+        for child in &command.commands {
+            check_command(child);
+        }
+    }
+    check_command(&grammar());
+}
+
+#[test]
 fn help_lines_print_the_page_for_the_deepest_command() {
     let grammar = grammar();
     let style = detect_help_style();

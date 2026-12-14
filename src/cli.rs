@@ -166,6 +166,18 @@ pub enum Refusal {
     Grammar(String),
 }
 
+fn quantization_option(action: &str) -> Opt {
+    Opt::value(
+        "-Q,--quant,--quantization",
+        format!(
+            "{action} by precision (case-insensitive): {}. Default: all precisions.",
+            QUANTIZATIONS.join(", ")
+        ),
+    )
+    .check(Check::OneOfAnyCase(QUANTIZATIONS))
+    .value_name("FORMAT")
+}
+
 fn model_commands() -> Vec<Command> {
     let help = "OPTIONS";
     vec![
@@ -178,24 +190,32 @@ fn model_commands() -> Vec<Command> {
             Positional::new("model", "Model id, alias or name, optionally with :TAG").required(),
         )
         .option(
-            Opt::value("-p,--provider", "Filter by route tag or base provider.")
-                .repeatable()
-                .value_name("TAG"),
+            Opt::value(
+                "-p,--provider",
+                "Filter by route tag or base provider. Repeat to list several.",
+            )
+            .repeatable()
+            .value_name("TAG"),
         )
         .option(
             Opt::value(
                 "--privacy",
-                "Probe and eligibility policy. Defaults to configured privacy.",
+                "Override the configured probe policy. Only zdr requires zero data retention.",
             )
-            .check(Check::OneOf(&["zdr", "no-training"])),
+            .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
+            .value_name("zdr|no-training"),
         )
         .option(Opt::flag(
             "--probe",
-            "Send one potentially billable test to one explicit exact tag.",
+            "Send one billable test. Choose one exact tag with -p or MODEL:TAG.",
         ))
         .option(
-            Opt::value("--timeout", "Probe time limit in seconds. Default: 15.")
-                .check(Check::WholeNumber { min: 1, max: 120 }),
+            Opt::value(
+                "--timeout",
+                "Time limit for --probe only, 1 to 120 seconds. Default: 15.",
+            )
+            .check(Check::WholeNumber { min: 1, max: 120 })
+            .value_name("SECONDS"),
         )
         .option(Opt::flag("--json", "Print a versioned JSON report.")),
         Command::new("find", "List models matching words", help)
@@ -211,19 +231,12 @@ fn model_commands() -> Vec<Command> {
         .option(
             Opt::value(
                 "--zdr",
-                "Filter by zero data retention compatibility. Default: all endpoints.",
+                "Show endpoints on the ZDR list (on) or outside it (off). Default: all endpoints.",
             )
             .check(Check::OneOf(&["on", "off"]))
             .value_name("on|off"),
         )
-        .option(
-            Opt::value(
-                "-Q,--quant,--quantization",
-                "Filter by precision, e.g. fp8, fp4 or mxfp4. Default: all precisions.",
-            )
-            .check(Check::OneOfAnyCase(QUANTIZATIONS))
-            .value_name("FORMAT"),
-        ),
+        .option(quantization_option("Filter endpoints")),
         Command::new("save", "Save an alias for a model id", help)
             .positional(Positional::new("alias", "Alias to save").required())
             .positional(Positional::new("model_id", "Exact model id").required()),
@@ -254,7 +267,7 @@ fn model_commands() -> Vec<Command> {
 
 fn question_options() -> Vec<Opt> {
     let question = [
-        Opt::value("-q,--query", "Place the question anywhere among options.")
+        Opt::value("-q,--query", "Place the question anywhere among options. Use -q - for stdin.")
             .strict_value()
             .value_name("TEXT"),
         Opt::value(
@@ -264,42 +277,41 @@ fn question_options() -> Vec<Opt> {
         .value_name("MODEL[:TAG]"),
         Opt::value(
             "-g,--group",
-            "Ask a saved group. One billed call per member.",
+            "Ask a saved group. One billed call per member. Omit -m and -p.",
         )
         .value_name("NAME"),
-        Opt::value("-f,--file", "Attach a file or quoted pattern (repeatable).").repeatable(),
+        Opt::value("-f,--file", "Attach one file or quoted pattern. Repeat -f for more.").repeatable(),
         Opt::value(
             "--role",
-            format!("Use review for reviewer instructions. Default: {DEFAULT_ROLE}."),
+            format!("Ask as written (plain) or get a verdict and findings by severity (review). Default: {DEFAULT_ROLE}."),
         )
-        .check(Check::OneOf(&["review", DEFAULT_ROLE])),
-        Opt::value("-s,--system-prompt", "Extra system prompt text, or @FILE.").value_name("TEXT"),
+        .check(Check::OneOf(&["review", DEFAULT_ROLE]))
+        .value_name("plain|review"),
+        Opt::value("-s,--system-prompt", "Add system instructions from text or @FILE.").value_name("TEXT"),
     ];
     let routing = [
-        Opt::value("-e,--effort", format!("max, xhigh, high, medium, low, minimal, none. Default: {DEFAULT_EFFORT}."))
+        Opt::value("-e,--effort", format!("Reasoning effort: max, xhigh, high, medium, low, minimal, none. Default: {DEFAULT_EFFORT}."))
             .value_name("LEVEL"),
         Opt::flag("--hide-reasoning", "Hide reasoning text and summaries normally shown on stderr."),
-        Opt::value("--max-output-tokens", format!("Output tokens, including reasoning. Default: {DEFAULT_MAX_OUTPUT_TOKENS}."))
+        Opt::value("--max-output-tokens", format!("Output tokens, including reasoning. Default: {DEFAULT_MAX_OUTPUT_TOKENS}. Positive integer, capped at the model's limit."))
             .check(Check::WholeNumber { min: 1, max: i64::MAX })
             .value_name("N"),
-        Opt::value("-p,--provider", "Override the provider pin. Use a tag from show (repeatable).")
+        Opt::value("-p,--provider", "Override the saved provider. Repeat for more tags from show. Omit :TAG and --any-provider.")
             .repeatable()
             .value_name("TAG"),
-        Opt::flag("--preflight", "Check recent route health before sending a single question."),
-        Opt::flag("--preflight-strict", "Require healthy routes and successful metadata lookup with --preflight."),
+        Opt::flag("--preflight", "Check endpoint health before sending. Incompatible with -g and --service-tier."),
+        Opt::flag("--preflight-strict", "Requires --preflight. Stop if the lookup fails or no healthy route is available."),
         Opt::flag("--any-provider", "Skip the provider pin. Privacy rules still apply."),
-        Opt::value("--service-tier", "Request default, flex, priority (fast), or ultrafast.")
+        Opt::value("--service-tier", "Request default, flex, priority (also called fast) or ultrafast.")
             .check(Check::OneOf(&["default", "flex", "priority", "fast", "ultrafast"]))
             .value_name("TIER"),
-        Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention."))
+        Opt::value("--privacy", format!("Default: {DEFAULT_PRIVACY} (zero data retention). Use no-training to allow retention without training."))
             .check(Check::OneOf(&[DEFAULT_PRIVACY, "no-training"]))
-            .value_name("MODE"),
-        Opt::value("--zdr", "on is --privacy zdr; off is --privacy no-training.")
+            .value_name("zdr|no-training"),
+        Opt::value("--zdr", "Use on for --privacy zdr or off for --privacy no-training. Both allow ZDR endpoints.")
             .check(Check::OneOf(&["on", "off"]))
             .value_name("on|off"),
-        Opt::value("-Q,--quant,--quantization", "Use only providers serving this precision, e.g. fp8.")
-            .check(Check::OneOfAnyCase(QUANTIZATIONS))
-            .value_name("FORMAT"),
+        quantization_option("Select providers"),
     ];
     question
         .into_iter()
@@ -312,7 +324,7 @@ fn question_options() -> Vec<Opt> {
         .chain([
             Opt::value(
                 "--session",
-                "Save or resume a conversation. Omit for a one-off question.",
+                "Save or resume a conversation. Use 1 to 64 characters (53 max for groups) from A-Z, a-z, 0-9, dot, underscore and hyphen. Omit -s and --role on follow-ups.",
             )
             .value_name("NAME")
             .group("QUESTION OPTIONS"),
@@ -458,7 +470,7 @@ pub fn grammar() -> Command {
                 .option(
                     Opt::value(
                         "--since",
-                        format!("today, 7d, 30d or all. Default: {DEFAULT_SPEND_PERIOD}."),
+                        format!("Show spending for today (since midnight UTC), the last 7d or 30d, or all time. Default: {DEFAULT_SPEND_PERIOD}."),
                     )
                     .check(Check::OneOf(&["today", "7d", "30d", "all"]))
                     .value_name("PERIOD"),
