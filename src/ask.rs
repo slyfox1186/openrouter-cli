@@ -26,7 +26,7 @@ use crate::http::{
     Auth, GetOptions, Http, StreamHandler, StreamResult, TransferProgress, http_success,
 };
 use crate::lookup::{Choice, catalog_for, resolve_choice};
-use crate::models::{ModelInfo, check_provider_tag};
+use crate::models::{ModelInfo, checked_provider_tags};
 use crate::progress::{AnswerSpacing, StreamProgress};
 use crate::registry::load_providers;
 use crate::request::{
@@ -302,10 +302,10 @@ fn choose_providers(
         return Ok((vec![tag.clone()], ProviderSource::Model));
     }
     if !args.providers.is_empty() {
-        for tag in &args.providers {
-            check_provider_tag(tag)?;
-        }
-        return Ok((args.providers.clone(), ProviderSource::Option));
+        return Ok((
+            checked_provider_tags(&args.providers)?,
+            ProviderSource::Option,
+        ));
     }
     Ok(
         match load_providers(&config.state_dir)?.remove(&choice.model.id) {

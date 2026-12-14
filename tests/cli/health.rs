@@ -123,8 +123,24 @@ fn preflight_preserves_privacy_and_blocks_before_question_artifacts() {
     assert_eq!(fail_closed.code, 5);
     assert!(!fail_closed.err.contains("private upstream message"));
     assert_eq!(server.post_count(), 1);
-    let fail_open = sandbox.run(args);
+    let fail_open = sandbox.run([
+        "-m",
+        ALPHA,
+        "-p",
+        "vendor",
+        "-p",
+        "vendor",
+        "--preflight",
+        "question",
+    ]);
     assert_eq!(fail_open.code, 0, "{}", fail_open.err);
+    assert!(
+        fail_open
+            .err
+            .contains("requested providers vendor (from -p)"),
+        "{}",
+        fail_open.err
+    );
     assert_eq!(server.last_post()["provider"]["only"], json!(["vendor"]));
     assert_eq!(server.post_count(), 2);
 }

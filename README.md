@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.27](https://img.shields.io/badge/version-0.1.27-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
+[![Version 0.1.28](https://img.shields.io/badge/version-0.1.28-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
 
 [What it does](#what-it-does) · [Install](#install) · [Sign in](#sign-in) · [First question](#ask-your-first-question) · [Costs](#what-costs-money) · [Privacy](#privacy-and-safety) · [AI assistants](#using-it-with-claude-code-or-codex) · [Problems](#when-something-goes-wrong) · [Reference](#reference)
 
@@ -78,7 +78,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.27`.
+You should see `openrouter-cli 0.1.28`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -214,6 +214,8 @@ Those blank lines are only for reading. The answer and the `openrouter-cli:` lin
 ## Everyday recipes
 
 **Put the question anywhere among the options** with `-q "text"`, `--query "text"` or `--query="text"`. You can still give the question without a flag. Supply it only once. Use `-q -` to read from standard input.
+
+For options that take a value, use `--model NAME`, `--model=NAME` or `-m NAME`. From 0.1.28, `-m=NAME` and assignments to flags such as `--refresh=false` are errors. Omit a flag to leave it off. Everything after a standalone `--` is literal, even after a subcommand.
 
 ```bash
 openrouter-cli -q "What is fp8?" -m reviewer

@@ -174,6 +174,41 @@ pub fn display_metadata(text: &str) -> String {
         .collect()
 }
 
+pub(crate) fn render_table<const COLUMNS: usize>(rows: &[[String; COLUMNS]]) -> String {
+    const COLUMN_GAP: usize = 2;
+    let mut widths = [0; COLUMNS];
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            // Each control becomes one space, so sanitizing preserves the character count.
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+
+    let mut table = String::new();
+    for row in rows {
+        for (cell, width) in row.iter().zip(&widths) {
+            let text = display_metadata(cell);
+            table.push_str(&text);
+            let padding = width - text.chars().count() + COLUMN_GAP;
+            table.extend(std::iter::repeat_n(' ', padding));
+        }
+        table.truncate(table.trim_end_matches(' ').len());
+        table.push('\n');
+    }
+    table
+}
+
+pub(crate) fn render_fields(fields: &[(&str, String)]) -> String {
+    const LABEL_WIDTH: usize = 20;
+    fields
+        .iter()
+        .map(|(label, value)| {
+            let label = format!("{label}:");
+            format!("{label:<LABEL_WIDTH$}{}\n", display_metadata(value))
+        })
+        .collect()
+}
+
 /// `display_metadata` for bytes that may not be UTF-8: each invalid byte becomes a space.
 #[must_use]
 pub fn display_metadata_bytes(bytes: &[u8]) -> String {

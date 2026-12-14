@@ -473,7 +473,7 @@ fn format_keys_aligns_columns_by_the_widest_cell() {
 }
 
 #[test]
-fn activity_tables_are_terminal_safe_and_aligned_by_raw_cell_width() {
+fn activity_tables_are_terminal_safe_and_aligned_by_displayed_text() {
     let rows = [
         ActivityRow {
             date: "2026-11-08".to_owned(),
@@ -487,7 +487,7 @@ fn activity_tables_are_terminal_safe_and_aligned_by_raw_cell_width() {
         },
         ActivityRow {
             date: "2026-11-07".to_owned(),
-            model: "mod".to_owned(),
+            model: "mo\u{9b}el".to_owned(),
             provider: "Prov".to_owned(),
             requests: 1,
             prompt_tokens: 2,
@@ -502,7 +502,7 @@ fn activity_tables_are_terminal_safe_and_aligned_by_raw_cell_width() {
          2026-11-09, is not included)\n\
          DATE        MODEL  PROVIDER  REQUESTS   PROMPT  COMPLETION  REASONING  COST\n\
          2026-11-08  m [1m  P         1,234,567  5       6           7          $0.5000\n\
-         2026-11-07  mod    Prov      1          2       3           4          $0.00001\n\
+         2026-11-07  mo el  Prov      1          2       3           4          $0.00001\n\
          Total: 1,234,568 requests; 7 prompt, 9 completion and 11 reasoning tokens; $0.5000\n"
     );
 }
@@ -780,6 +780,7 @@ fn with_commas_groups_thousands_and_keeps_the_sign() {
         (1_000, "1,000"),
         (1_234_567, "1,234,567"),
         (-1_234, "-1,234"),
+        (-1_234_567, "-1,234,567"),
         (-123, "-123"),
         (i64::MIN, "-9,223,372,036,854,775,808"),
     ] {

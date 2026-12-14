@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Offline installer regressions; all mutations remain inside the disposable directory.
 set -uo pipefail
-if [[ "${1:-}" != --isolated ]]; then
-    TEST_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/orcli install's tests.XXXXXX")" || exit 1
-    trap 'rm -rf -- "$TEST_SCRATCH"' EXIT
-    env HOME="$TEST_SCRATCH/home" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" bash "$0" --isolated "$TEST_SCRATCH"
-    exit "$?"
-fi
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/orcli install's tests.XXXXXX")" || exit 1
+readonly SCRATCH
+trap 'rm -rf -- "$SCRATCH"' EXIT
+# Under sudo the installer otherwise defaults to the system directory even without --global.
+unset SUDO_UID
+RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+HOME="$SCRATCH/home"
+export HOME RUSTUP_HOME
 SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 1
-source "$SOURCE_ROOT/build.sh"
-SCRATCH="$2"
+source "$SOURCE_ROOT/build.sh" || exit 1
 ROOT="$SCRATCH/project"
 mkdir -p "$ROOT/skills/openrouter-cli" "$HOME" || exit 1
 printf 'skill\n' > "$ROOT/skills/openrouter-cli/SKILL.md"
@@ -101,7 +102,8 @@ check 'manifest version read' test "$(manifest_version)" = 9.8.7
 printf '[package]\nname = "openrouter-cli"\n' > "$ROOT/Cargo.toml"
 check 'missing manifest version rejected' reject manifest_version
 
-parse_options
+parse_options || exit 1
+[[ "$BIN_DIR" == "$HOME/.local/bin" ]] || { fail "default install escaped the test home"; exit 1; }
 check 'default binary directory is missing before install' test ! -e "$HOME/.local/bin"
 check 'first binary install creates the default directory' run_install
 check 'binary installed at the default path' cmp -s -- "$BINARY" "$HOME/.local/bin/openrouter-cli"
@@ -142,22 +144,28 @@ check 'unsafe receipt refused' reject install_binary
 rm -- "$BIN_DIR/.openrouter-cli.sha256"
 
 global_install_round_trip() (
+    local -a sudo_actions=()
     cp -- "$SOURCE_ROOT/build.sh" "$ROOT/build.sh" || return 1
     SCRIPT="$ROOT/build.sh"
     sudo() {
-        [[ "$1" == -- && "$2" == /bin/bash && "$3" == -c && "$8" == /usr/local/bin ]] || return 1
-        /bin/bash -c "$4" "$5" "$6" "$7" "$SCRATCH/global/bin" "$9" "${10}" "${11}"
+        [[ "$EUID" != 0 && "$1" == -- && "$2" == /bin/bash && "$3" == -c &&
+            "$8" == "$SCRATCH/global/bin" ]] || return 1
+        sudo_actions+=("${11}")
+        shift
+        "$@"
     }
+    # Root skips sudo. Redirect both actions before the installer chooses either path.
     parse_options --global &&
-        run_install &&
+        BIN_DIR="$SCRATCH/global/bin" run_install &&
         cmp -s -- "$BINARY" "$SCRATCH/global/bin/openrouter-cli" &&
         test -f "$SCRATCH/global/bin/.openrouter-cli.sha256" &&
         parse_options --global --uninstall --no-skill &&
-        uninstall &&
+        BIN_DIR="$SCRATCH/global/bin" uninstall &&
         test ! -e "$SCRATCH/global/bin/openrouter-cli" &&
-        test ! -e "$SCRATCH/global/bin/.openrouter-cli.sha256"
+        test ! -e "$SCRATCH/global/bin/.openrouter-cli.sha256" &&
+        [[ "$EUID" == 0 || "${sudo_actions[*]}" == "install_binary uninstall_binary" ]]
 )
-check 'global binary and receipt install and uninstall through sudo' global_install_round_trip
+check 'global binary and receipt install and uninstall in scratch' global_install_round_trip
 
 FORCE=0
 check 'optional skills install' install_skill

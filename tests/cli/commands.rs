@@ -99,6 +99,16 @@ fn command_line_grammar() {
     sandbox.store_api_key();
 
     check_eq!(sandbox.run(["models"]).code, EXIT_USAGE);
+    check_eq!(sandbox.run(["list", "--", "--version"]).code, EXIT_USAGE);
+    check_eq!(
+        sandbox.run(["group", "list", "--", "--help"]).code,
+        EXIT_USAGE
+    );
+    check_eq!(
+        sandbox.run(["find", "--refresh=false", "beta"]).code,
+        EXIT_USAGE
+    );
+    check_eq!(sandbox.run(["-m=beta", "question"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(["account"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(["auth"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(["auth", "login"]).code, EXIT_USAGE);

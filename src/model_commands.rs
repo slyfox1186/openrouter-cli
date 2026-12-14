@@ -7,9 +7,9 @@ use crate::error::{Exit, Result, fail};
 use crate::http::{Auth, GetOptions, Http};
 use crate::lookup::{catalog_for, endpoint_path, resolve_or_report};
 use crate::models::{
-    Resolution, check_provider_tag, filter_endpoints_by_zdr, format_candidates, format_endpoints,
-    format_model, load_aliases, normalize_alias, parse_endpoints, remove_alias, resolve,
-    save_alias, search,
+    Resolution, checked_provider_tags, filter_endpoints_by_zdr, format_candidates,
+    format_endpoints, format_model, load_aliases, normalize_alias, parse_endpoints, remove_alias,
+    resolve, save_alias, search,
 };
 use crate::registry::{load_groups, load_providers, remove_provider, save_provider};
 use crate::term::{display_metadata, out};
@@ -173,13 +173,7 @@ pub fn list(config: &Config) -> Result<()> {
 
 /// pin MODEL TAG...: saved for every later question to that model, replacing earlier tags.
 pub fn pin(config: &Config, http: &Http<'_>, name: &str, tags: &[String]) -> Result<()> {
-    let mut unique: Vec<String> = Vec::new();
-    for tag in tags {
-        check_provider_tag(tag)?;
-        if !unique.contains(tag) {
-            unique.push(tag.clone());
-        }
-    }
+    let unique = checked_provider_tags(tags)?;
     let catalog = catalog_for(config, http, false)?;
     let model = resolve_or_report(config, &catalog, name)?;
     let replaced = save_provider(&config.state_dir, &model.id, &unique)?;

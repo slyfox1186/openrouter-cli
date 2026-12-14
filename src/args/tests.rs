@@ -24,6 +24,7 @@ fn grammar() -> Command {
         .command(
             Command::new("run", "Run a target", "OPTIONS")
                 .option(Opt::flag("--dry", "Dry run"))
+                .option(Opt::value("--mode", "Mode").check(Check::OneOf(MODES)))
                 .positional(Positional::new("target", "Target").required()),
         )
         .command(
@@ -143,8 +144,11 @@ fn inline_and_attached_values() {
     with_run(&["-m", "VALUE", "q"], |matches| {
         assert_eq!(matches.value("model"), "VALUE")
     });
-    // A short name keeps everything after the letter, an equals sign included.
-    with_run(&["-m=VALUE", "q"], |matches| {
+    assert_eq!(
+        refusal(&["-m=VALUE", "q"]),
+        "use -m followed by a space and a value"
+    );
+    with_run(&["-m", "=VALUE", "q"], |matches| {
         assert_eq!(matches.value("model"), "=VALUE")
     });
     // An empty inline value falls through to the next argument.
@@ -156,36 +160,21 @@ fn inline_and_attached_values() {
 }
 
 #[test]
-fn flags_accept_written_values() {
+fn flags_reject_assignments() {
     with_run(&["--verbose"], |matches| assert!(matches.flag("verbose")));
-    with_run(&["--verbose=true"], |matches| {
-        assert!(matches.flag("verbose"))
-    });
-    with_run(&["--verbose=false"], |matches| {
-        assert!(!matches.flag("verbose"));
-        assert_eq!(matches.given_count("verbose"), 1);
-    });
-    with_run(&["--verbose=YES"], |matches| {
-        assert!(matches.flag("verbose"))
-    });
-    with_run(&["--verbose=off"], |matches| {
-        assert!(!matches.flag("verbose"))
-    });
-    with_run(&["--verbose=3"], |matches| assert!(matches.flag("verbose")));
-    with_run(&["--verbose=0"], |matches| {
-        assert!(!matches.flag("verbose"))
-    });
-    with_run(&["--verbose=-1"], |matches| {
-        assert!(!matches.flag("verbose"))
-    });
-    with_run(&[], |matches| {
-        assert!(!matches.flag("verbose"));
-        assert_eq!(matches.given_count("verbose"), 0);
-    });
-    assert_eq!(
-        refusal(&["--verbose=maybe"]),
-        "Could not convert: --verbose = maybe"
-    );
+    with_run(&[], |matches| assert!(!matches.flag("verbose")));
+    for arg in [
+        "--verbose=true",
+        "--verbose=false",
+        "--verbose=",
+        "--verbose=3",
+        "-x=0",
+        "-x=",
+    ] {
+        assert_eq!(refusal(&[arg]), "--verbose takes no value");
+    }
+    assert_eq!(refusal(&["--help=false"]), "--help takes no value");
+    assert_eq!(refusal(&["-v=1"]), "--version takes no value");
 }
 
 #[test]
@@ -349,13 +338,13 @@ fn value_errors_come_before_missing_positionals_and_those_before_extra_arguments
         "--mode: bad not in {fast,slow}"
     );
     assert_eq!(
-        refusal(&["run", "--dry=maybe"]),
-        "Could not convert: --dry = maybe"
+        refusal(&["run", "--mode=invalid"]),
+        "--mode: invalid not in {fast,slow}"
     );
     assert_eq!(refusal(&["run", "--bogus"]), "target is required");
     // The root's options are checked before the command's.
     assert_eq!(
-        refusal(&["--mode", "bad", "run", "--dry=maybe"]),
+        refusal(&["--mode", "bad", "run", "--mode=invalid"]),
         "--mode: bad not in {fast,slow}"
     );
 }
@@ -425,16 +414,17 @@ fn double_dash_ends_options() {
     with_run(&["run", "--", "-t"], |matches| {
         assert_eq!(matches.leaf().value("target"), "-t")
     });
-    // A command with every positional filled hands what follows back to its parent, which
-    // reads it as usual.
+    // The parent receives literal arguments when the child has filled its slots.
     with_run(&["pair", "a", "b", "--", "q"], |matches| {
         assert_eq!(matches.leaf().value("second"), "b");
         assert_eq!(matches.value("query"), "q");
     });
-    assert_eq!(
-        refusal(&["pair", "a", "b", "--", "--bogus"]),
-        "tool: The following argument was not expected: --bogus"
-    );
+    for literal in ["--bogus", "-x", "--help", "--version", "--"] {
+        with_run(&["pair", "a", "b", "--", literal], |matches| {
+            assert_eq!(matches.value("query"), literal);
+            assert!(!matches.flag("verbose"));
+        });
+    }
     assert_eq!(
         refusal(&["tag", "n", "t1", "--", "t2", "t3"]),
         "tool: The following argument was not expected: t3"
@@ -489,7 +479,7 @@ fn help_wins_over_every_later_error() {
     assert_eq!(help_path(&["group", "-h"]), "tool group");
     assert_eq!(help_path(&["run", "-h"]), "tool run");
     assert_eq!(
-        help_path(&["run", "t", "extra", "--dry=maybe", "--help"]),
+        help_path(&["run", "t", "extra", "--mode=invalid", "--help"]),
         "tool run"
     );
     // An error found while reading the arguments comes first.

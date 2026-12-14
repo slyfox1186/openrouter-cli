@@ -375,11 +375,13 @@ impl<'a> Matches<'a> {
         args: &mut VecDeque<String>,
     ) -> Result<(), UsageError> {
         let option = &self.command.options[index];
-        let inline = inline.filter(|value| option.strict_value || !value.is_empty());
         let value = match (option.takes_value, inline) {
-            (_, Some(value)) => value.to_owned(),
+            (false, Some(_)) => {
+                return Err(UsageError(format!("{} takes no value", option.name())));
+            }
             (false, None) => "true".to_owned(),
-            (true, None) => args.pop_front().ok_or_else(|| {
+            (true, Some(value)) if option.strict_value || !value.is_empty() => value.to_owned(),
+            (true, _) => args.pop_front().ok_or_else(|| {
                 UsageError(format!(
                     "{}: 1 required {} missing",
                     option.name(),
@@ -423,6 +425,8 @@ impl<'a> Matches<'a> {
                             let path = format!("{} {}", matches.path, child.name);
                             let parsed = Self::parse(child, path, args, false)?;
                             matches.child = Some(Box::new(parsed));
+                            // A child only returns unconsumed tokens after `--`.
+                            positional_only = true;
                         }
                         _ => matches.take_positional(token),
                     }
@@ -448,7 +452,9 @@ impl<'a> Matches<'a> {
                     match found {
                         Some(index) if command.options[index].takes_value => {
                             let attached = (!rest.is_empty()).then_some(rest);
-                            if command.options[index].strict_value && attached.is_some() {
+                            if rest.starts_with('=')
+                                || (command.options[index].strict_value && attached.is_some())
+                            {
                                 return Err(UsageError(format!(
                                     "use -{name} followed by a space and a value"
                                 )));
@@ -456,7 +462,7 @@ impl<'a> Matches<'a> {
                             matches.take_option(index, attached, args)?;
                         }
                         Some(index) => {
-                            matches.options[index].push("true".to_owned());
+                            matches.take_option(index, rest.strip_prefix('='), args)?;
                             if !rest.is_empty() {
                                 args.push_front(format!("-{rest}"));
                             }
@@ -505,11 +511,7 @@ impl<'a> Matches<'a> {
             }
             let name = option.name();
             if !option.takes_value {
-                let last = values.last().map(String::as_str).unwrap_or_default();
-                let Some(on) = flag_value(last) else {
-                    return Err(UsageError(format!("Could not convert: {name} = {last}")));
-                };
-                *values = vec![on.to_string()];
+                values.truncate(1);
                 continue;
             }
             if !option.repeatable && values.len() > 1 {
@@ -606,15 +608,6 @@ impl<'a> Matches<'a> {
         self.option_values(name)
             .last()
             .is_some_and(|value| value == "true")
-    }
-}
-
-/// The words a flag written as `--flag=WORD` accepts; a whole number counts as its sign.
-fn flag_value(text: &str) -> Option<bool> {
-    match text.to_ascii_lowercase().as_str() {
-        "true" | "on" | "yes" | "enable" | "t" | "y" | "+" => Some(true),
-        "false" | "off" | "no" | "disable" | "f" | "n" | "-" => Some(false),
-        number => number.parse::<i64>().ok().map(|count| count > 0),
     }
 }
 

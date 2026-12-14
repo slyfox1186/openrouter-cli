@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::error::{Error, Exit, Result};
-use crate::term::{display_metadata, sanitize_for_display};
+use crate::term::{display_metadata, render_fields, render_table, sanitize_for_display};
 use crate::time::{format_date, parse_date};
 
 const KEY_PATH: &str = "/key";
@@ -35,8 +35,6 @@ const SECOND_OFFSET: usize = 17;
 const MAX_HOUR: u8 = 23;
 const MAX_MINUTE: u8 = 59;
 const MAX_SECOND: u8 = 59;
-const COLUMN_GAP: usize = 2;
-const LABEL_WIDTH: usize = 20;
 const MAX_REASON_BYTES: usize = 400;
 const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
 
@@ -379,7 +377,7 @@ fn general_text(amount: f64) -> String {
     )
 }
 
-fn has_nonzero_digit(text: &str) -> bool {
+pub(crate) fn has_nonzero_digit(text: &str) -> bool {
     text.bytes().any(|byte| (b'1'..=b'9').contains(&byte))
 }
 
@@ -407,45 +405,6 @@ fn date_part(stamp: Option<&String>) -> String {
         || NOT_AVAILABLE.to_owned(),
         |stamp| stamp[..stamp.floor_char_boundary(DATE_LENGTH)].to_owned(),
     )
-}
-
-/// Left-aligned columns sized to their widest cell in bytes; the first row is the header.
-fn render_table(rows: &[Vec<String>]) -> String {
-    let mut widths: Vec<usize> = Vec::new();
-    for row in rows {
-        if widths.len() < row.len() {
-            widths.resize(row.len(), 0);
-        }
-        for (cell, width) in row.iter().zip(widths.iter_mut()) {
-            *width = (*width).max(cell.len());
-        }
-    }
-    let mut table = String::new();
-    for row in rows {
-        let mut line = String::new();
-        for (cell, width) in row.iter().zip(&widths) {
-            let end = line.len() + cell.len().max(width + COLUMN_GAP);
-            line.push_str(&display_metadata(cell));
-            while line.len() < end {
-                line.push(' ');
-            }
-        }
-        table.push_str(line.trim_end_matches(' '));
-        table.push('\n');
-    }
-    table
-}
-
-fn render_fields(fields: &[(&str, String)]) -> String {
-    fields
-        .iter()
-        .fold(String::new(), |mut text, (label, value)| {
-            let label = format!("{label}:");
-            text.push_str(&format!("{label:<LABEL_WIDTH$}"));
-            text.push_str(&display_metadata(value));
-            text.push('\n');
-            text
-        })
 }
 
 // -------------------------------------------------------------------------------------------
@@ -600,8 +559,8 @@ fn newest_then_costliest(left: &ActivityRow, right: &ActivityRow) -> Ordering {
         .then_with(|| (&left.model, &left.provider).cmp(&(&right.model, &right.provider)))
 }
 
-fn activity_cells(row: &ActivityRow) -> Vec<String> {
-    vec![
+fn activity_cells(row: &ActivityRow) -> [String; 8] {
+    [
         row.date.clone(),
         row.model.clone(),
         row.provider.clone(),
@@ -698,9 +657,9 @@ pub fn format_keys(keys: &[KeyEntry]) -> String {
         "LIMIT",
         "REMAINING",
     ];
-    let mut rows = vec![header.map(str::to_owned).to_vec()];
+    let mut rows = vec![header.map(str::to_owned)];
     rows.extend(keys.iter().map(|key| {
-        vec![
+        [
             key.name.clone(),
             key.label.clone(),
             if key.disabled { "disabled" } else { "enabled" }.to_owned(),
@@ -810,7 +769,7 @@ pub fn format_activity(rows: &[ActivityRow], days: i32, today_utc: &str) -> Stri
             "REASONING",
             "COST",
         ];
-        let mut table = vec![header.map(str::to_owned).to_vec()];
+        let mut table = vec![header.map(str::to_owned)];
         for row in &summary {
             table.push(activity_cells(row));
             add_into(&mut total, row);

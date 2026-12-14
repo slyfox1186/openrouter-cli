@@ -459,6 +459,17 @@ fn format_candidates_aligns_columns_to_the_widest_cell() {
 }
 
 #[test]
+fn candidate_names_use_one_column_per_accented_letter_or_replaced_control() {
+    let mut model = priced("0.000002");
+    model.name = "Café\u{9b}Pro".to_owned();
+    assert_eq!(
+        format_candidates(&[model]),
+        "ID           NAME      CONTEXT  MAX OUTPUT  INPUT    OUTPUT\n\
+         acme/priced  Café Pro  0        n/a         $2.00/M  n/a\n"
+    );
+}
+
+#[test]
 fn format_model_shows_limits_reasoning_and_catalog_prices() {
     let argon = model_named(&test_catalog(), "google/gemini-4-argon");
     let text = format_model(&argon, "2026-11-09T00:00:00Z", DEFAULT_BUDGET, &[]);
@@ -968,14 +979,4 @@ fn format_model_shows_the_saved_provider_or_none() {
         format_model(&argon, "t", 1000, &tags)
             .contains("Saved provider:     google-vertex, google-ai-studio\n")
     );
-}
-
-#[test]
-fn with_commas_groups_thousands_and_keeps_the_sign() {
-    assert_eq!(with_commas(0), "0");
-    assert_eq!(with_commas(999), "999");
-    assert_eq!(with_commas(1_000), "1,000");
-    assert_eq!(with_commas(-1_234_567), "-1,234,567");
-    assert_eq!(with_commas(-123), "-123");
-    assert_eq!(with_commas(i64::MIN), "-9,223,372,036,854,775,808");
 }

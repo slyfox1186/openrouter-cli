@@ -13,12 +13,12 @@ use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::account::{parse_json, parse_json_as};
+use crate::account::{has_nonzero_digit, parse_json, parse_json_as, with_commas};
 use crate::error::{Error, Exit, Result, fail};
 use crate::fsutil::{
     FileLock, atomic_write, ensure_private_dir, file_present, lock_state_file, read_private_file,
 };
-use crate::term::display_metadata;
+use crate::term::{display_metadata, render_fields, render_table};
 use crate::time::{parse_iso_utc, unix_now, utc_now_iso};
 
 const CATALOG_FILE_NAME: &str = "catalog.json";
@@ -43,9 +43,6 @@ const PER_MILLION_SHIFT: usize = 6;
 const PER_REQUEST_SHIFT: usize = 0;
 const MAX_PRICE_DECIMALS: usize = 4;
 const MIN_PRICE_DECIMALS: usize = 2;
-const DIGITS_PER_GROUP: usize = 3;
-const COLUMN_GAP: usize = 2;
-const LABEL_WIDTH: usize = 20;
 
 /// How a model lets a request choose its reasoning effort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -614,19 +611,6 @@ fn concrete_resolution(model: &ModelInfo, catalog: &[ModelInfo]) -> Resolution {
 // Display.
 // ---------------------------------------------------------------------------------------------
 
-fn with_commas(value: i64) -> String {
-    let digits = value.to_string();
-    let sign = usize::from(digits.starts_with('-'));
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / DIGITS_PER_GROUP);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > sign && (digits.len() - index).is_multiple_of(DIGITS_PER_GROUP) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
-}
-
 fn optional_count(count: Option<i64>) -> String {
     count.map_or_else(|| NOT_AVAILABLE.to_owned(), with_commas)
 }
@@ -690,10 +674,6 @@ fn scale_decimal(text: &str, shift: usize) -> Option<String> {
     Some(format!("{integer}.{fractional}"))
 }
 
-fn has_nonzero_digit(text: &str) -> bool {
-    text.bytes().any(|byte| (b'1'..=b'9').contains(&byte))
-}
-
 fn price_text(price: Option<&str>, shift: usize, unit: &str) -> String {
     let Some(price) = price else {
         return NOT_AVAILABLE.to_owned();
@@ -716,32 +696,6 @@ fn per_million(price: Option<&String>) -> String {
 
 fn per_request(price: Option<&String>) -> String {
     price_text(price.map(String::as_str), PER_REQUEST_SHIFT, " per request")
-}
-
-/// Cells are padded by their byte length before control characters are neutralized, so a
-/// column lines up the same whatever the cell held.
-fn render_row<const COLUMNS: usize>(row: &[String; COLUMNS], widths: &[usize; COLUMNS]) -> String {
-    let mut line = String::new();
-    for (cell, width) in row.iter().zip(widths) {
-        let end = line.len() + cell.len().max(width + COLUMN_GAP);
-        line.push_str(&display_metadata(cell));
-        let padding = end.saturating_sub(line.len());
-        line.extend(std::iter::repeat_n(' ', padding));
-    }
-    line.truncate(line.trim_end_matches(' ').len());
-    line.push('\n');
-    line
-}
-
-/// Left-aligned columns sized to their widest cell; the first row is the header.
-pub(crate) fn render_table<const COLUMNS: usize>(rows: &[[String; COLUMNS]]) -> String {
-    let mut widths = [0_usize; COLUMNS];
-    for row in rows {
-        for (width, cell) in widths.iter_mut().zip(row) {
-            *width = (*width).max(cell.len());
-        }
-    }
-    rows.iter().map(|row| render_row(row, &widths)).collect()
 }
 
 fn header<const COLUMNS: usize>(names: [&str; COLUMNS]) -> [String; COLUMNS] {
@@ -809,19 +763,6 @@ fn describe_reasoning(model: &ModelInfo) -> String {
         text += &format!("; default {effort}");
     }
     text
-}
-
-fn render_fields(fields: &[(&str, String)]) -> String {
-    fields
-        .iter()
-        .map(|(label, value)| {
-            format!(
-                "{:<LABEL_WIDTH$}{}\n",
-                format!("{label}:"),
-                display_metadata(value)
-            )
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1087,6 +1028,18 @@ pub fn check_provider_tag(tag: &str) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Keep the first occurrence of each exact tag in the order the caller requested.
+pub(crate) fn checked_provider_tags(tags: &[String]) -> Result<Vec<String>> {
+    let mut unique = Vec::new();
+    for tag in tags {
+        check_provider_tag(tag)?;
+        if !unique.contains(tag) {
+            unique.push(tag.clone());
+        }
+    }
+    Ok(unique)
 }
 
 /// Splits a `-m` value at its last colon unless the whole value is an exact catalog id (so

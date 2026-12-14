@@ -288,6 +288,13 @@ fn provider_slugs_are_forwarded_unchanged_as_provider_only_without_an_endpoints_
         at(at(&server.last_post(), "provider"), "only").to_string(),
         r#"["mockcloud/fp8","Other-Cloud"]"#
     );
+    check!(
+        result
+            .err
+            .contains("requested providers mockcloud/fp8,Other-Cloud (from -p)"),
+        "{}",
+        result.err
+    );
     for request in server.requests() {
         check!(!request.path.ends_with("/endpoints"), "{}", request.path);
     }

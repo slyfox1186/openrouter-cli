@@ -161,6 +161,18 @@ fn usage_cases() -> Vec<UsageCase> {
 }
 
 fn expected_result(case: &UsageCase) -> Result<CommandLine, Refusal> {
+    // The captured version accepted assignments to flags and kept '=' in short values.
+    match case.args.as_str() {
+        "show m -Q=zz" => {
+            return Err(Refusal::Syntax(
+                "use -Q followed by a space and a value".into(),
+            ));
+        }
+        "find --refresh=maybe x" | "find --refresh=false" | "find --refresh=3" => {
+            return Err(Refusal::Syntax("--refresh takes no value".into()));
+        }
+        _ => {}
+    }
     // Two mistakes on one line: a missing model and a bad --zdr value. Either report is
     // correct; values are checked before required arguments, so --zdr is named.
     if case.args == "show -Q zz --zdr bad" {

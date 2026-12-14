@@ -13,9 +13,8 @@ use crate::http::{Http, http_success};
 use crate::lookup::{catalog_for, endpoint_path, resolve_choice};
 use crate::models::{
     Endpoint, ModelInfo, Percentiles, check_provider_tag, mark_endpoints_by_zdr, read_endpoints,
-    render_table,
 };
-use crate::term::{diagnostic, display_metadata, out, out_line};
+use crate::term::{diagnostic, display_metadata, out, out_line, render_table};
 use crate::time::utc_now_iso;
 use crate::types::Privacy;
 
