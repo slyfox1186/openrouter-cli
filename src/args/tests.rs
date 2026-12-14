@@ -533,12 +533,12 @@ fn version_comes_after_help() {
 #[test]
 fn option_name_prefers_the_first_long_name() {
     assert_eq!(
-        Opt::value("-q,--quant,--quantization", "").name(),
+        Opt::value("-Q,--quant,--quantization", "").name(),
         "--quant"
     );
     assert_eq!(Opt::flag("-a", "").name(), "-a");
-    let option = Opt::value("-q,--quant,--quantization", "");
-    assert_eq!(option.short, Some('q'));
+    let option = Opt::value("-Q,--quant,--quantization", "");
+    assert_eq!(option.short, Some('Q'));
     assert_eq!(option.long, ["quant", "quantization"]);
     with_run(&["--kind", "alpha", "--model", "m", "q"], |matches| {
         assert_eq!(matches.value("missing"), "");

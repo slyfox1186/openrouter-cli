@@ -215,8 +215,7 @@ fn listed_commands(command: &Command) -> impl DoubleEndedIterator<Item = &Comman
 }
 
 /// The command path, then [OPTIONS] and positional placeholders. A positional is bracketed
-/// only through its display text, since the question's own QUERY is optional to the parser
-/// but required to ask.
+/// only through its display text.
 fn command_cell(command: &Command, path: &str, color: bool) -> Line {
     let mut cell = Line::new(color).add(path, Tone::Literal);
     if has_options(command) {

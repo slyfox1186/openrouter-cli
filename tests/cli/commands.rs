@@ -123,6 +123,9 @@ fn command_line_grammar() {
     check_eq!(sandbox.run(["--any-provider", "list"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(["-p", "mockcloud", "status"]).code, EXIT_USAGE);
     check_eq!(sandbox.run(NO_ARGS).code, EXIT_USAGE);
+    let old_quant = sandbox.run(["-m", ALPHA, "-q", "fp8", "question"]);
+    check_eq!(old_quant.code, EXIT_USAGE, "{}", old_quant.err);
+    check!(old_quant.err.contains("-Q"), "{}", old_quant.err);
     check_eq!(server.post_count(), 0);
 
     let literal = sandbox.run(["-m", ALPHA, "--", "models"]);
@@ -145,7 +148,7 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     let pages: [(&[&str], &str); 33] = [
         (
             &[],
-            "  openrouter-cli [OPTIONS] QUERY\n  openrouter-cli COMMAND\n",
+            "  openrouter-cli [OPTIONS] [QUERY]\n  openrouter-cli COMMAND\n",
         ),
         (&["health"], "  openrouter-cli health [OPTIONS] MODEL\n"),
         (
@@ -254,6 +257,11 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         "{root}"
     );
     let spaced = single_spaced(&root);
+    check!(spaced.contains("-q, --query TEXT"), "{spaced}");
+    check!(
+        spaced.contains("-Q, --quant, --quantization FORMAT"),
+        "{spaced}"
+    );
     check!(
         spaced.contains("Add :TAG to select one provider."),
         "{spaced}"
@@ -268,8 +276,9 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
     );
     check!(!root.contains("expect-model-id"), "{root}");
     for example in [
-        r#"openrouter-cli -m openai/gpt-4o "What is FP8?""#,
-        "openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on",
+        r#"openrouter-cli -m openai/gpt-4o "What is fp8?""#,
+        r#"openrouter-cli -q "Why fp8?" -m qwen/qwen3-32b -Q fp8"#,
+        "openrouter-cli show qwen/qwen3-32b -Q fp8 --zdr on",
         "openrouter-cli show qwen/qwen3-32b --zdr off",
     ] {
         check!(root.contains(&format!("\n    {example}\n")), "{example}");
@@ -281,7 +290,9 @@ fn help_is_shown_for_short_and_long_help_on_every_command() {
         }
     }
     check!(
-        spaced.contains("Use -- before a question that starts with - or matches a command name."),
+        spaced.contains(
+            "Use -q or -- before a question that starts with - or matches a command name."
+        ),
         "{spaced}"
     );
     check!(

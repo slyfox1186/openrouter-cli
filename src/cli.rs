@@ -37,6 +37,7 @@ const QUESTION_INPUTS: &[&str] = &[
     "expect-model-id",
     "session",
     "query",
+    "question",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -203,7 +204,7 @@ fn model_commands() -> Vec<Command> {
         Command::new(
             "show",
             "Model prices, limits, efforts and providers. Filter by zero data retention with \
-             --zdr on or --zdr off, and by precision with -q or --quant.",
+             --zdr on or --zdr off, and by precision with -Q or --quant.",
             help,
         )
         .positional(Positional::new("model", "Alias, id or name").required())
@@ -217,7 +218,7 @@ fn model_commands() -> Vec<Command> {
         )
         .option(
             Opt::value(
-                "-q,--quant,--quantization",
+                "-Q,--quant,--quantization",
                 "Filter by precision, e.g. fp8, fp4 or mxfp4. Default: all precisions.",
             )
             .check(Check::OneOfAnyCase(QUANTIZATIONS))
@@ -253,6 +254,9 @@ fn model_commands() -> Vec<Command> {
 
 fn question_options() -> Vec<Opt> {
     let question = [
+        Opt::value("-q,--query", "Place the question anywhere among options.")
+            .strict_value()
+            .value_name("TEXT"),
         Opt::value(
             "-m,--model",
             "Model alias, id, ~author/family-latest, or name. Add :TAG to select one provider.",
@@ -293,7 +297,7 @@ fn question_options() -> Vec<Opt> {
         Opt::value("--zdr", "on is --privacy zdr; off is --privacy no-training.")
             .check(Check::OneOf(&["on", "off"]))
             .value_name("on|off"),
-        Opt::value("-q,--quant,--quantization", "Use only providers serving this precision, e.g. fp8.")
+        Opt::value("-Q,--quant,--quantization", "Use only providers serving this precision, e.g. fp8.")
             .check(Check::OneOfAnyCase(QUANTIZATIONS))
             .value_name("FORMAT"),
     ];
@@ -335,10 +339,13 @@ pub fn grammar() -> Command {
             .role(Role::Version)
             .group("GENERAL"),
     )
-    .positional(Positional::new(
-        "query",
-        "The question; - reads it from stdin",
-    ));
+    .positional(
+        Positional::new(
+            "question",
+            "Give one question here or with -q. Use - for stdin.",
+        )
+        .display("[QUERY]"),
+    );
     root.options.extend(question_options());
     root.commands.extend(model_commands());
 
@@ -508,15 +515,19 @@ pub fn root_help() -> HelpContent {
         examples: vec![
             example(
                 "Ask a question",
-                r#"openrouter-cli -m openai/gpt-4o "What is FP8?""#,
+                r#"openrouter-cli -m openai/gpt-4o "What is fp8?""#,
+            ),
+            example(
+                "Ask using fp8 endpoints",
+                r#"openrouter-cli -q "Why fp8?" -m qwen/qwen3-32b -Q fp8"#,
             ),
             example(
                 "Inspect recent provider health",
                 "openrouter-cli health qwen/qwen3-32b --json",
             ),
             example(
-                "List FP8 endpoints with zero data retention",
-                "openrouter-cli show qwen/qwen3-32b -q fp8 --zdr on",
+                "List fp8 endpoints with zero data retention",
+                "openrouter-cli show qwen/qwen3-32b -Q fp8 --zdr on",
             ),
             example(
                 "List endpoints outside the ZDR list",
@@ -528,7 +539,7 @@ pub fn root_help() -> HelpContent {
             &[
                 (
                     "--",
-                    "Use -- before a question that starts with - or matches a command name.",
+                    "Use -q or -- before a question that starts with - or matches a command name.",
                 ),
                 (
                     "Config",
@@ -570,7 +581,11 @@ fn ask_args(root: &Matches<'_>) -> AskArgs {
         group: root.value("group"),
         expect_model_id: root.value("expect-model-id"),
         session: root.value("session"),
-        query: root.value("query"),
+        query: if root.given_count("query") > 0 {
+            root.value("query")
+        } else {
+            root.value("question")
+        },
     }
 }
 
@@ -586,6 +601,11 @@ fn check_grammar(root: &Matches<'_>, ask: &AskArgs) -> Result<(), Refusal> {
             "question options cannot be combined with a subcommand; put a query that is a \
              subcommand name after --"
                 .to_owned(),
+        ));
+    }
+    if root.given_count("query") > 0 && root.given_count("question") > 0 {
+        return Err(Refusal::Grammar(
+            "give the query only once, with -q or as an argument. Use -Q for quantization".into(),
         ));
     }
     if ask.hide_reasoning && root.flag("show-reasoning") {

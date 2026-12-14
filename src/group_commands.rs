@@ -265,7 +265,7 @@ impl GroupMember {
             push(&["--privacy", &args.privacy]);
         }
         if !args.quantization.is_empty() {
-            push(&["-q", &args.quantization]);
+            push(&["--quant", &args.quantization]);
         }
         if !args.service_tier.is_empty() {
             push(&["--service-tier", &args.service_tier]);

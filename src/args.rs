@@ -30,6 +30,7 @@ pub struct Opt {
     /// Long names without their dashes; the first is the one messages use.
     pub long: Vec<&'static str>,
     pub takes_value: bool,
+    strict_value: bool,
     pub repeatable: bool,
     /// The value's name on a help page; the first long name in capitals when unset.
     pub value_name: Option<&'static str>,
@@ -55,6 +56,7 @@ impl Opt {
             short,
             long,
             takes_value,
+            strict_value: false,
             repeatable: false,
             value_name: None,
             help: help.into(),
@@ -68,6 +70,14 @@ impl Opt {
     #[must_use]
     pub fn value(names: &'static str, help: impl Into<String>) -> Self {
         Self::new(names, help, true)
+    }
+
+    /// Require a space after the short name and preserve an explicit empty long value.
+    /// Older options accept attached text and treat an empty assignment as omitted.
+    #[must_use]
+    pub const fn strict_value(mut self) -> Self {
+        self.strict_value = true;
+        self
     }
 
     #[must_use]
@@ -365,7 +375,7 @@ impl<'a> Matches<'a> {
         args: &mut VecDeque<String>,
     ) -> Result<(), UsageError> {
         let option = &self.command.options[index];
-        let inline = inline.filter(|value| !value.is_empty());
+        let inline = inline.filter(|value| option.strict_value || !value.is_empty());
         let value = match (option.takes_value, inline) {
             (_, Some(value)) => value.to_owned(),
             (false, None) => "true".to_owned(),
@@ -437,7 +447,13 @@ impl<'a> Matches<'a> {
                         .position(|option| option.short == Some(name));
                     match found {
                         Some(index) if command.options[index].takes_value => {
-                            matches.take_option(index, Some(rest), args)?;
+                            let attached = (!rest.is_empty()).then_some(rest);
+                            if command.options[index].strict_value && attached.is_some() {
+                                return Err(UsageError(format!(
+                                    "use -{name} followed by a space and a value"
+                                )));
+                            }
+                            matches.take_option(index, attached, args)?;
                         }
                         Some(index) => {
                             matches.options[index].push("true".to_owned());

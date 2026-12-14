@@ -137,7 +137,8 @@ fn usage_cases() -> Vec<UsageCase> {
     let mut cases: Vec<UsageCase> = Vec::new();
     for line in USAGE_ERRORS.lines() {
         if let Some(args) = line.strip_prefix("== ") {
-            let args = args.to_owned();
+            // The captured show commands used lowercase -q for quantization.
+            let args = args.replace(" -q", " -Q");
             cases.push(UsageCase {
                 args,
                 exit: -1,
@@ -162,7 +163,7 @@ fn usage_cases() -> Vec<UsageCase> {
 fn expected_result(case: &UsageCase) -> Result<CommandLine, Refusal> {
     // Two mistakes on one line: a missing model and a bad --zdr value. Either report is
     // correct; values are checked before required arguments, so --zdr is named.
-    if case.args == "show -q zz --zdr bad" {
+    if case.args == "show -Q zz --zdr bad" {
         return Err(Refusal::Syntax("--zdr: bad not in {on,off}".to_owned()));
     }
     if case.exit == 0 {
@@ -336,8 +337,47 @@ fn question_with_every_option() {
 }
 
 #[test]
+fn named_query_can_appear_anywhere_among_question_options() {
+    let expected = ask(&["-m", "x", "-f", "notes", "Why now?"]);
+    for line in [
+        &["-q", "Why now?", "-m", "x", "-f", "notes"][..],
+        &["-m", "x", "--query", "Why now?", "-f", "notes"],
+        &["-m", "x", "-f", "notes", "--query=Why now?"],
+    ] {
+        assert_eq!(ask(line), expected, "{line:?}");
+    }
+    assert_eq!(ask(&["--query=status", "-g", "team"]).query, "status");
+    assert_eq!(ask(&["-q", "--help", "--session", "s"]).query, "--help");
+    assert_eq!(ask(&["--query=a=b"]).query, "a=b");
+    assert_eq!(ask(&["-q", "=value"]).query, "=value");
+    assert_eq!(ask(&["-q", "fp8", "--quant=FP8"]).query, "fp8");
+    assert_eq!(ask(&["-q", "-"]).query, "-");
+}
+
+#[test]
+fn invalid_queries_are_refused() {
+    for line in [
+        &["-q"][..],
+        &["--query"],
+        &["-q", ""],
+        &["--query="],
+        &["--query=", "extra"],
+        &["-q=why"],
+        &["-qfp8"],
+        &["-q", "one", "--query=two"],
+        &["--query", "one", "two"],
+        &["one", "-q", "two"],
+        &["-q", "one", "status"],
+        &["show", "m", "-q", "fp8"],
+        &["-Q=fp8", "question"],
+    ] {
+        assert!(parse_command_line(words(line)).is_err(), "{line:?}");
+    }
+}
+
+#[test]
 fn zdr_and_quantization_are_question_options() {
-    let args = ask(&["-m", "x", "-q", "FP8", "--zdr", "on", "Why?"]);
+    let args = ask(&["-m", "x", "-Q", "FP8", "--zdr", "on", "Why?"]);
     assert_eq!(args.quantization, "fp8");
     assert_eq!(args.privacy, "zdr");
     assert_eq!(
@@ -432,7 +472,7 @@ fn model_commands_at_the_top_level_and_under_models() {
             run(&line(&[
                 "show",
                 "qwen/qwen3-32b",
-                "-q",
+                "-Q",
                 "FP8",
                 "--zdr",
                 "on"

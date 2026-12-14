@@ -201,14 +201,16 @@ fn show_filters_are_accepted_on_a_question_and_sent_as_routing_rules() {
         "-p",
         "mockcloud/fp8",
         "-q",
+        "question",
+        "-Q",
         "fp8",
         "--zdr",
         "on",
-        "question",
     ]);
 
     assert_eq!(result.code, EXIT_OK, "{}", result.err);
     let body = server.last_post();
+    assert_eq!(last_user_text(&body), "question");
     assert_eq!(body["provider"]["quantizations"][0], "fp8");
     assert_eq!(body["provider"]["zdr"], true);
     assert_eq!(body["provider"]["only"][0], "mockcloud/fp8");
@@ -887,8 +889,8 @@ fn show_filters_by_reported_quantization_alone_and_with_zdr() {
     check!(fp8.out.contains("cloud-b"), "{}", fp8.out);
     check!(!fp8.out.contains("cloud-c"), "{}", fp8.out);
     check!(server.requests_to("/endpoints/zdr").is_empty());
-    for flag in ["-q", "--quant"] {
-        let alias = sandbox.run(["show", ALPHA, flag, "FP8"]);
+    for flag in ["-Q", "--quant"] {
+        let alias = sandbox.run(["show", ALPHA, flag, "fp8"]);
         check_eq!(alias.code, EXIT_OK, "{flag}: {}", alias.err);
         check_eq!(alias.out, fp8.out, "{flag}");
     }

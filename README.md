@@ -4,20 +4,9 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.25](https://img.shields.io/badge/version-0.1.25-1f6feb?style=flat-square)](#update-or-uninstall)
-[![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference)
-[![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
+[![Version 0.1.26](https://img.shields.io/badge/version-0.1.26-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
 
-[What it does](#what-it-does) ·
-[Install](#install) ·
-[Sign in](#sign-in) ·
-[First question](#ask-your-first-question) ·
-[Costs](#what-costs-money) ·
-[Privacy](#privacy-and-safety) ·
-[AI assistants](#using-it-with-claude-code-or-codex) ·
-[Problems](#when-something-goes-wrong) ·
-[Reference](#reference)
+[What it does](#what-it-does) · [Install](#install) · [Sign in](#sign-in) · [First question](#ask-your-first-question) · [Costs](#what-costs-money) · [Privacy](#privacy-and-safety) · [AI assistants](#using-it-with-claude-code-or-codex) · [Problems](#when-something-goes-wrong) · [Reference](#reference)
 
 </div>
 
@@ -89,7 +78,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.25`.
+You should see `openrouter-cli 0.1.26`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -154,8 +143,7 @@ A saved key is used first, so run `openrouter-cli logout` if you want the variab
 openrouter-cli find "gemini"
 ```
 
-**Step 2.** Look at its prices and limits. Also ![Free](https://img.shields.io/badge/Free-1a7f37?style=flat-square).
-Replace `AUTHOR/MODEL` with an exact ID from the search results. An ID is the model's name at OpenRouter: who makes it, a slash, then the model, as in `google/gemini-4-argon`. It is not a folder on your computer.
+**Step 2.** Look at its prices and limits. Also ![Free](https://img.shields.io/badge/Free-1a7f37?style=flat-square). Replace `AUTHOR/MODEL` with an exact ID from the search results. An ID is the model's name at OpenRouter: who makes it, a slash, then the model, as in `google/gemini-4-argon`. It is not a folder on your computer.
 
 ```bash
 openrouter-cli show AUTHOR/MODEL
@@ -225,7 +213,14 @@ Those blank lines are only for reading. The answer and the `openrouter-cli:` lin
 
 ## Everyday recipes
 
-**Options always go first, and your question always goes last.** Swap the file names in these examples for your own files.
+**Put the question anywhere among the options** with `-q "text"`, `--query "text"` or `--query="text"`. You can still give the question without a flag. Supply it only once. Use `-q -` to read from standard input.
+
+```bash
+openrouter-cli -q "What is fp8?" -m reviewer
+openrouter-cli -m reviewer --query="Review this file." -f plan.md
+```
+
+**Upgrading to 0.1.26?** Change `-q fp8` to `-Q fp8` or `--quant fp8` in questions and `show` commands. Lowercase `-q fp8` now asks the model the literal question `fp8`.
 
 **Review several files at once.** `--role review` turns on the reviewer. Give `-f` a filename or a quoted pattern. Lines are numbered, so the reviewer can point at exact lines.
 
@@ -271,9 +266,9 @@ openrouter-cli --session review -f plan.md "I fixed the second problem. Review t
 
 The session remembers the conversation and the role it started with, but **it does not reread your files**. Attach a changed file again with `-f`. *Each round resends the whole conversation*, so later rounds can cost more than earlier ones.
 
-To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. A question accepts the same `--zdr on|off` and `-q FORMAT`, and OpenRouter enforces them on the request: `openrouter-cli -m MODEL -q fp8 --zdr on "Q"` uses only ZDR endpoints serving FP8.
+To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. A question accepts the same `--zdr on|off` and `-Q FORMAT`, and OpenRouter enforces them on the request: `openrouter-cli -m MODEL -Q fp8 --zdr on "Q"` uses only ZDR endpoints serving fp8.
 
-To filter by precision, use `openrouter-cli show deepseek/deepseek-v4.1-flash-1017 -q fp8`. `--quant` and `--quantization` also work. Add `--zdr on` to require both filters. Each row shows its reported `QUANTIZATION`. Values match exactly: `fp4` and `mxfp4` select different rows, and `unknown` selects endpoints without a reported precision.
+To filter by precision, use `openrouter-cli show deepseek/deepseek-v4.1-flash-1017 -Q fp8`. `--quant` and `--quantization` also work. Add `--zdr on` to require both filters. Each row shows its reported `QUANTIZATION`. Precision names are case-insensitive. For example, `fp4` and `mxfp4` select different rows, and `unknown` selects endpoints without a reported precision.
 
 **Choose a specific provider.** Copy a tag from the `TAG` column of `show MODEL` and put it after the model with a colon:
 
@@ -324,7 +319,7 @@ With `--session NAME`, each member keeps its own conversation. For the next roun
 
 If some members fail, the others' answers are still shown. **Never run the whole group again just because one member failed**: ask only that member again with `-m`, after checking `openrouter-cli spend`.
 
-**Ask a question that starts with a dash** or matches a command name. Put `--` in front of it:
+**Ask a question that starts with a dash** or matches a command name. Use `-q` anywhere among the options or put `--` before a final positional question.
 
 ```bash
 openrouter-cli -m reviewer -- "--force: is this flag safe?"
@@ -340,38 +335,15 @@ openrouter-cli -m MODEL:TAG --preflight "Your question"
 openrouter-cli -m MODEL --preflight --preflight-strict "Your question"
 ```
 
-`health MODEL` reads fresh public metadata without sending inference or requiring a key.
-Copy a route tag from the listing. The retrieval time tells you when the CLI fetched the
-report. OpenRouter's uptime, latency (seconds to first token), and throughput (tokens per
-second) describe recent traffic. Public ZDR membership and these measurements cannot
-establish eligibility under your account settings.
+`health MODEL` reads fresh public metadata without sending inference or requiring a key. Copy a route tag from the listing. The retrieval time tells you when the CLI fetched the report. OpenRouter's uptime, latency (seconds to first token), and throughput (tokens per second) describe recent traffic. Public ZDR membership and these measurements cannot establish eligibility under your account settings.
 
-Five-minute uptime below 80% is unhealthy. From 80% to below 98% it is degraded. A nonzero
-status also counts as degraded unless uptime already shows unhealthy. Healthy requires at
-least 98% and status zero. Insufficient evidence is unknown. A passive listing can therefore
-exit successfully even when every route is unhealthy.
+Five-minute uptime below 80% is unhealthy. From 80% to below 98% it is degraded. A nonzero status also counts as degraded unless uptime already shows unhealthy. Healthy requires at least 98% and status zero. Insufficient evidence is unknown. A passive listing can therefore exit successfully even when every route is unhealthy.
 
-`--preflight` checks the routes eligible under your single question's privacy and provider
-settings before sending it. It skips known unhealthy routes when the restriction can be
-expressed precisely and stops if all eligible routes are unhealthy. Metadata lookups share
-a five-second deadline. If the lookup fails, ordinary preflight warns and proceeds with
-your original routing. Adding `--preflight-strict` requires a successful lookup and a
-route with healthy evidence. For a regional or service-tier route, name its full tag explicitly
-when strict filtering would otherwise opt into that route. Groups do not support preflight. Neither mode runs a probe.
+`--preflight` checks the routes eligible under your single question's privacy and provider settings before sending it. It skips known unhealthy routes when the restriction can be expressed precisely and stops if all eligible routes are unhealthy. Metadata lookups share a five-second deadline. If the lookup fails, ordinary preflight warns and proceeds with your original routing. Adding `--preflight-strict` requires a successful lookup and a route with healthy evidence. For a regional or service-tier route, name its full tag explicitly when strict filtering would otherwise opt into that route. Groups do not support preflight. Neither mode runs a probe.
 
-`--probe` sends a potentially **paid** nonstreaming completion using a fixed test message
-and up to 64 output tokens. It requires one explicit, unambiguous endpoint tag. Use
-`--privacy zdr|no-training` to override the configured policy. The probe deadline is 15
-seconds by default and accepts 1 to 120 seconds, subject to shorter configured timeouts.
-A timeout can still incur a charge. `spend` includes probes, and `spend --resolve` can
-look up an unknown charge when a generation ID is available. A probe saves no answer or
-session. A responsive result applies to the tested routing scope and small request.
-It cannot predict how a large or streaming question will perform.
+`--probe` sends a potentially **paid** nonstreaming completion using a fixed test message and up to 64 output tokens. It requires one explicit, unambiguous endpoint tag. Use `--privacy zdr|no-training` to override the configured policy. The probe deadline is 15 seconds by default and accepts 1 to 120 seconds, subject to shorter configured timeouts. A timeout can still incur a charge. `spend` includes probes, and `spend --resolve` can look up an unknown charge when a generation ID is available. A probe saves no answer or session. A responsive result applies to the tested routing scope and small request. It cannot predict how a large or streaming question will perform.
 
-Health uses exit 2 for usage, 4 for model resolution, 5 for unavailable metadata, blocked
-routing or failed checks, 7 for configuration and 8 for interruption. A truncated response
-can exit 6. Exit 9 means probe accounting could not be saved after a potentially paid call.
-Do not automatically retry.
+Health uses exit 2 for usage, 4 for model resolution, 5 for unavailable metadata, blocked routing or failed checks, 7 for configuration and 8 for interruption. A truncated response can exit 6. Exit 9 means probe accounting could not be saved after a potentially paid call. Do not automatically retry.
 
 ## What costs money?
 
@@ -496,7 +468,7 @@ When a command fails, it prints a short message and ends with an *exit code*. Yo
 | :---: | --- | --- |
 | **0** | It worked. | Nothing. |
 | **1** | Something unexpected went wrong inside the program. | Read the message. Report it if it repeats. |
-| **2** | The command was typed wrong. | Check `openrouter-cli --help`. Remember: options first, question last. |
+| **2** | The command was typed wrong. | Check `openrouter-cli --help`. Give the question once, with `-q` or as a positional argument. |
 | **3** | Stopped before sending. The input was too big, the session was busy, or the cost log could not be written. For a single question: ![Nothing was sent or charged](https://img.shields.io/badge/Nothing%20was%20sent%20or%20charged-1a7f37?style=flat-square) | Send less, or wait for the other question in that session to finish. |
 | **4** | The model name was not found or matched more than one model, the group or member was not found, or `unpin` found no saved provider. | Pick one of the printed choices, or use the exact ID. `list` and `group list` show what is saved. |
 | **5** | OpenRouter or the network had a problem, the key was rejected, or no provider matched your model, provider and privacy choices. | Read the message. For "no provider", check the tags with `show`; a saved provider is cleared with `unpin` or skipped with `--any-provider`. Trying again is another paid question. |
@@ -541,10 +513,10 @@ Everything below is optional detail. Click a heading to open it.
 
 | Command | What it does |
 | --- | --- |
-| `openrouter-cli [OPTIONS] QUERY` | Ask a question. `-` as the query reads it from standard input. |
+| `openrouter-cli [OPTIONS] [QUERY]` | Ask one question, either as `QUERY` or with `-q`. Use `-` to read from standard input. |
 | `find [--refresh] WORDS` | List models matching the words. `--refresh` downloads a fresh model list first. |
 | `health MODEL [-p TAG] [--privacy MODE] [--json] [--probe [--timeout N]]` | List recent public endpoint measurements. Add `--probe` with one full tag for a paid test. |
-| `show MODEL [--zdr on\|off] [-q FORMAT]` | Filter provider rows by ZDR compatibility, quantization, or both. Prices, context and output limits, the default output budget, reasoning efforts and provider tags. |
+| `show MODEL [--zdr on\|off] [-Q FORMAT]` | Filter provider rows by ZDR compatibility, quantization, or both. Prices, context and output limits, the default output budget, reasoning efforts and provider tags. |
 | `save ALIAS MODEL_ID` | Save a nickname for an exact model ID. A model has one nickname, so a new one replaces the old. |
 | `remove ALIAS` | Delete a saved nickname. |
 | `list` | List saved nicknames, then every saved provider. |
@@ -578,6 +550,7 @@ Everything below is optional detail. Click a heading to open it.
 
 | Option | What it does |
 | --- | --- |
+| `-q`, `--query TEXT` | Put the question anywhere among the options. `--query=TEXT` also works. Use `-q -` to read from standard input. |
 | `-m`, `--model MODEL[:TAG]` | The model: nickname, exact ID, `~author/family-latest` or plain words. `:TAG` after it uses only that provider for this question. |
 | `-g`, `--group NAME` | Ask every model in a saved group at once, one paid question per member. Not combined with `-m` or `-p`. |
 | `-f`, `--file FILE` | Attach a filename or quoted pattern with line numbers. Repeat for additional selections. A name that is not valid UTF-8 text is refused, as is any other such argument. |
@@ -593,7 +566,7 @@ Everything below is optional detail. Click a heading to open it.
 | `--service-tier TIER` | Request `default`, `flex`, `priority` (also `fast`), or `ultrafast`. |
 | `--privacy MODE` | `zdr` (default) or `no-training`. See [Privacy and safety](#privacy-and-safety). |
 | `--zdr on\|off` | The same filter as `show`: `on` is `--privacy zdr` and `off` is `--privacy no-training`. Refused when it contradicts `--privacy`. |
-| `-q`, `--quant`, `--quantization FORMAT` | Use only providers serving this precision, such as `fp8`. OpenRouter receives it as `provider.quantizations`, so a broad tag cannot reach another precision. |
+| `-Q`, `--quant`, `--quantization FORMAT` | Use only providers serving this precision, such as `fp8`. OpenRouter receives it as `provider.quantizations`, so a broad tag cannot reach another precision. |
 | `--session NAME` | Keep the conversation under this name for follow-ups. |
 | `-h`, `--help` | Show help. |
 | `-v`, `--version` | Show the version. |
@@ -755,5 +728,4 @@ Development used Rust 1.99 on Arch Linux with systemd 262.
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright 2026 Jeff Hollis.
-The licenses of the libraries it uses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Released under the [MIT License](LICENSE). Copyright 2026 Jeff Hollis. The licenses of the libraries it uses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
