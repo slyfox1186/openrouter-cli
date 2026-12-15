@@ -4,7 +4,7 @@
 
 **Ask any AI model on [OpenRouter](https://openrouter.ai) to check your plan or your code, right from your terminal.**
 
-[![Version 0.1.28](https://img.shields.io/badge/version-0.1.28-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
+[![Version 0.1.29](https://img.shields.io/badge/version-0.1.29-1f6feb?style=flat-square)](#update-or-uninstall) [![License MIT](https://img.shields.io/badge/license-MIT-1a7f37?style=flat-square)](LICENSE) [![Rust](https://img.shields.io/badge/Rust-2024%20edition-9a6700?style=flat-square)](#reference) [![Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-57606a?style=flat-square)](#before-you-start)
 
 [What it does](#what-it-does) · [Install](#install) · [Sign in](#sign-in) · [First question](#ask-your-first-question) · [Costs](#what-costs-money) · [Privacy](#privacy-and-safety) · [AI assistants](#using-it-with-claude-code-or-codex) · [Problems](#when-something-goes-wrong) · [Reference](#reference)
 
@@ -78,7 +78,7 @@ Now check that it worked:
 openrouter-cli --version
 ```
 
-You should see `openrouter-cli 0.1.28`.
+You should see `openrouter-cli 0.1.29`.
 
 <details>
 <summary><b>It says "command not found"</b></summary>
@@ -270,7 +270,7 @@ The session remembers the conversation and the role it started with, but **it do
 
 To list only zero data retention (ZDR) compatible endpoints, run `openrouter-cli show MODEL --zdr on`. Use `--zdr off` for endpoints outside OpenRouter's ZDR list. Rows marked `Safety Retention` require the corresponding OpenRouter account setting to be eligible under ZDR. A question accepts the same `--zdr on|off` and `-Q FORMAT`, and OpenRouter enforces them on the request: `openrouter-cli -m MODEL -Q fp8 --zdr on "Q"` uses only ZDR endpoints serving fp8.
 
-To filter by precision, use `openrouter-cli show deepseek/deepseek-v4.1-flash-1017 -Q fp8`. `--quant` and `--quantization` also work. Add `--zdr on` to require both filters. Each row shows its reported `QUANTIZATION`. Precision names are case-insensitive. For example, `fp4` and `mxfp4` select different rows, and `unknown` selects endpoints without a reported precision.
+To filter by precision, use `openrouter-cli show deepseek/deepseek-v4.1-flash-1214 -Q fp8`. `--quant` and `--quantization` also work. Add `--zdr on` to require both filters. Each row shows its reported `QUANTIZATION`. Precision names are case-insensitive. For example, `fp4` and `mxfp4` select different rows, and `unknown` selects endpoints without a reported precision.
 
 **Choose a specific provider.** Copy a tag from the `TAG` column of `show MODEL` and put it after the model with a colon:
 
@@ -302,8 +302,8 @@ OpenRouter limits fallback to endpoints with input and output prices at or below
 **Ask a group of models at once.** Save a group once, with the models separated by commas, then ask every member with `-g`:
 
 ```bash
-openrouter-cli group add coding "google/gemini-4-carbon,deepseek/deepseek-v4.1-flash-1017"
-openrouter-cli -g coding --role review -f plan.md "Review this plan."
+openrouter-cli group add coding "google/gemini-4-carbon,deepseek/deepseek-v4.1-flash-1214"
+openrouter-cli -g coding -e high --max-output-tokens 250000 --role review -f plan.md "Review this plan."
 ```
 
 Every member is asked at the same time, and **each one is a separate paid question**. Before anything is sent, every member is checked (its model, its provider, your options and any session), so a mistake stops the whole group for free. Each answer is printed under a `===== MEMBER (MODEL) =====` line as it finishes (just `===== MODEL =====` when the member is written as that exact id), the progress lines of each member start with `[MEMBER]`, and a summary at the end says which members completed. A member can carry its own provider (`AUTHOR/MODEL:TAG`), and a provider saved with `pin` applies to its model as usual. `-g` cannot be combined with `-m` or `-p`.

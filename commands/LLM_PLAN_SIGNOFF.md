@@ -30,7 +30,7 @@ Your responsibility is to obtain high-quality independent critique and a correct
 - Collect all three reviews before revising. Investigate and resolve ALL findings together, including interactions between proposed fixes. Perform another local self-review before resubmission. Do not send piecemeal responses or request another review while known, locally resolvable questions remain unanswered.
 - If rounds are accumulating, identify why: missing files, weak explanations, incorrect assumptions, incomplete fixes, genuine technical disagreement, or transport failures. Correct the underlying problem instead of repeatedly asking for approval. Report persistent blockers; do not keep paying for identical requests that cannot make progress.
 
-## Evidence requirements — EVERY round, including follow-ups
+## Evidence required for every round, including follow-ups
 
 Prepare a self-contained review packet containing:
 
@@ -47,7 +47,7 @@ Select files by technical relevance, not file size alone. Do not indiscriminatel
 Use these three preferred LLMs for every review round, independently and in parallel:
 - Kimi via `kimi-cli`: prefer Kimi K3.1 Pro, effort `max`. Starting model IDs from the original command: `k3.1-pro`, then `kimi-k3.1-pro` if rejected.
 - Codex via `codex exec`: use the latest available suitable Codex/ChatGPT review model, subject to the User's approval rule below. User-approved baseline as of 2026-11-26: ChatGPT Astra Sol 6.2 (`gpt-6.2-astra` in the original command), effort `xhigh`. Verify the exact CLI model ID.
-- DeepSeek via `openrouter-cli`: use the latest available suitable DeepSeek review model, subject to the User's approval rule below. User-approved baseline as of 2026-11-26: `deepseek/deepseek-v4.1-flash-1017`, effort `high`.
+- DeepSeek via `openrouter-cli`: use the latest available suitable DeepSeek review model, subject to the User's approval rule below. User-approved baseline as of 2026-12-14: `deepseek/deepseek-v4.1-flash-1214`, effort `high`.
 
 Before the first paid review, run these local help commands to discover how to invoke the tools correctly:
 
@@ -66,7 +66,7 @@ Use the installed CLI help as the starting point for supported flags, attachment
 Add `--skip-git-repo-check` outside a git repo if supported. If the model is rejected, stop and follow the mandatory User approval rule above; do not choose another model yourself.
 
 **OpenRouter / DeepSeek** cannot read your local repository. Attach the plan, context, inventory, and ALL relevant actual files on EVERY call, using the verified repeated `-f` syntax:
-`openrouter-cli --session "$ROUND_DEEPSEEK" -m "$DEEPSEEK_MODEL" --role review "${OR_EFFORT_ARGS[@]}" "${OR_FILES[@]}" "$(cat "$PROMPT")"`
+`openrouter-cli --session "$ROUND_DEEPSEEK" -m "$DEEPSEEK_MODEL" --role review -e high --max-output-tokens 250000 "${OR_FILES[@]}" "$(cat "$PROMPT")"`
 
 **Kimi** also requires actual file attachments on EVERY call:
 `kimi-cli -m "$KIMI_MODEL" -e "$KIMI_EFFORT" --session "$ROUND_KIMI" -q - -f "${FILES[@]}" < "$PROMPT"`

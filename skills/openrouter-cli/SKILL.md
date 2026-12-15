@@ -29,7 +29,7 @@ Never run `login`, `logout` or `auth set`, and never read, print, pipe, set or a
 - `openrouter-cli find "gemini 4 argon"` lists matching ids. Quote multi-word names.
 - `-m` accepts a saved alias, an exact id (`google/gemini-4-argon`), a `~author/family-latest` id, or plain words (`-m "gemini 4 argon"`). Exact IDs take precedence over aliases; a plain name that matches exactly one model is used without saving an alias.
 - **Never call Kimi here.** Kimi runs only through Jeff's `kimi-cli` (his hard rule, 2026-11-14), so no `moonshotai/kimi-*` model is ever sent from this tool.
-- Examples include `deepseek/deepseek-v4.1-flash-1017`. Use `find` and `show` to check current availability and prices for these or any other model; endpoint availability and the privacy/provider filters still apply.
+- For DeepSeek V4.1 Flash 1214, use `deepseek/deepseek-v4.1-flash-1214`. Use `find` and `show` to check availability, prices and endpoint limits under the selected privacy and provider filters.
 - `openrouter-cli save ALIAS MODEL_ID` saves an alias by hand. A model keeps one alias: saving another name for the same id removes the old one.
 - `openrouter-cli remove ALIAS` deletes a saved alias.
 - These model commands also work with `models` in front (`openrouter-cli models save ...`).
@@ -53,10 +53,10 @@ Only use `health MODEL -p TAG --probe` when the user explicitly requests the pai
 After the billing checks, give one question as a positional argument or place `-q TEXT`, `--query TEXT` or `--query=TEXT` anywhere among the options. Use `-q -` for stdin. From 0.1.26, quantization uses uppercase `-Q`. For older installations, use a positional question and `--quant`.
 
 ```bash
-openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 -f plan.md \
+openrouter-cli -m deepseek/deepseek-v4.1-flash-1214 -e high --max-output-tokens 250000 -f plan.md \
   "Compare the approaches in this plan against its goals and constraints. Recommend one and explain the tradeoffs."
 
-openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.rs -f src/http/tests.rs \
+openrouter-cli -m deepseek/deepseek-v4.1-flash-1214 -e high --max-output-tokens 250000 --role review -f src/http.rs -f src/http/tests.rs \
   "Goal: retry free GET requests safely. Constraints: ... Review the retry logic."
 ```
 
@@ -78,9 +78,9 @@ openrouter-cli -m deepseek/deepseek-v4.1-flash-1017 --role review -f src/http.rs
 - `--role plain` (default) sends no review instructions: the model answers the question as written.
 - `--role review` returns `Assumptions`, a `Verdict` (`APPROVE`, `APPROVE WITH CHANGES` or `RETHINK`), severity-ordered findings with location, evidence and exact fix, optional enhancements, and what was not verified. Pass it whenever the user wants a review or critique.
 - `-s TEXT` or `-s @FILE` (long form `--system-prompt`) adds system prompt text.
-- `-e EFFORT` sets reasoning effort (`max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none`); the default comes from the user's `config.env` (or legacy `.env`). Models that cannot select effort ignore it. Pass `-e xhigh` on every question unless the user names another level for that call (the user's standing rule, 2026-11-11); never lower it by your own judgment.
+- `-e EFFORT` sets reasoning effort (`max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none`); the default comes from the user's `config.env` (or legacy `.env`). Models that cannot select effort ignore it. Use `-e high` for DeepSeek V4.1 Flash and `-e xhigh` for other models unless the user specifies a different effort.
 - Reasoning text or summaries stream to stderr by default when available. Captured stderr can include private input. Use `--hide-reasoning` to suppress it for this turn or group without changing effort. Stdout, saved answers and session history exclude reasoning.
-- `--max-output-tokens N` sets the output budget, reasoning included. Leave it unset: the default (the `Output budget` line of `show`) leaves room for long reasoning, and a smaller cap can cut the answer off after the call is billed. Pass it only when the user asks, or higher after an exit `6` whose message advises a higher `--max-output-tokens`.
+- `--max-output-tokens N` sets the output budget, reasoning included. For every DeepSeek call, including follow-ups, pass `--max-output-tokens 250000` or higher and check that the endpoint supports that budget. For other models, leave it unset unless the user requests a limit or exit `6` advises increasing it.
 
 ## Follow-up rounds
 
