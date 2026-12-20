@@ -1,6 +1,6 @@
 ---
 name: openrouter-cli
-description: "Use when seeking another LLM's advice on project decisions, asking an outside model to compare approaches or review a plan, design, diff or code, naming an OpenRouter model or provider (for example Gemini, DeepSeek, Grok or Qwen; never Kimi, which runs only through `kimi-cli`), saying to call or ask the NAME LLMs, models or group (\"call the coding LLMs\"), using openrouter-cli for a question or follow-up, or checking OpenRouter prices, spend, credits or account status."
+description: "Use when seeking another LLM's advice on project decisions, asking an outside model to compare approaches or review a plan, design, diff or code, naming an OpenRouter model or provider (for example Gemini, DeepSeek, Grok or Qwen), saying to call or ask the NAME LLMs, models or group (\"call the coding LLMs\"), using openrouter-cli for a question or follow-up, or checking OpenRouter prices, spend, credits or account status."
 ---
 
 # openrouter-cli
@@ -28,7 +28,6 @@ Never run `login`, `logout` or `auth set`, and never read, print, pipe, set or a
 - `openrouter-cli list` shows saved aliases. Check it first.
 - `openrouter-cli find "gemini 4 argon"` lists matching ids. Quote multi-word names.
 - `-m` accepts a saved alias, an exact id (`google/gemini-4-argon`), a `~author/family-latest` id, or plain words (`-m "gemini 4 argon"`). Exact IDs take precedence over aliases; a plain name that matches exactly one model is used without saving an alias.
-- **Never call Kimi here.** Kimi runs only through Jeff's `kimi-cli` (his hard rule, 2026-11-14), so no `moonshotai/kimi-*` model is ever sent from this tool.
 - For DeepSeek V4.1 Flash 1214, use `deepseek/deepseek-v4.1-flash-1214`. Use `find` and `show` to check availability, prices and endpoint limits under the selected privacy and provider filters.
 - `openrouter-cli save ALIAS MODEL_ID` saves an alias by hand. A model keeps one alias: saving another name for the same id removes the old one.
 - `openrouter-cli remove ALIAS` deletes a saved alias.

@@ -4,7 +4,8 @@ set -euo pipefail
 die() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
 
 remove_binary() {
-    local path="$1"
+    local path
+    path="$1"
     shift
     if [[ -e "$path" || -L "$path" ]]; then
         [[ -f "$path" || -L "$path" ]] || { printf 'Refusing to remove %s\n' "$path" >&2; return 1; }

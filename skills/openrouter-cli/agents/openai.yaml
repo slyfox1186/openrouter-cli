@@ -1,0 +1,6 @@
+interface:
+  display_name: "OpenRouter CLI"
+  short_description: "Check model costs and request outside reviews"
+  default_prompt: "Use $openrouter-cli to identify the model and eligible providers, then estimate the maximum cost before any paid call."
+policy:
+  allow_implicit_invocation: false

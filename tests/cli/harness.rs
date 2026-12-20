@@ -33,7 +33,7 @@ pub static BINARY: LazyLock<PathBuf> =
     });
 
 pub const CREDS_TOOL_PATH: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_systemd_creds.sh");
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-systemd-creds.sh");
 
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_USAGE: i32 = 2;

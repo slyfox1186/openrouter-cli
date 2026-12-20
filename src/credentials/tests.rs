@@ -12,7 +12,7 @@ use crate::fsutil::atomic_write;
 use crate::secret::looks_like_openrouter_key;
 use crate::signals::set_interrupt_for_test;
 
-const FAKE_CREDS_TOOL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_systemd_creds.sh");
+const FAKE_CREDS_TOOL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-systemd-creds.sh");
 const SHORT_TIMEOUT: Duration = Duration::from_secs(2);
 /// Generous next to `SHORT_TIMEOUT`: the check is that a hung tool is abandoned, not how
 /// quickly.
