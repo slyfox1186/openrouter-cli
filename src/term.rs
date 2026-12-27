@@ -138,16 +138,24 @@ pub fn paint(sgr: &str, text: &str, color: bool) -> String {
     format!("\x1b[{sgr}m{text}\x1b[0m")
 }
 
-/// Provider error text prepared for stderr: control characters other than newline and tab
-/// replaced with spaces, and the result cut to `max_bytes` with a trailing "...".
+/// C0 controls (newline and tab included), DEL and C1 controls.
+fn is_terminal_control(symbol: char) -> bool {
+    symbol < ' ' || ('\u{7f}'..='\u{9f}').contains(&symbol)
+}
+
+/// Provider error and reasoning text prepared for stderr: terminal controls other than newline
+/// and tab replaced with spaces, and the result cut to `max_bytes` with a trailing "...".
 #[must_use]
 pub fn sanitize_for_display(text: &str, max_bytes: usize) -> String {
     let mut clean: String = text
         .chars()
         .map(|symbol| {
-            let unsafe_control =
-                (symbol < ' ' && symbol != '\n' && symbol != '\t') || symbol == '\x7f';
-            if unsafe_control { ' ' } else { symbol }
+            let layout = symbol == '\n' || symbol == '\t';
+            if is_terminal_control(symbol) && !layout {
+                ' '
+            } else {
+                symbol
+            }
         })
         .collect();
     if clean.len() > max_bytes {
@@ -168,8 +176,11 @@ pub fn sanitize_for_display(text: &str, max_bytes: usize) -> String {
 pub fn display_metadata(text: &str) -> String {
     text.chars()
         .map(|symbol| {
-            let control = symbol < ' ' || ('\u{7f}'..='\u{9f}').contains(&symbol);
-            if control { ' ' } else { symbol }
+            if is_terminal_control(symbol) {
+                ' '
+            } else {
+                symbol
+            }
         })
         .collect()
 }

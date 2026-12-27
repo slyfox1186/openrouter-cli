@@ -37,7 +37,7 @@ pub(crate) fn endpoint_path(model_id: &str) -> Result<String> {
 }
 
 /// The catalog from the cache, refetched when it is older than the configured age. A cache
-/// used because the refetch failed is announced.
+/// used because the refetch failed is announced, and so is a new catalog that was not cached.
 pub fn catalog_for(config: &Config, http: &Http<'_>, refresh: bool) -> Result<Catalog> {
     let ttl = Duration::from_secs(u64::from(config.catalog_ttl_hours) * SECONDS_PER_HOUR);
     let fetch = |path: &str| http.get(path, GetOptions::with_auth(Auth::None));
@@ -46,6 +46,12 @@ pub fn catalog_for(config: &Config, http: &Http<'_>, refresh: bool) -> Result<Ca
         diagnostic(&format!(
             "openrouter-cli: catalog refresh failed; using cached catalog from {}",
             display_metadata(&catalog.fetched_at)
+        ));
+    }
+    if let Some(reason) = &catalog.save_error {
+        diagnostic(&format!(
+            "openrouter-cli: warning: using the downloaded model list, but saving it failed: {}",
+            display_metadata(reason)
         ));
     }
     Ok(catalog)

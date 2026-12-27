@@ -57,6 +57,38 @@ fn a_failed_explicit_model_refresh_reports_the_failure_despite_a_cache() {
 }
 
 #[test]
+fn a_downloaded_model_list_that_cannot_be_cached_is_used_with_a_warning() {
+    let _checks = Checks::new();
+    let server = MockServer::new();
+    let sandbox = Sandbox::new(server.port());
+    let cache = sandbox.state_dir().join("catalog.json");
+    let find = argv(["models", "find", "alpha", "--refresh"]);
+
+    // Smaller than the catalog and larger than the output, so only the cache write fails.
+    let unsaved = sandbox.run_with(Launch {
+        args: find.clone(),
+        file_size_limit: Some(1024),
+        ..Launch::default()
+    });
+
+    check_eq!(unsaved.code, EXIT_OK, "{}", unsaved.err);
+    check!(unsaved.out.contains(ALPHA), "{}", unsaved.out);
+    check!(
+        unsaved
+            .err
+            .contains("using the downloaded model list, but saving it failed: cannot write"),
+        "{}",
+        unsaved.err
+    );
+    check!(!file_exists(&cache));
+
+    let saved = sandbox.run(find);
+    check_eq!(saved.code, EXIT_OK, "{}", saved.err);
+    check!(!saved.err.contains("saving it failed"), "{}", saved.err);
+    check!(file_exists(&cache));
+}
+
+#[test]
 fn interrupted_idle_login_preserves_the_parents_stdin_file_status_flags() {
     let _checks = Checks::new();
     let server = MockServer::new();

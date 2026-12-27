@@ -24,11 +24,11 @@ const MAX_PAGES: usize = 50;
 const MEMBERS_PAGE_SIZE: usize = 100;
 const DATE_LENGTH: usize = "YYYY-MM-DD".len();
 
-const LOGIN_REPLACE_HINT: &str = "openrouter-cli login --replace";
+pub(crate) const LOGIN_REPLACE_HINT: &str = "openrouter-cli login --replace";
 const MANAGEMENT_REPLACE_HINT: &str = "openrouter-cli auth set --management --replace";
 /// OpenRouter has answered 401 "User not found." once for a key that worked minutes later, so
 /// a single 401 is not proof that the key must be replaced.
-const RETRY_THEN: &str = "try again, and if it is rejected again, run";
+pub(crate) const RETRY_THEN: &str = "try again, and if it is rejected again, run";
 const MANAGEMENT_KEYS_URL: &str = "https://openrouter.ai/settings/management-keys";
 const SEEN_BY_ORGANIZATION: &str = " (as seen by the Management key's organization)";
 const NOT_AVAILABLE: &str = "n/a";
@@ -54,7 +54,7 @@ fn management_http(config: &Config, key: SecretString) -> Http<'_> {
 }
 
 /// "HTTP 403" plus OpenRouter's own reason when the body carries one.
-fn status_reason(response: &HttpResponse) -> String {
+pub(crate) fn status_reason(response: &HttpResponse) -> String {
     match provider_reason(&response.body) {
         Some(reason) => format!("HTTP {}: {reason}", response.status),
         None => format!("HTTP {}", response.status),

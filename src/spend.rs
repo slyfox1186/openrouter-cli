@@ -2,6 +2,7 @@
 //! call ended.
 
 use crate::account::format_usd;
+use crate::account_commands::{LOGIN_REPLACE_HINT, RETRY_THEN, status_reason};
 use crate::ask::cost_log_for;
 use crate::auth::percent_encode;
 use crate::commands::load_inference_key;
@@ -15,6 +16,7 @@ use crate::secret::SecretString;
 use crate::term::{diagnostic, display_metadata, out, out_line, report};
 use crate::time::{format_iso_utc, unix_now, utc_now_iso};
 
+const HTTP_UNAUTHORIZED: u16 = 401;
 const HTTP_NOT_FOUND: u16 = 404;
 const SECONDS_PER_DAY: i64 = 86_400;
 const DATE_LENGTH: usize = "YYYY-MM-DD".len();
@@ -75,6 +77,8 @@ enum LookupOutcome {
     Resolved,
     Unknown,
     Failed,
+    /// OpenRouter refused the key itself, so every later lookup would be refused too.
+    KeyRejected,
 }
 
 /// One /generation lookup; appends the charge when OpenRouter has one. An error ends the whole
@@ -97,8 +101,16 @@ fn resolve_one(
     if response.status == HTTP_NOT_FOUND {
         return Ok(LookupOutcome::Unknown);
     }
+    if response.status == HTTP_UNAUTHORIZED {
+        diagnostic(&format!(
+            "openrouter-cli: OpenRouter rejected the API key ({}); {RETRY_THEN} \
+             `{LOGIN_REPLACE_HINT}`, or correct OPENROUTER_API_KEY if you use it",
+            status_reason(&response)
+        ));
+        return Ok(LookupOutcome::KeyRejected);
+    }
     if !http_success(response.status) {
-        return failed(&format!("HTTP {}", response.status));
+        return failed(&status_reason(&response));
     }
     let stats = match parse_generation(&response.body) {
         Ok(stats) => stats,
@@ -129,7 +141,8 @@ fn resolve_one(
 /// Looks up, oldest first, every logged call whose cost is unknown but whose generation id is
 /// known. No cap: the lookups are free, and a fixed batch could starve older calls behind ids
 /// that never resolve. Each found charge is appended at once, so Ctrl-C loses nothing, and a
-/// closed stdout cannot stop the remaining lookups.
+/// closed stdout cannot stop the remaining lookups. A rejected key does stop them: nothing
+/// more can be looked up with it, and the calls stay unresolved for the next run.
 pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
     let cost_log = cost_log_for(config);
     let contents = match cost_log.read_snapshot() {
@@ -172,6 +185,10 @@ pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
             Ok(LookupOutcome::Resolved) => resolved += 1,
             Ok(LookupOutcome::Unknown) => still_unknown.push(call.call_id.as_str()),
             Ok(LookupOutcome::Failed) => failed += 1,
+            Ok(LookupOutcome::KeyRejected) => {
+                failed += 1;
+                break;
+            }
             Err(error) => return report(&error),
         }
     }
@@ -181,8 +198,15 @@ pub fn cmd_spend_resolve(config: &Config, since: &str) -> i32 {
             display_metadata(&still_unknown.join(", "))
         ));
     }
+    let not_tried = candidates.len() - resolved - still_unknown.len() - failed;
+    let not_tried = if not_tried > 0 {
+        format!(", not tried {not_tried}")
+    } else {
+        String::new()
+    };
     out(&format!(
-        "resolved {resolved}, still unknown {}, failed {failed}, of {} unresolved calls\n",
+        "resolved {resolved}, still unknown {}, failed {failed}{not_tried}, of {} unresolved \
+         calls\n",
         still_unknown.len(),
         candidates.len()
     ));

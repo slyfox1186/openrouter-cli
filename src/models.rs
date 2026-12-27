@@ -154,6 +154,8 @@ pub struct Catalog {
     /// ISO 8601 UTC
     pub fetched_at: String,
     pub stale: bool,
+    /// Why a freshly fetched catalog could not be cached; it is still usable.
+    pub save_error: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -785,6 +787,7 @@ fn decode_catalog_cache(text: &[u8]) -> Option<CachedCatalog> {
             models,
             fetched_at,
             stale: false,
+            save_error: None,
         },
         fetched,
     })
@@ -814,17 +817,20 @@ fn stale_or(cached: Option<CachedCatalog>, error: Error) -> Result<Catalog> {
     }
 }
 
+/// A state directory that is not private is an error; a cache file that cannot be written is
+/// only noted, because the fetched catalog is complete without it.
 fn store_catalog(state_dir: &Path, body: &str, models: Vec<ModelInfo>) -> Result<Catalog> {
     ensure_private_dir(state_dir)?;
     let fetched_at = utc_now_iso();
     // The body was validated by parse_catalog, so it is embedded verbatim rather than
     // re-serialized.
     let document = format!("{{\"fetched_at\": \"{fetched_at}\", \"body\": {body}}}\n");
-    atomic_write(&state_dir.join(CATALOG_FILE_NAME), document.as_bytes())?;
+    let saved = atomic_write(&state_dir.join(CATALOG_FILE_NAME), document.as_bytes());
     Ok(Catalog {
         models,
         fetched_at,
         stale: false,
+        save_error: saved.err().map(|error| error.message),
     })
 }
 
@@ -1242,7 +1248,8 @@ pub fn format_model(
 }
 
 /// The catalog from `state_dir/catalog.json` while it is younger than `ttl`, otherwise from
-/// `fetch(CATALOG_PATH)`, which replaces the cache. When a fetch or its parse fails, a cached
+/// `fetch(CATALOG_PATH)`, which replaces the cache; a fetched catalog that cannot be cached is
+/// returned with `save_error` set. When a fetch or its parse fails, a cached
 /// copy is returned marked stale, except on `force_refresh` or an interrupt.
 pub fn load_catalog(
     state_dir: &Path,
@@ -1250,13 +1257,12 @@ pub fn load_catalog(
     fetch: &FetchText<'_>,
     force_refresh: bool,
 ) -> Result<Catalog> {
-    let cached = read_catalog_cache(&state_dir.join(CATALOG_FILE_NAME))?;
-    if let Some(cached) = &cached
-        && !force_refresh
-        && is_fresh(cached.fetched, ttl)
-    {
-        return Ok(cached.catalog.clone());
-    }
+    let cached = match read_catalog_cache(&state_dir.join(CATALOG_FILE_NAME))? {
+        Some(cached) if !force_refresh && is_fresh(cached.fetched, ttl) => {
+            return Ok(cached.catalog);
+        }
+        cached => cached,
+    };
     let fetched =
         fetch(CATALOG_PATH).and_then(|text| parse_catalog(&text).map(|models| (text, models)));
     match fetched {

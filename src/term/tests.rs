@@ -24,6 +24,18 @@ fn sanitize_for_display_replaces_control_characters() {
 }
 
 #[test]
+fn sanitize_for_display_replaces_c1_controls_and_keeps_the_letters_after_them() {
+    assert_eq!(
+        sanitize_for_display("a\u{9b}31mb\u{9d}0;t\u{9c}c\u{80}\u{85}\u{9f}", usize::MAX),
+        "a 31mb 0;t c   "
+    );
+    assert_eq!(
+        sanitize_for_display("\u{a0}caf\u{e9} \u{65e5}\u{1f600}\n\t", usize::MAX),
+        "\u{a0}caf\u{e9} \u{65e5}\u{1f600}\n\t"
+    );
+}
+
+#[test]
 fn sanitize_for_display_truncates_without_splitting_utf8() {
     const MAX_CHARS: usize = 4;
     assert_eq!(sanitize_for_display("abcdefgh", MAX_CHARS), "abcd...");

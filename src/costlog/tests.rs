@@ -125,10 +125,13 @@ fn record_builders_write_unknown_values_as_null_and_zero_as_zero() {
     assert!(unknown["prompt_tokens"].is_null());
     assert!(unknown["cache_write_tokens"].is_null());
     assert!(unknown["provider"].is_null());
+    assert_eq!(unknown.get("service_tier"), Some(&Value::Null));
     assert!(unknown["time"].is_string());
     result.usage.cost = Some(0.0);
     result.usage.prompt_tokens = Some(0);
+    result.service_tier = Some("flex".to_owned());
     let zero = result_record(&result);
+    assert_eq!(zero["service_tier"], "flex");
     assert!(zero["cost"].is_number());
     assert_eq!(zero["cost"], 0.0);
     assert!(zero["prompt_tokens"].is_i64());
@@ -143,9 +146,11 @@ fn record_builders_write_unknown_values_as_null_and_zero_as_zero() {
 
     let stats = GenerationStats {
         total_cost: Some(QUARTER),
+        service_tier: Some("priority".to_owned()),
         ..GenerationStats::default()
     };
     let resolved = resolved_record("abc", &stats);
+    assert_eq!(resolved["service_tier"], "priority");
     assert_eq!(resolved["type"], "resolved");
     assert_eq!(resolved["total_cost"], QUARTER);
     assert!(resolved["provider"].is_null());

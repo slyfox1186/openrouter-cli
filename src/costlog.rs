@@ -155,6 +155,7 @@ pub fn result_record(info: &ResultInfo) -> Value {
     put(&mut record, "outcome", info.outcome.as_str());
     put(&mut record, "served_model", info.served_model.as_deref());
     put(&mut record, "provider", info.provider.as_deref());
+    put(&mut record, "service_tier", info.service_tier.as_deref());
     put_tokens(&mut record, &info.usage);
     put(&mut record, "cost", info.usage.cost);
     put(&mut record, "finish_reason", info.finish_reason.as_deref());
@@ -168,6 +169,7 @@ pub fn resolved_record(call_id: &str, stats: &GenerationStats) -> Value {
     let mut record = record_header("resolved", call_id, &utc_now_iso());
     put(&mut record, "total_cost", stats.total_cost);
     put(&mut record, "provider", stats.provider.as_deref());
+    put(&mut record, "service_tier", stats.service_tier.as_deref());
     put(&mut record, "model", stats.model.as_deref());
     put(&mut record, "finish_reason", stats.finish_reason.as_deref());
     put_tokens(&mut record, &stats.usage);

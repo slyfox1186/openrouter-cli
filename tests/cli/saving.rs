@@ -7,11 +7,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::thread;
 
 use crate::harness::{
-    ALPHA, ANSWER_FILE_LIMIT, Checks, EXIT_NOT_SAVED, EXIT_OK, HTTP_NOT_FOUND, HTTP_OK, Launch,
-    Sandbox, ask, at, bearer, check, check_eq, inference_key, log_unpriced_call, read_text,
-    result_outcome, text_at, write_text,
+    ALPHA, ANSWER_FILE_LIMIT, Checks, EXIT_API, EXIT_NOT_SAVED, EXIT_OK, HTTP_NOT_FOUND, HTTP_OK,
+    HTTP_UNAUTHORIZED, Launch, Sandbox, ask, at, bearer, check, check_eq, inference_key,
+    log_unpriced_call, read_text, result_outcome, text_at, write_text,
 };
 use crate::mock::{LARGE_ANSWER_BYTES, MockServer, RecordedRequest, Reply, Scenario};
+
+const HTTP_BAD_REQUEST: u16 = 400;
 
 /// The default tolerance of a doctest-style `Approx`: relative to the larger value plus one.
 fn approx_eq(left: f64, right: f64) -> bool {
@@ -217,4 +219,90 @@ fn spend_resolve_prices_calls_whose_charge_has_appeared_and_keeps_the_rest() {
     check_eq!(lookups[2].param("id"), "gen-missing");
     check_eq!(sandbox.records_of("resolved").len(), 1);
     check_eq!(server.post_count(), 0);
+}
+
+#[test]
+fn spend_resolve_stops_at_a_rejected_key_and_keeps_what_it_already_priced() {
+    let _checks = Checks::new();
+    let server = MockServer::new();
+    server.set_route("/generation", |request: &RecordedRequest| {
+        if request.param("id") == "gen-0" {
+            return Reply {
+                status: HTTP_OK,
+                body: r#"{"data":{"total_cost":0.0123}}"#.to_owned(),
+            };
+        }
+        Reply {
+            status: HTTP_UNAUTHORIZED,
+            body: r#"{"error":{"code":401,"message":"User not found."}}"#.to_owned(),
+        }
+    });
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+    for index in 0..4 {
+        log_unpriced_call(&sandbox, &format!("{index:032x}"), &format!("gen-{index}"));
+    }
+
+    let result = sandbox.run(["spend", "--resolve"]);
+
+    check_eq!(result.code, EXIT_API, "{}", result.err);
+    check_eq!(server.generation_count(), 2, "{}", result.err);
+    check_eq!(
+        result
+            .err
+            .matches("rejected the API key (HTTP 401: User not found.); try again")
+            .count(),
+        1,
+        "{}",
+        result.err
+    );
+    check!(
+        result.out.ends_with(
+            "resolved 1, still unknown 0, failed 1, not tried 2, of 4 unresolved calls\n"
+        ),
+        "{}",
+        result.out
+    );
+    check_eq!(sandbox.records_of("resolved").len(), 1);
+}
+
+#[test]
+fn spend_resolve_gives_openrouters_reason_and_goes_on_after_other_failures() {
+    let _checks = Checks::new();
+    let server = MockServer::new();
+    server.set_route("/generation", |request: &RecordedRequest| {
+        if request.param("id") == "gen-bad" {
+            return Reply {
+                status: HTTP_BAD_REQUEST,
+                body: r#"{"error":{"code":400,"message":"Bad id"}}"#.to_owned(),
+            };
+        }
+        Reply {
+            status: HTTP_OK,
+            body: r#"{"data":{"total_cost":0.0123}}"#.to_owned(),
+        }
+    });
+    let sandbox = Sandbox::new(server.port());
+    sandbox.store_api_key();
+    let bad_call = "a".repeat(32);
+    log_unpriced_call(&sandbox, &bad_call, "gen-bad");
+    log_unpriced_call(&sandbox, &"b".repeat(32), "gen-good");
+
+    let result = sandbox.run(["spend", "--resolve"]);
+
+    check_eq!(result.code, EXIT_API, "{}", result.err);
+    check!(
+        result
+            .err
+            .contains(&format!("{bad_call}: HTTP 400: Bad id")),
+        "{}",
+        result.err
+    );
+    check!(
+        result
+            .out
+            .ends_with("resolved 1, still unknown 0, failed 1, of 2 unresolved calls\n"),
+        "{}",
+        result.out
+    );
 }
