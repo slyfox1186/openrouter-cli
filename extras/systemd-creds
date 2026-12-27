@@ -1,0 +1,22 @@
+#!/bin/bash
+# Lets openrouter-cli save keys on Debian 12: its systemd 252 has no "systemd-creds --user"
+# (that needs 256). A --user request from openrouter-cli runs as root instead, encrypted with
+# the computer's own key, /var/lib/systemd/credential.secret. Anything else goes to the real tool.
+# Relies on passwordless sudo. Install as ~/.local/bin/systemd-creds, ahead of /usr/bin on PATH.
+# Undo: openrouter-cli logout, then delete this file.
+real=/usr/bin/systemd-creds
+[[ ${1:-} == --user ]] || exec "$real" "$@"
+shift
+[[ ${1:-} == --no-ask-password ]] && shift
+newline=()
+[[ ${1:-} == --newline=no ]] && { newline=(--newline=no); shift; }
+case "${1:-}" in
+--name=openrouter-cli-api-key | --name=openrouter-cli-management-key) name=$1 ;;
+*) echo "systemd-creds helper: only openrouter-cli keys are supported with --user" >&2; exit 1 ;;
+esac
+[[ $# -eq 4 && $3 == - && $4 == - ]] || exit 1
+case $2 in
+encrypt) exec sudo -n -- "$real" --with-key=host "$name" encrypt - - ;;
+decrypt) exec sudo -n -- "$real" "${newline[@]}" "$name" decrypt - - ;;
+*) exit 1 ;;
+esac

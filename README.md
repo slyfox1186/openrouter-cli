@@ -41,7 +41,7 @@ Here is what you can expect from it:
 You will need:
 
 - [ ] A **Linux** computer with a 64-bit Intel or AMD processor (*x86-64*) and the standard GNU C library (*glibc*). Ubuntu, Debian, Fedora and Arch all use glibc.
-- [ ] **systemd 256 or newer** to save your key encrypted. Type `systemctl --version` to see yours. On an older system, such as Debian 12 or Ubuntu 24.04, set `OPENROUTER_API_KEY` instead ([how](#sign-in)).
+- [ ] **systemd 256 or newer** to save your key encrypted. Type `systemctl --version` to see yours. On an older system, such as Debian 12 or Ubuntu 24.04, set `OPENROUTER_API_KEY` instead ([how](#sign-in)). Debian 12 can also save keys with a [small helper](#save-a-key-on-debian-12).
 - [ ] An **OpenRouter account** from [openrouter.ai](https://openrouter.ai). Paid questions need credits on that account.
 - [ ] These build tools: **git**, **Rust 1.99 or newer** with Cargo, a **C compiler** (GCC or Clang, for the cryptography library) and **binutils**.
 - [ ] An internet connection the first time you build. Cargo downloads the libraries from crates.io, pinned to exact versions and checked against the fingerprints (SHA-256) in `Cargo.lock`.
@@ -721,6 +721,16 @@ With Cargo's default settings the program runs on any x86-64 processor, and the 
 Versions before 0.1.15 were written in C++ and also carried the Intel CET compatibility marking (IBT and shadow stack). Stable Rust cannot produce that marking yet, so this version does not carry it.
 
 At run time, saving a key or using a saved one also needs `systemd-creds` on your `PATH` and a working systemd user credential service. A recent systemd version alone does not guarantee that, for example inside a container.
+
+#### Save a key on Debian 12
+
+Debian 12 has systemd 252, where only root can use `systemd-creds`. If your account has *passwordless* `sudo`, this helper encrypts keys through it, from the project folder:
+
+```bash
+install -Dm755 extras/systemd-creds ~/.local/bin/systemd-creds
+```
+
+`~/.local/bin` must come before `/usr/bin` on your `PATH`. Then run `openrouter-cli login` as usual. Keys are encrypted with a key that only root can read, but any program running as you can also use that `sudo` access to decrypt them. To undo it, run `openrouter-cli logout` and delete `~/.local/bin/systemd-creds`.
 
 Development used Rust 1.99 on Arch Linux with systemd 262.
 
